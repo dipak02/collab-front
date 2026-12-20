@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import api, { setAccessToken } from '../lib/api'
+import api, { refreshAccessToken, setAccessToken } from '../lib/api'
 
 const AuthContext = createContext(null)
 
@@ -15,10 +15,10 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const expired = () => { setAccessToken(null); setUser(null) }
     window.addEventListener('auth:expired', expired)
-    api.post('/auth/refresh/').then(({ data }) => {
-      setAccessToken(data.data.access)
-      return api.get('/auth/me/')
-    }).then(({ data }) => setUser(data)).catch(() => {}).finally(() => setLoading(false))
+    refreshAccessToken().then(() => api.get('/auth/me/'))
+      .then(({ data }) => setUser(data))
+      .catch(() => { setAccessToken(null) })
+      .finally(() => setLoading(false))
     return () => window.removeEventListener('auth:expired', expired)
   }, [])
 
