@@ -11,6 +11,7 @@ let currentOrganizationId = null
 let refreshPromise = null
 
 export function setAccessToken(token) { accessToken = token }
+export function getAccessToken() { return accessToken }
 export function setCurrentOrganization(id) { currentOrganizationId = id }
 
 export function refreshAccessToken() {
