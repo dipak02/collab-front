@@ -1,75 +1,2144 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Activity, ArrowLeft, CalendarDays, CircleDollarSign, Flag, FolderKanban, Plus, Users } from 'lucide-react'
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  Ban,
+  CalendarDays,
+  ChartGantt,
+  Check,
+  CheckCircle2,
+  Clock3,
+  Eye,
+  Flag,
+  FolderKanban,
+  LayoutDashboard,
+  List,
+  Plus,
+  Receipt,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  SquareKanban,
+  TrendingUp,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react'
 import api from './lib/api'
 import TaskWorkspace from './TaskWorkspace'
+import {
+  cls,
+  compact,
+  daysBetween,
+  displayName,
+  errorMessage,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatRelative,
+  getList,
+  humanize,
+  todayISO,
+  unwrap,
+} from './lib/format'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorAlert,
+  Field,
+  FormActions,
+  Modal,
+  PageHeader,
+  ProgressBar,
+  SearchInput,
+  Skeleton,
+  Spinner,
+  StatCard,
+  StatusBadge,
+  Tabs,
+  toast,
+} from './components/ui'
 
-const tabs = ['Overview', 'Milestones', 'Budget', 'Expenses', 'Activity', 'Kanban', 'List', 'Gantt', 'Calendar']
-const statuses = ['planning', 'not_started', 'in_progress', 'on_hold', 'completed', 'cancelled']
-const initialForm = { name: '', description: '', status: 'planning', priority: 'medium', visibility: 'organization', start_date: '', deadline: '', currency: 'USD' }
+const PROJECT_STATUSES = ['planning', 'not_started', 'in_progress', 'on_hold', 'completed', 'cancelled']
+const PRIORITIES = ['low', 'medium', 'high', 'critical']
+const VISIBILITIES = ['private', 'team', 'organization']
+const MILESTONE_STATUSES = ['not_started', 'in_progress', 'at_risk', 'completed', 'cancelled']
+const EXPENSE_STATUSES = ['draft', 'pending', 'approved', 'rejected', 'voided']
+const PRIORITY_TONES = { low: 'slate', medium: 'blue', high: 'orange', critical: 'rose', urgent: 'rose' }
+const TASK_VIEWS = { kanban: 'Kanban', list: 'List', gantt: 'Gantt', calendar: 'Calendar' }
 
-function Metric({ label, value, icon: Icon, note }) {
-  return <article className="rounded-xl border border-slate-200 bg-white p-5"><span className="mb-3 grid size-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Icon size={18} /></span><div className="text-xs text-slate-500">{label}</div><strong className="mt-1 block text-2xl font-bold text-slate-800">{value ?? '—'}</strong>{note && <p className="mt-1 text-xs text-slate-400">{note}</p>}</article>
+const initialForm = {
+  name: '',
+  description: '',
+  status: 'planning',
+  priority: 'medium',
+  visibility: 'organization',
+  start_date: '',
+  deadline: '',
+  currency: 'USD',
+  budget_amount: '',
 }
+
+const blankMilestone = {
+  name: '',
+  code: '',
+  description: '',
+  start_date: '',
+  deadline: '',
+  priority: 'medium',
+  status: 'not_started',
+  progress: 0,
+  responsible_employee: '',
+  responsible_team: '',
+}
+
+const blankBudget = (currency = 'USD') => ({
+  name: 'Project budget',
+  total_amount: '',
+  currency,
+  effective_start: '',
+  effective_end: '',
+  status: 'active',
+})
+
+const blankExpense = (currency = 'USD') => ({
+  title: '',
+  category: '',
+  amount: '',
+  currency,
+  expense_date: todayISO(),
+  vendor: '',
+  description: '',
+  notes: '',
+})
+
+function PriorityBadge({ priority }) {
+  if (!priority) return null
+  return <Badge tone={PRIORITY_TONES[priority] || 'slate'}>{humanize(priority)}</Badge>
+}
+
+function isOverdue(project) {
+  return Boolean(project?.deadline && project.deadline < todayISO() && !['completed', 'cancelled'].includes(project.status))
+}
+
+function nextMilestoneCode(items) {
+  const existing = new Set(items.map((item) => item.code))
+  let n = items.length + 1
+  let code = `MS-${String(n).padStart(3, '0')}`
+  while (existing.has(code)) {
+    n += 1
+    code = `MS-${String(n).padStart(3, '0')}`
+  }
+  return code
+}
+
+/* ------------------------------------------------------------------ */
+/* Portfolio card                                                      */
+/* ------------------------------------------------------------------ */
+
+function ProjectCard({ project, onOpen }) {
+  const overdue = isOverdue(project)
+  const memberCount = project.members?.length || 0
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(project)}
+      className="surface group flex flex-col p-5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-lift dark:hover:border-indigo-500/50"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary transition group-hover:bg-primary group-hover:text-white dark:bg-indigo-500/15 dark:text-indigo-300 dark:group-hover:bg-primary dark:group-hover:text-white">
+          <FolderKanban size={19} aria-hidden="true" />
+        </span>
+        <StatusBadge status={project.status} dot />
+      </div>
+
+      <div className="mt-3.5 text-[11px] font-bold uppercase tracking-wider text-primary">{project.code}</div>
+      <h3 className="mt-1 line-clamp-1 text-base font-semibold text-heading transition group-hover:text-primary">{project.name}</h3>
+      <p className="mt-1.5 line-clamp-2 min-h-10 text-sm leading-5 text-muted">{project.description || 'No description provided.'}</p>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <PriorityBadge priority={project.priority} />
+        <Badge tone="slate">{humanize(project.visibility)}</Badge>
+        {project.budget_amount != null && Number(project.budget_amount) > 0 ? (
+          <Badge tone="green">{formatMoney(project.budget_amount, project.currency)}</Badge>
+        ) : null}
+      </div>
+
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3.5 text-xs text-muted">
+        <span className={cls('inline-flex min-w-0 items-center gap-1.5', overdue && 'font-semibold text-rose-600 dark:text-rose-400')}>
+          <CalendarDays size={14} className="shrink-0" aria-hidden="true" />
+          <span className="truncate tabular-nums">{project.deadline ? formatDate(project.deadline) : 'No deadline'}</span>
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1.5">
+          <Users size={14} aria-hidden="true" />
+          <span className="tabular-nums">{memberCount}</span>
+        </span>
+      </div>
+    </button>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Detail skeleton                                                     */
+/* ------------------------------------------------------------------ */
+
+function DetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="surface space-y-4 p-6 sm:p-8">
+        <div className="flex gap-2">
+          <Skeleton className="h-6 w-20 rounded-full" />
+          <Skeleton className="h-6 w-24 rounded-full" />
+          <Skeleton className="h-6 w-20 rounded-full" />
+        </div>
+        <Skeleton className="h-8 w-2/3 max-w-md" />
+        <Skeleton className="h-4 w-full max-w-2xl" />
+        <div className="grid grid-cols-2 gap-4 border-t border-border pt-5 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((item) => (
+            <div key={item} className="space-y-2">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((item) => (
+          <div key={item} className="surface space-y-3 p-5">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-8 w-20" />
+            <Skeleton className="h-3 w-32" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Overview                                                            */
+/* ------------------------------------------------------------------ */
+
+function OverviewTab({ detail }) {
+  const { project, milestones, tasks, budget } = detail
+  const currency = project.currency || 'USD'
+  const taskProgress = tasks?.progress_percent
+  const budgetTotal = Number(budget?.total ?? 0)
+  const approved = Number(budget?.approved_expenses ?? 0)
+  const pendingExpenses = Number(budget?.pending_expenses ?? 0)
+  const remaining = Number(budget?.remaining ?? 0)
+  const spentPercent = budgetTotal > 0 ? Math.max(0, Math.min(100, Math.round((approved / budgetTotal) * 100))) : 0
+  const pendingPercent = budgetTotal > 0 ? Math.max(0, Math.min(100 - spentPercent, Math.round((pendingExpenses / budgetTotal) * 100))) : 0
+  const milestonePercent = milestones?.total ? Math.round(((milestones.completed || 0) / milestones.total) * 100) : 0
+  const daysLeft = project.deadline ? daysBetween(todayISO(), project.deadline) : null
+  const closed = ['completed', 'cancelled'].includes(project.status)
+
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Milestones"
+          value={`${milestones?.completed || 0} / ${milestones?.total || 0}`}
+          icon={Flag}
+          tone="indigo"
+          hint={`${milestonePercent}% of milestones completed`}
+        />
+        <StatCard
+          label="Task progress"
+          value={taskProgress == null ? 'No tasks' : `${taskProgress}%`}
+          icon={Activity}
+          tone="blue"
+          hint={`${tasks?.completed || 0} of ${tasks?.total || 0} active tasks completed`}
+        />
+        <StatCard
+          label="Approved expenses"
+          value={formatMoney(approved, currency)}
+          icon={Receipt}
+          tone="amber"
+          hint={`${formatMoney(pendingExpenses, currency)} pending review`}
+        />
+        <StatCard
+          label="Remaining budget"
+          value={formatMoney(remaining, currency)}
+          icon={Wallet}
+          tone={remaining < 0 ? 'rose' : 'green'}
+          hint={`of ${formatMoney(budgetTotal, currency)} total budget`}
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <section className="surface p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="card-title">Delivery progress</h2>
+              <p className="mt-1 text-sm text-muted">How work is tracking against the plan.</p>
+            </div>
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+              <TrendingUp size={19} aria-hidden="true" />
+            </span>
+          </div>
+
+          <div className="mt-5 space-y-5">
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                <span className="font-medium text-body">Task completion</span>
+                <span className="font-semibold tabular-nums text-heading">{taskProgress == null ? '—' : `${taskProgress}%`}</span>
+              </div>
+              <ProgressBar value={taskProgress ?? 0} tone={taskProgress === 100 ? 'green' : 'indigo'} label="Task completion" />
+              <p className="mt-1.5 text-xs tabular-nums text-muted">
+                {tasks?.completed || 0} completed · {Math.max(0, (tasks?.total || 0) - (tasks?.completed || 0))} remaining
+              </p>
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                <span className="font-medium text-body">Milestones</span>
+                <span className="font-semibold tabular-nums text-heading">{milestonePercent}%</span>
+              </div>
+              <ProgressBar value={milestonePercent} tone={milestonePercent === 100 ? 'green' : 'blue'} label="Milestone completion" />
+              <p className="mt-1.5 text-xs tabular-nums text-muted">
+                {milestones?.completed || 0} completed of {milestones?.total || 0}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2/70 px-4 py-3 text-sm">
+              <span className="inline-flex items-center gap-2 font-medium text-body">
+                <Clock3 size={16} className="text-primary" aria-hidden="true" />
+                {closed ? 'Project closed' : daysLeft == null ? 'No deadline set' : daysLeft < 0 ? `${Math.abs(daysLeft)} days overdue` : `${daysLeft} days remaining`}
+              </span>
+              <span className="text-xs tabular-nums text-muted">
+                {project.start_date ? formatDate(project.start_date) : 'No start'} – {project.deadline ? formatDate(project.deadline) : 'No deadline'}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section className="surface p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="card-title">Budget health</h2>
+              <p className="mt-1 text-sm text-muted">Approved and pending spend against active budgets.</p>
+            </div>
+            <span className={cls('grid size-10 shrink-0 place-items-center rounded-lg', remaining < 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300')}>
+              <Wallet size={19} aria-hidden="true" />
+            </span>
+          </div>
+
+          <div className="mt-5">
+            <div className="text-xs font-medium uppercase tracking-wide text-muted">Remaining</div>
+            <div className={cls('kpi-value mt-1.5', remaining < 0 && 'text-rose-600 dark:text-rose-400')}>{formatMoney(remaining, currency)}</div>
+            <div className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-surface-2" role="img" aria-label={`${spentPercent}% approved spend, ${pendingPercent}% pending`}>
+              <div className="h-full bg-primary transition-all duration-500" style={{ width: `${spentPercent}%` }} />
+              <div className="h-full bg-amber-400 transition-all duration-500" style={{ width: `${pendingPercent}%` }} />
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <i className="size-2 rounded-full bg-primary" aria-hidden="true" /> Approved · {spentPercent}%
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <i className="size-2 rounded-full bg-amber-400" aria-hidden="true" /> Pending · {pendingPercent}%
+              </span>
+            </div>
+          </div>
+
+          <dl className="mt-5 divide-y divide-border border-t border-border text-sm">
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <dt className="text-muted">Total active budget</dt>
+              <dd className="font-semibold tabular-nums text-heading">{formatMoney(budgetTotal, currency)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <dt className="text-muted">Approved expenses</dt>
+              <dd className="font-semibold tabular-nums text-heading">{formatMoney(approved, currency)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <dt className="text-muted">Pending expenses</dt>
+              <dd className="font-semibold tabular-nums text-amber-600 dark:text-amber-400">{formatMoney(pendingExpenses, currency)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <dt className="text-muted">Remaining</dt>
+              <dd className={cls('font-semibold tabular-nums', remaining < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400')}>
+                {formatMoney(remaining, currency)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Milestones                                                          */
+/* ------------------------------------------------------------------ */
+
+function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
+  const [showCreate, setShowCreate] = useState(false)
+  const [form, setForm] = useState(blankMilestone)
+  const [createError, setCreateError] = useState('')
+  const [creating, setCreating] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const { data } = await api.get('/v1/milestones/', { params: { project: projectId } })
+      setItems(getList(data))
+    } catch (err) {
+      setError(errorMessage(err, 'Unable to load milestones.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [projectId])
+
+  useEffect(() => {
+    load()
+  }, [load, refreshKey])
+
+  const openCreate = () => {
+    setForm({ ...blankMilestone, code: nextMilestoneCode(items) })
+    setCreateError('')
+    setShowCreate(true)
+  }
+
+  const toggleComplete = async (milestone) => {
+    const completing = milestone.status !== 'completed'
+    setBusyId(milestone.id)
+    try {
+      const payload = completing
+        ? { status: 'completed', progress: 100, completed_at: new Date().toISOString() }
+        : { status: 'in_progress', progress: Math.min(Number(milestone.progress) || 0, 90), completed_at: null }
+      const { data } = await api.patch(`/v1/milestones/${milestone.id}/`, payload)
+      const updated = { ...milestone, ...unwrap(data) }
+      setItems((current) => current.map((item) => (item.id === milestone.id ? updated : item)))
+      toast.success(completing ? 'Milestone marked complete.' : 'Milestone reopened.')
+      onChanged?.()
+    } catch (err) {
+      toast.error(errorMessage(err, 'Milestone could not be updated.'))
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const createMilestone = async (event) => {
+    event.preventDefault()
+    setCreateError('')
+    if (!form.name.trim()) {
+      setCreateError('Enter a milestone name.')
+      return
+    }
+    if (form.start_date && form.deadline && form.deadline < form.start_date) {
+      setCreateError('The deadline must be on or after the start date.')
+      return
+    }
+    setCreating(true)
+    try {
+      const completed = form.status === 'completed'
+      const payload = compact({
+        project: projectId,
+        name: form.name.trim(),
+        code: (form.code.trim() || nextMilestoneCode(items)).toUpperCase(),
+        description: form.description.trim(),
+        start_date: form.start_date || null,
+        deadline: form.deadline || null,
+        priority: form.priority,
+        status: form.status,
+        progress: completed ? 100 : Math.max(0, Math.min(100, Number(form.progress) || 0)),
+        responsible_employee: form.responsible_employee || null,
+        responsible_team: form.responsible_team || null,
+        completed_at: completed ? new Date().toISOString() : null,
+      })
+      await api.post('/v1/milestones/', payload)
+      setShowCreate(false)
+      setForm(blankMilestone)
+      toast.success('Milestone created.')
+      await load()
+      onChanged?.()
+    } catch (err) {
+      setCreateError(errorMessage(err, 'Milestone could not be created.'))
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const employeeName = (id) => {
+    const person = employees.find((item) => String(item.id) === String(id))
+    return person ? displayName(person, 'Employee') : ''
+  }
+  const teamName = (id) => {
+    const team = teams.find((item) => String(item.id) === String(id))
+    return team?.name || ''
+  }
+
+  const completedCount = items.filter((item) => item.status === 'completed').length
+
+  return (
+    <section>
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-heading">Milestones</h2>
+          <p className="mt-0.5 text-sm text-muted">
+            <span className="tabular-nums">{completedCount}</span> of <span className="tabular-nums">{items.length}</span> completed
+          </p>
+        </div>
+        <Button icon={Plus} onClick={openCreate} className="self-start sm:self-auto">
+          Add milestone
+        </Button>
+      </div>
+
+      {loading ? (
+        <div className="surface space-y-4 p-5">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="flex items-center gap-4">
+              <Skeleton className="size-9 rounded-lg" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-1/3" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+              <Skeleton className="hidden h-4 w-20 sm:block" />
+            </div>
+          ))}
+        </div>
+      ) : !items.length ? (
+        <div className="surface">
+          <EmptyState
+            icon={Flag}
+            title="No milestones yet"
+            description="Break the project into major checkpoints so everyone can see what done looks like."
+            action={
+              <Button icon={Plus} onClick={openCreate}>
+                Add first milestone
+              </Button>
+            }
+          />
+        </div>
+      ) : (
+        <>
+          <div className="table-shell hidden md:block">
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Milestone</th>
+                    <th>Status</th>
+                    <th>Priority</th>
+                    <th>Deadline</th>
+                    <th>Progress</th>
+                    <th className="text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((milestone) => {
+                    const overdue = milestone.deadline && milestone.deadline < todayISO() && !['completed', 'cancelled'].includes(milestone.status)
+                    const done = milestone.status === 'completed'
+                    const progress = done ? 100 : Math.max(0, Math.min(100, Number(milestone.progress) || 0))
+                    return (
+                      <tr key={milestone.id}>
+                        <td>
+                          <div className="flex items-start gap-2.5">
+                            <span className={cls('mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg', done ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300')}>
+                              {done ? <CheckCircle2 size={16} aria-hidden="true" /> : <Flag size={15} aria-hidden="true" />}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-heading">{milestone.name}</div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                                <span className="font-mono text-[11px] font-semibold text-primary">{milestone.code}</span>
+                                {milestone.responsible_employee ? <span>· {employeeName(milestone.responsible_employee)}</span> : null}
+                                {milestone.responsible_team ? <span>· {teamName(milestone.responsible_team)}</span> : null}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <StatusBadge status={milestone.status} />
+                        </td>
+                        <td>
+                          <PriorityBadge priority={milestone.priority} />
+                        </td>
+                        <td className={cls('whitespace-nowrap tabular-nums text-xs', overdue && 'font-semibold text-rose-600 dark:text-rose-400')}>
+                          {milestone.deadline ? formatDate(milestone.deadline) : '—'}
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-2.5">
+                            <ProgressBar value={progress} tone={done ? 'green' : progress >= 70 ? 'indigo' : 'blue'} className="w-24 !h-1.5" label={`${milestone.name} progress`} />
+                            <span className="w-9 text-xs font-semibold tabular-nums text-body">{progress}%</span>
+                          </div>
+                        </td>
+                        <td className="text-right">
+                          <Button
+                            size="sm"
+                            variant={done ? 'ghost' : 'secondary'}
+                            icon={done ? RotateCcw : Check}
+                            loading={busyId === milestone.id}
+                            disabled={Boolean(busyId) || milestone.status === 'cancelled'}
+                            onClick={() => toggleComplete(milestone)}
+                          >
+                            {done ? 'Reopen' : 'Complete'}
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="space-y-3 md:hidden">
+            {items.map((milestone) => {
+              const overdue = milestone.deadline && milestone.deadline < todayISO() && !['completed', 'cancelled'].includes(milestone.status)
+              const done = milestone.status === 'completed'
+              const progress = done ? 100 : Math.max(0, Math.min(100, Number(milestone.progress) || 0))
+              return (
+                <article key={milestone.id} className="surface p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-mono text-[11px] font-semibold text-primary">{milestone.code}</div>
+                      <h3 className="mt-0.5 text-sm font-semibold text-heading">{milestone.name}</h3>
+                    </div>
+                    <StatusBadge status={milestone.status} />
+                  </div>
+                  {milestone.description ? <p className="mt-2 line-clamp-2 text-sm text-muted">{milestone.description}</p> : null}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <PriorityBadge priority={milestone.priority} />
+                    <span className={cls('inline-flex items-center gap-1.5 text-xs text-muted', overdue && 'font-semibold text-rose-600 dark:text-rose-400')}>
+                      <CalendarDays size={13} aria-hidden="true" />
+                      <span className="tabular-nums">{milestone.deadline ? formatDate(milestone.deadline) : 'No deadline'}</span>
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center gap-2.5">
+                    <ProgressBar value={progress} tone={done ? 'green' : 'indigo'} className="flex-1 !h-1.5" label={`${milestone.name} progress`} />
+                    <span className="text-xs font-semibold tabular-nums text-body">{progress}%</span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={done ? 'secondary' : 'soft'}
+                    icon={done ? RotateCcw : Check}
+                    loading={busyId === milestone.id}
+                    disabled={Boolean(busyId) || milestone.status === 'cancelled'}
+                    onClick={() => toggleComplete(milestone)}
+                    className="mt-3 w-full"
+                  >
+                    {done ? 'Reopen milestone' : 'Mark complete'}
+                  </Button>
+                </article>
+              )
+            })}
+          </div>
+        </>
+      )}
+
+      {showCreate ? (
+        <Modal
+          open
+          onClose={creating ? undefined : () => setShowCreate(false)}
+          title="Add milestone"
+          description="Define a clear checkpoint with an owner and target date."
+          size="lg"
+        >
+          <ErrorAlert message={createError} onDismiss={() => setCreateError('')} />
+          <form onSubmit={createMilestone} noValidate>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Milestone name" htmlFor="milestone-name" required className="sm:col-span-2">
+                <input
+                  id="milestone-name"
+                  className="input"
+                  placeholder="e.g. Beta launch ready"
+                  value={form.name}
+                  onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+                  maxLength={180}
+                  autoFocus
+                />
+              </Field>
+              <Field label="Code" htmlFor="milestone-code" hint="Auto-generated if left unchanged. Must be unique in this project.">
+                <input
+                  id="milestone-code"
+                  className="input font-mono uppercase"
+                  value={form.code}
+                  onChange={(event) => setForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))}
+                  maxLength={32}
+                />
+              </Field>
+              <Field label="Priority" htmlFor="milestone-priority">
+                <select
+                  id="milestone-priority"
+                  className="select"
+                  value={form.priority}
+                  onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value }))}
+                >
+                  {PRIORITIES.map((value) => (
+                    <option key={value} value={value}>
+                      {humanize(value)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Status" htmlFor="milestone-status">
+                <select
+                  id="milestone-status"
+                  className="select"
+                  value={form.status}
+                  onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}
+                >
+                  {MILESTONE_STATUSES.map((value) => (
+                    <option key={value} value={value}>
+                      {humanize(value)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Progress (%)" htmlFor="milestone-progress">
+                <input
+                  id="milestone-progress"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="5"
+                  className="input"
+                  value={form.status === 'completed' ? 100 : form.progress}
+                  disabled={form.status === 'completed'}
+                  onChange={(event) => setForm((current) => ({ ...current, progress: event.target.value }))}
+                />
+              </Field>
+              <Field label="Start date" htmlFor="milestone-start">
+                <input
+                  id="milestone-start"
+                  type="date"
+                  className="input"
+                  value={form.start_date}
+                  onChange={(event) => setForm((current) => ({ ...current, start_date: event.target.value }))}
+                />
+              </Field>
+              <Field label="Deadline" htmlFor="milestone-deadline">
+                <input
+                  id="milestone-deadline"
+                  type="date"
+                  className="input"
+                  min={form.start_date || undefined}
+                  value={form.deadline}
+                  onChange={(event) => setForm((current) => ({ ...current, deadline: event.target.value }))}
+                />
+              </Field>
+              <Field label="Responsible employee" htmlFor="milestone-employee">
+                <select
+                  id="milestone-employee"
+                  className="select"
+                  value={form.responsible_employee}
+                  onChange={(event) => setForm((current) => ({ ...current, responsible_employee: event.target.value }))}
+                >
+                  <option value="">Unassigned</option>
+                  {employees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {displayName(employee, 'Employee')} — {employee.job_title || 'Employee'}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Responsible team" htmlFor="milestone-team">
+                <select
+                  id="milestone-team"
+                  className="select"
+                  value={form.responsible_team}
+                  onChange={(event) => setForm((current) => ({ ...current, responsible_team: event.target.value }))}
+                >
+                  <option value="">No team</option>
+                  {teams.map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Description" htmlFor="milestone-description" className="sm:col-span-2">
+                <textarea
+                  id="milestone-description"
+                  rows={3}
+                  className="textarea"
+                  placeholder="What needs to be true when this milestone is reached?"
+                  value={form.description}
+                  onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
+                />
+              </Field>
+            </div>
+            <FormActions onCancel={() => setShowCreate(false)} busy={creating} submitLabel="Create milestone" />
+          </form>
+        </Modal>
+      ) : null}
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Budget                                                              */
+/* ------------------------------------------------------------------ */
+
+function BudgetTab({ projectId, currency, refreshKey, onChanged }) {
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
+  const [showCreate, setShowCreate] = useState(false)
+  const [form, setForm] = useState(blankBudget(currency))
+  const [createError, setCreateError] = useState('')
+  const [creating, setCreating] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const { data } = await api.get('/v1/project-budgets/', { params: { project: projectId } })
+      setItems(getList(data))
+    } catch (err) {
+      setError(errorMessage(err, 'Unable to load project budgets. Financial permission may be required.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [projectId])
+
+  useEffect(() => {
+    load()
+  }, [load, refreshKey])
+
+  const active = items.filter((item) => item.status === 'active')
+  const closed = items.filter((item) => item.status !== 'active')
+  const activeTotal = active.reduce((sum, item) => sum + (Number(item.total_amount) || 0), 0)
+
+  const openCreate = () => {
+    setForm(blankBudget(currency))
+    setCreateError('')
+    setShowCreate(true)
+  }
+
+  const toggleStatus = async (budget) => {
+    const next = budget.status === 'active' ? 'closed' : 'active'
+    setBusyId(budget.id)
+    try {
+      const { data } = await api.patch(`/v1/project-budgets/${budget.id}/`, { status: next })
+      const updated = { ...budget, ...unwrap(data) }
+      setItems((current) => current.map((item) => (item.id === budget.id ? updated : item)))
+      toast.success(next === 'active' ? 'Budget reopened.' : 'Budget closed.')
+      onChanged?.()
+    } catch (err) {
+      toast.error(errorMessage(err, 'Budget could not be updated.'))
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const createBudget = async (event) => {
+    event.preventDefault()
+    setCreateError('')
+    const amount = Number(form.total_amount)
+    if (!form.name.trim()) {
+      setCreateError('Enter a budget name.')
+      return
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setCreateError('Enter a total amount greater than zero.')
+      return
+    }
+    if (form.effective_start && form.effective_end && form.effective_end < form.effective_start) {
+      setCreateError('The effective end date must be on or after the start date.')
+      return
+    }
+    setCreating(true)
+    try {
+      const payload = compact({
+        project: projectId,
+        name: form.name.trim(),
+        total_amount: amount,
+        currency: (form.currency || currency || 'USD').toUpperCase().slice(0, 3),
+        effective_start: form.effective_start || null,
+        effective_end: form.effective_end || null,
+        status: form.status,
+      })
+      await api.post('/v1/project-budgets/', payload)
+      setShowCreate(false)
+      toast.success('Budget created.')
+      await load()
+      onChanged?.()
+    } catch (err) {
+      setCreateError(errorMessage(err, 'Budget could not be created.'))
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  return (
+    <section>
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-heading">Project budget</h2>
+          <p className="mt-0.5 text-sm text-muted">Allocations fund approved project expenses.</p>
+        </div>
+        <Button icon={Plus} onClick={openCreate} className="self-start sm:self-auto">
+          Add budget
+        </Button>
+      </div>
+
+      <div className="mb-4 grid gap-4 sm:grid-cols-3">
+        <StatCard label="Active budget" value={formatMoney(activeTotal, currency)} icon={Wallet} tone="indigo" loading={loading} hint={`${active.length} active ${active.length === 1 ? 'allocation' : 'allocations'}`} />
+        <StatCard label="All budgets" value={formatNumber(items.length)} icon={Receipt} tone="blue" loading={loading} hint="Including closed allocations" />
+        <StatCard label="Closed budgets" value={formatNumber(closed.length)} icon={Ban} tone="slate" loading={loading} hint="Retained for audit history" />
+      </div>
+
+      {loading ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {[0, 1].map((card) => (
+            <div key={card} className="surface space-y-3 p-5">
+              <Skeleton className="h-5 w-1/2" />
+              <Skeleton className="h-8 w-1/3" />
+              <Skeleton className="h-3 w-2/3" />
+            </div>
+          ))}
+        </div>
+      ) : !items.length ? (
+        <div className="surface">
+          <EmptyState
+            icon={Wallet}
+            title="No budget allocated yet"
+            description="Create a budget so approved project expenses can be tracked against a plan."
+            action={
+              <Button icon={Plus} onClick={openCreate}>
+                Add first budget
+              </Button>
+            }
+          />
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {items.map((budget) => {
+            const isActive = budget.status === 'active'
+            return (
+              <article key={budget.id} className={cls('surface p-5', isActive && 'border-indigo-200 dark:border-indigo-500/40')}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-base font-semibold text-heading">{budget.name || 'Project budget'}</h3>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {budget.effective_start || budget.effective_end
+                        ? `${budget.effective_start ? formatDate(budget.effective_start) : 'Open'} – ${budget.effective_end ? formatDate(budget.effective_end) : 'Ongoing'}`
+                        : 'No effective dates set'}
+                    </p>
+                  </div>
+                  <StatusBadge status={budget.status} dot />
+                </div>
+                <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-medium uppercase tracking-wide text-muted">Total allocation</div>
+                    <div className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-heading">{formatMoney(budget.total_amount, budget.currency || currency)}</div>
+                  </div>
+                  <Button size="sm" variant="secondary" loading={busyId === budget.id} disabled={Boolean(busyId)} onClick={() => toggleStatus(budget)}>
+                    {isActive ? 'Close budget' : 'Reopen budget'}
+                  </Button>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+
+      {showCreate ? (
+        <Modal
+          open
+          onClose={creating ? undefined : () => setShowCreate(false)}
+          title="Add budget"
+          description="Set an allocation for this project. Only active budgets count toward the project total."
+          size="lg"
+        >
+          <ErrorAlert message={createError} onDismiss={() => setCreateError('')} />
+          <form onSubmit={createBudget} noValidate>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Budget name" htmlFor="budget-name" required className="sm:col-span-2">
+                <input
+                  id="budget-name"
+                  className="input"
+                  placeholder="e.g. Q3 delivery budget"
+                  value={form.name}
+                  onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+                  maxLength={120}
+                  autoFocus
+                />
+              </Field>
+              <Field label="Total amount" htmlFor="budget-amount" required>
+                <input
+                  id="budget-amount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  className="input tabular-nums"
+                  placeholder="0.00"
+                  value={form.total_amount}
+                  onChange={(event) => setForm((current) => ({ ...current, total_amount: event.target.value }))}
+                />
+              </Field>
+              <Field label="Currency" htmlFor="budget-currency" hint="Three-letter ISO code.">
+                <input
+                  id="budget-currency"
+                  className="input uppercase"
+                  maxLength={3}
+                  value={form.currency}
+                  onChange={(event) => setForm((current) => ({ ...current, currency: event.target.value.toUpperCase().slice(0, 3) }))}
+                />
+              </Field>
+              <Field label="Effective from" htmlFor="budget-start">
+                <input
+                  id="budget-start"
+                  type="date"
+                  className="input"
+                  value={form.effective_start}
+                  onChange={(event) => setForm((current) => ({ ...current, effective_start: event.target.value }))}
+                />
+              </Field>
+              <Field label="Effective to" htmlFor="budget-end">
+                <input
+                  id="budget-end"
+                  type="date"
+                  className="input"
+                  min={form.effective_start || undefined}
+                  value={form.effective_end}
+                  onChange={(event) => setForm((current) => ({ ...current, effective_end: event.target.value }))}
+                />
+              </Field>
+              <Field label="Status" htmlFor="budget-status" className="sm:col-span-2">
+                <select
+                  id="budget-status"
+                  className="select"
+                  value={form.status}
+                  onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}
+                >
+                  <option value="active">Active</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </Field>
+            </div>
+            <FormActions onCancel={() => setShowCreate(false)} busy={creating} submitLabel="Create budget" />
+          </form>
+        </Modal>
+      ) : null}
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Expenses                                                            */
+/* ------------------------------------------------------------------ */
+
+function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
+  const [expenses, setExpenses] = useState([])
+  const [categories, setCategories] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [busyId, setBusyId] = useState('')
+  const [showCreate, setShowCreate] = useState(false)
+  const [form, setForm] = useState(blankExpense(currency))
+  const [createError, setCreateError] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [rejecting, setRejecting] = useState(null)
+  const [rejectNote, setRejectNote] = useState('')
+  const [voiding, setVoiding] = useState(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    const [expenseResult, categoryResult] = await Promise.allSettled([
+      api.get('/v1/project-expenses/', { params: { project: projectId } }),
+      api.get('/v1/expense-categories/'),
+    ])
+    if (expenseResult.status === 'fulfilled') setExpenses(getList(expenseResult.value.data))
+    else setError(errorMessage(expenseResult.reason, 'Unable to load project expenses. Financial permission may be required.'))
+    setCategories(categoryResult.status === 'fulfilled' ? getList(categoryResult.value.data) : [])
+    setLoading(false)
+  }, [projectId])
+
+  useEffect(() => {
+    load()
+  }, [load, refreshKey])
+
+  const categoryById = useMemo(() => Object.fromEntries(categories.map((item) => [String(item.id), item])), [categories])
+  const counts = useMemo(() => {
+    const map = { all: expenses.length }
+    for (const status of EXPENSE_STATUSES) map[status] = expenses.filter((item) => item.status === status).length
+    return map
+  }, [expenses])
+  const totals = useMemo(() => {
+    const approved = expenses.filter((item) => item.status === 'approved').reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+    const pending = expenses.filter((item) => item.status === 'pending').reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+    return { approved, pending }
+  }, [expenses])
+  const visible = statusFilter === 'all' ? expenses : expenses.filter((item) => item.status === statusFilter)
+
+  const openCreate = () => {
+    setForm(blankExpense(currency))
+    setCreateError('')
+    setShowCreate(true)
+  }
+
+  const runAction = async (expense, action, notes = '') => {
+    const messages = {
+      submit: 'Expense submitted for approval.',
+      approve: 'Expense approved.',
+      reject: 'Expense rejected.',
+      void: 'Expense voided.',
+    }
+    setBusyId(expense.id)
+    try {
+      const { data } = await api.post(`/v1/project-expenses/${expense.id}/${action}/`, action === 'submit' ? {} : { notes })
+      const updated = { ...expense, ...unwrap(data) }
+      setExpenses((current) => current.map((item) => (item.id === expense.id ? updated : item)))
+      toast.success(messages[action])
+      onChanged?.()
+      return true
+    } catch (err) {
+      toast.error(errorMessage(err, 'Expense action failed.'))
+      return false
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const confirmReject = async () => {
+    if (!rejecting) return
+    const ok = await runAction(rejecting, 'reject', rejectNote.trim())
+    if (ok) {
+      setRejecting(null)
+      setRejectNote('')
+    }
+  }
+
+  const confirmVoid = async () => {
+    if (!voiding) return
+    const ok = await runAction(voiding, 'void', '')
+    if (ok) setVoiding(null)
+  }
+
+  const createExpense = async (event) => {
+    event.preventDefault()
+    setCreateError('')
+    const amount = Number(form.amount)
+    if (!form.title.trim()) {
+      setCreateError('Enter an expense title.')
+      return
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setCreateError('Enter an amount greater than zero.')
+      return
+    }
+    if (!form.expense_date) {
+      setCreateError('Choose the expense date.')
+      return
+    }
+    setCreating(true)
+    try {
+      const payload = compact({
+        project: projectId,
+        title: form.title.trim(),
+        category: form.category || null,
+        amount,
+        currency: (form.currency || currency || 'USD').toUpperCase().slice(0, 3),
+        expense_date: form.expense_date,
+        vendor: form.vendor.trim(),
+        description: form.description.trim(),
+        notes: form.notes.trim(),
+      })
+      await api.post('/v1/project-expenses/', payload)
+      setShowCreate(false)
+      toast.success('Expense saved as draft.')
+      await load()
+      onChanged?.()
+    } catch (err) {
+      setCreateError(errorMessage(err, 'Expense could not be created.'))
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const expenseActions = (expense, compactMode = false) => {
+    const busy = busyId === expense.id || Boolean(busyId)
+    return (
+      <div className={cls('flex flex-wrap gap-2', compactMode ? '' : 'justify-end')}>
+        {expense.status === 'draft' ? (
+          <Button size="sm" variant="secondary" icon={Send} loading={busyId === expense.id} disabled={busy} onClick={() => runAction(expense, 'submit')}>
+            Submit
+          </Button>
+        ) : null}
+        {expense.status === 'pending' ? (
+          <>
+            <Button size="sm" variant="secondary" icon={Check} disabled={busy} onClick={() => runAction(expense, 'approve')}>
+              Approve
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={X}
+              disabled={busy}
+              onClick={() => {
+                setRejectNote('')
+                setRejecting(expense)
+              }}
+              className="!text-rose-600 hover:!bg-rose-50 dark:!text-rose-400 dark:hover:!bg-rose-500/15"
+            >
+              Reject
+            </Button>
+          </>
+        ) : null}
+        {['draft', 'pending', 'rejected'].includes(expense.status) ? (
+          <Button size="sm" variant="ghost" icon={Ban} disabled={busy} onClick={() => setVoiding(expense)}>
+            Void
+          </Button>
+        ) : null}
+        {expense.status === 'approved' || expense.status === 'voided' ? <span className="text-xs text-muted">No actions</span> : null}
+      </div>
+    )
+  }
+
+  const pillItems = [{ key: 'all', label: 'All', count: counts.all }, ...EXPENSE_STATUSES.map((status) => ({ key: status, label: humanize(status), count: counts[status] }))]
+
+  return (
+    <section>
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-heading">Expenses</h2>
+          <p className="mt-0.5 text-sm text-muted">Draft, submit, and review project costs. Approved expenses count against the budget.</p>
+        </div>
+        <Button icon={Plus} onClick={openCreate} className="self-start sm:self-auto">
+          Add expense
+        </Button>
+      </div>
+
+      <div className="mb-4 grid gap-4 sm:grid-cols-3">
+        <StatCard label="Approved" value={formatMoney(totals.approved, currency)} icon={CheckCircle2} tone="green" loading={loading} hint={`${counts.approved} approved ${counts.approved === 1 ? 'expense' : 'expenses'}`} />
+        <StatCard label="Pending review" value={formatMoney(totals.pending, currency)} icon={Clock3} tone="amber" loading={loading} hint={`${counts.pending} awaiting a decision`} />
+        <StatCard label="Drafts" value={formatNumber(counts.draft || 0)} icon={Receipt} tone="slate" loading={loading} hint="Not yet submitted" />
+      </div>
+
+      <Tabs items={pillItems} value={statusFilter} onChange={setStatusFilter} variant="pills" className="mb-4 w-fit max-w-full" ariaLabel="Filter expenses by status" />
+
+      {loading ? (
+        <div className="surface space-y-4 p-5">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="flex items-center gap-4">
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="hidden h-4 w-20 sm:block" />
+            </div>
+          ))}
+        </div>
+      ) : !expenses.length ? (
+        <div className="surface">
+          <EmptyState
+            icon={Receipt}
+            title="No expenses recorded"
+            description="Add a project cost as a draft, then submit it for review and approval."
+            action={
+              <Button icon={Plus} onClick={openCreate}>
+                Add first expense
+              </Button>
+            }
+          />
+        </div>
+      ) : !visible.length ? (
+        <div className="surface">
+          <EmptyState
+            icon={Receipt}
+            title={`No ${statusFilter} expenses`}
+            description="Try another status filter to see the rest of the project expenses."
+            action={
+              <Button variant="secondary" onClick={() => setStatusFilter('all')}>
+                Show all expenses
+              </Button>
+            }
+          />
+        </div>
+      ) : (
+        <>
+          <div className="table-shell hidden md:block">
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Expense</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th className="text-right">Amount</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((expense) => (
+                    <tr key={expense.id}>
+                      <td>
+                        <div className="font-medium text-heading">{expense.title}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                          {expense.category ? <span>{categoryById[String(expense.category)]?.name || 'Category'}</span> : <span>Uncategorized</span>}
+                          {expense.vendor ? <span>· {expense.vendor}</span> : null}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap tabular-nums text-xs">{formatDate(expense.expense_date)}</td>
+                      <td>
+                        <StatusBadge status={expense.status} />
+                      </td>
+                      <td className="whitespace-nowrap text-right font-semibold tabular-nums text-heading">{formatMoney(expense.amount, expense.currency || currency)}</td>
+                      <td>{expenseActions(expense)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="space-y-3 md:hidden">
+            {visible.map((expense) => (
+              <article key={expense.id} className="surface p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-heading">{expense.title}</h3>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {expense.category ? categoryById[String(expense.category)]?.name || 'Category' : 'Uncategorized'}
+                      {expense.vendor ? ` · ${expense.vendor}` : ''}
+                    </p>
+                  </div>
+                  <StatusBadge status={expense.status} />
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <span className="text-xs tabular-nums text-muted">{formatDate(expense.expense_date)}</span>
+                  <span className="text-base font-bold tabular-nums text-heading">{formatMoney(expense.amount, expense.currency || currency)}</span>
+                </div>
+                <div className="mt-3 border-t border-border pt-3">{expenseActions(expense, true)}</div>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+
+      {showCreate ? (
+        <Modal
+          open
+          onClose={creating ? undefined : () => setShowCreate(false)}
+          title="Add expense"
+          description="New expenses start as drafts. Submit them for review when they are ready."
+          size="lg"
+        >
+          <ErrorAlert message={createError} onDismiss={() => setCreateError('')} />
+          <form onSubmit={createExpense} noValidate>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Title" htmlFor="expense-title" required className="sm:col-span-2">
+                <input
+                  id="expense-title"
+                  className="input"
+                  placeholder="e.g. Design software licenses"
+                  value={form.title}
+                  onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
+                  maxLength={180}
+                  autoFocus
+                />
+              </Field>
+              <Field label="Category" htmlFor="expense-category">
+                <select
+                  id="expense-category"
+                  className="select"
+                  value={form.category}
+                  onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
+                >
+                  <option value="">Uncategorized</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Vendor" htmlFor="expense-vendor">
+                <input
+                  id="expense-vendor"
+                  className="input"
+                  placeholder="Supplier or payee"
+                  value={form.vendor}
+                  onChange={(event) => setForm((current) => ({ ...current, vendor: event.target.value }))}
+                  maxLength={180}
+                />
+              </Field>
+              <Field label="Amount" htmlFor="expense-amount" required>
+                <input
+                  id="expense-amount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  className="input tabular-nums"
+                  placeholder="0.00"
+                  value={form.amount}
+                  onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))}
+                />
+              </Field>
+              <Field label="Currency" htmlFor="expense-currency" hint="Three-letter ISO code.">
+                <input
+                  id="expense-currency"
+                  className="input uppercase"
+                  maxLength={3}
+                  value={form.currency}
+                  onChange={(event) => setForm((current) => ({ ...current, currency: event.target.value.toUpperCase().slice(0, 3) }))}
+                />
+              </Field>
+              <Field label="Expense date" htmlFor="expense-date" required>
+                <input
+                  id="expense-date"
+                  type="date"
+                  className="input"
+                  value={form.expense_date}
+                  onChange={(event) => setForm((current) => ({ ...current, expense_date: event.target.value }))}
+                />
+              </Field>
+              <Field label="Description" htmlFor="expense-description" className="sm:col-span-2">
+                <textarea
+                  id="expense-description"
+                  rows={2}
+                  className="textarea"
+                  placeholder="What was purchased and why?"
+                  value={form.description}
+                  onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
+                />
+              </Field>
+              <Field label="Notes" htmlFor="expense-notes" className="sm:col-span-2" hint="Visible to reviewers and kept in the expense record.">
+                <textarea
+                  id="expense-notes"
+                  rows={2}
+                  className="textarea"
+                  placeholder="Optional context for approvers"
+                  value={form.notes}
+                  onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))}
+                />
+              </Field>
+            </div>
+            <FormActions onCancel={() => setShowCreate(false)} busy={creating} submitLabel="Save draft" />
+          </form>
+        </Modal>
+      ) : null}
+
+      {rejecting ? (
+        <Modal
+          open
+          onClose={busyId ? undefined : () => setRejecting(null)}
+          title="Reject expense"
+          description={`${rejecting.title} · ${formatMoney(rejecting.amount, rejecting.currency || currency)}`}
+          size="sm"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setRejecting(null)} disabled={Boolean(busyId)}>
+                Cancel
+              </Button>
+              <Button variant="danger" loading={busyId === rejecting.id} onClick={confirmReject}>
+                Reject expense
+              </Button>
+            </>
+          }
+        >
+          <Field label="Reason (optional)" htmlFor="reject-note" hint="Shared with the submitter and stored in the expense history.">
+            <textarea
+              id="reject-note"
+              rows={3}
+              className="textarea"
+              placeholder="e.g. Missing receipt or duplicate claim"
+              value={rejectNote}
+              onChange={(event) => setRejectNote(event.target.value)}
+              autoFocus
+            />
+          </Field>
+        </Modal>
+      ) : null}
+
+      <ConfirmDialog
+        open={Boolean(voiding)}
+        onClose={() => {
+          if (!busyId) setVoiding(null)
+        }}
+        onConfirm={confirmVoid}
+        title="Void this expense?"
+        description={voiding ? `${voiding.title} · ${formatMoney(voiding.amount, voiding.currency || currency)} will be marked as voided and kept in history.` : ''}
+        confirmLabel="Void expense"
+        busy={Boolean(busyId)}
+      />
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Activity                                                            */
+/* ------------------------------------------------------------------ */
+
+function ActivityTab({ activities }) {
+  if (!activities?.length) {
+    return (
+      <div className="surface">
+        <EmptyState icon={Activity} title="No activity yet" description="Project changes, milestones, budgets, and expenses will show up here." />
+      </div>
+    )
+  }
+  return (
+    <section className="surface p-5 sm:p-6">
+      <h2 className="mb-5 card-title">Recent activity</h2>
+      <ol className="space-y-0">
+        {activities.map((entry, index) => (
+          <li key={entry.id} className="relative flex gap-4 pb-6 last:pb-0">
+            <div className="flex flex-col items-center">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-indigo-50 text-primary ring-4 ring-surface dark:bg-indigo-500/15 dark:text-indigo-300">
+                <Activity size={14} aria-hidden="true" />
+              </span>
+              {index < activities.length - 1 ? <span className="mt-1 w-px flex-1 bg-border" aria-hidden="true" /> : null}
+            </div>
+            <div className="min-w-0 flex-1 pt-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 className="text-sm font-semibold text-heading">{humanize(entry.action || 'Project update')}</h3>
+                <time className="text-xs tabular-nums text-muted" dateTime={entry.created_at}>
+                  {formatDateTime(entry.created_at)}
+                </time>
+              </div>
+              {entry.description ? <p className="mt-1 text-sm leading-6 text-body">{entry.description}</p> : null}
+              <p className="mt-1 text-xs text-muted">{formatRelative(entry.created_at)}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Main component                                                      */
+/* ------------------------------------------------------------------ */
 
 export default function Projects() {
   const [params, setParams] = useSearchParams()
   const selectedId = params.get('id')
+
   const [projects, setProjects] = useState([])
   const [dashboard, setDashboard] = useState(null)
-  const [detail, setDetail] = useState(null)
-  const [activeTab, setActiveTab] = useState('Overview')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [priorityFilter, setPriorityFilter] = useState('')
   const [showCreate, setShowCreate] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(initialForm)
+  const [createError, setCreateError] = useState('')
+  const [saving, setSaving] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('')
+  const [detail, setDetail] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const [tab, setTab] = useState('overview')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [statusBusy, setStatusBusy] = useState(false)
+  const [employees, setEmployees] = useState([])
+  const [teams, setTeams] = useState([])
+
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
+    setError('')
     try {
       const [projectResult, metricsResult] = await Promise.all([api.get('/v1/projects/'), api.get('/v1/project-dashboard/')])
-      setProjects(projectResult.data.results || projectResult.data.data || [])
-      setDashboard(metricsResult.data.data || metricsResult.data)
-    } catch (err) { setError(err.response?.data?.detail || 'Could not load projects. Check your project access and try again.') }
-    finally { setLoading(false) }
+      setProjects(getList(projectResult.data))
+      setDashboard(unwrap(metricsResult.data))
+    } catch (err) {
+      setError(errorMessage(err, 'Could not load projects. Check your project access and try again.'))
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
-  useEffect(() => { load() }, [load])
   useEffect(() => {
-    if (!selectedId) { setDetail(null); return }
-    let active = true
-    api.get(`/v1/projects/${selectedId}/overview/`).then(({ data }) => { if (active) setDetail(data.data || data) }).catch((err) => { if (active) setError(err.response?.data?.detail || 'Could not load this project.') })
-    return () => { active = false }
+    load()
+  }, [load])
+
+  const loadDetail = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!selectedId) return
+      if (silent) setRefreshing(true)
+      else setDetailLoading(true)
+      setDetailError('')
+      try {
+        const { data } = await api.get(`/v1/projects/${selectedId}/overview/`)
+        setDetail(unwrap(data))
+      } catch (err) {
+        setDetailError(errorMessage(err, 'Could not load this project.'))
+      } finally {
+        setDetailLoading(false)
+        setRefreshing(false)
+      }
+    },
+    [selectedId],
+  )
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDetail(null)
+      setDetailError('')
+      setTab('overview')
+      return
+    }
+    setDetail(null)
+    setDetailError('')
+    setTab('overview')
+    loadDetail()
+  }, [selectedId, loadDetail])
+
+  useEffect(() => {
+    if (!selectedId) return undefined
+    let live = true
+    Promise.allSettled([api.get('/v1/employees/'), api.get('/v1/teams/')]).then(([employeeResult, teamResult]) => {
+      if (!live) return
+      setEmployees(employeeResult.status === 'fulfilled' ? getList(employeeResult.value.data) : [])
+      setTeams(teamResult.status === 'fulfilled' ? getList(teamResult.value.data) : [])
+    })
+    return () => {
+      live = false
+    }
   }, [selectedId])
 
-  const createProject = async (event) => {
-    event.preventDefault(); setSaving(true); setError('')
-    const payload = { ...form, start_date: form.start_date || null, deadline: form.deadline || null }
-    try {
-      const { data } = await api.post('/v1/projects/', payload)
-      const created = data.data || data
-      setShowCreate(false); setForm(initialForm); setParams({ id: created.id }); await load()
-    } catch (err) { setError(err.response?.data?.detail || Object.values(err.response?.data || {}).flat().join(' ') || 'Project could not be created.') }
-    finally { setSaving(false) }
+  const filteredProjects = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return projects.filter((project) => {
+      if (statusFilter && project.status !== statusFilter) return false
+      if (priorityFilter && project.priority !== priorityFilter) return false
+      if (!needle) return true
+      return `${project.code || ''} ${project.name || ''} ${project.description || ''}`.toLowerCase().includes(needle)
+    })
+  }, [projects, query, statusFilter, priorityFilter])
+
+  const hasFilters = Boolean(query.trim() || statusFilter || priorityFilter)
+  const clearFilters = () => {
+    setQuery('')
+    setStatusFilter('')
+    setPriorityFilter('')
   }
 
-  if (loading && !dashboard) return <div className="mx-auto max-w-6xl px-5 py-12 text-sm text-slate-500">Loading project workspace…</div>
-  const statusCounts = dashboard?.statuses || {}
-  return <main className="mx-auto max-w-6xl px-5 py-8 sm:px-10">
-    {detail ? <>
-      <button className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700" onClick={() => { setParams({}); setActiveTab('Overview') }}><ArrowLeft size={16} /> All projects</button>
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8"><div className="flex flex-wrap items-start justify-between gap-4"><div><div className="mb-2 text-xs font-bold uppercase tracking-widest text-indigo-600">{detail.project.code}</div><h1 className="text-2xl font-bold text-slate-900">{detail.project.name}</h1><p className="mt-2 max-w-3xl text-sm text-slate-500">{detail.project.description || 'No project description yet.'}</p></div><span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold capitalize text-slate-700">{detail.project.status.replaceAll('_', ' ')}</span></div>
-        <div className="mt-7 flex gap-2 overflow-x-auto border-b border-slate-200 pb-px">{tabs.map((tab) => <button key={tab} onClick={() => setActiveTab(tab)} className={`shrink-0 border-b-2 px-3 py-3 text-xs font-semibold ${activeTab === tab ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{tab}</button>)}</div>
-        {['Kanban', 'List', 'Gantt', 'Calendar'].includes(activeTab) ? <TaskWorkspace projectId={detail.project.id} view={activeTab} /> : <div className="grid gap-4 py-6 sm:grid-cols-2"><Metric label="Milestones" value={`${detail.milestones?.completed || 0} / ${detail.milestones?.total || 0}`} icon={Flag} note="Completed milestones" /><Metric label="Approved expenses" value={`${detail.budget?.approved_expenses ?? 0} ${detail.project.currency}`} icon={CircleDollarSign} /><Metric label="Remaining budget" value={`${detail.budget?.remaining ?? 0} ${detail.project.currency}`} icon={CircleDollarSign} /><Metric label="Task progress" value={detail.tasks?.progress_percent == null ? 'No tasks' : `${detail.tasks.progress_percent}%`} icon={Activity} note={`${detail.tasks?.completed || 0} of ${detail.tasks?.total || 0} active tasks completed`} /></div>}
-      </section>
-    </> : <>
-      <div className="mb-7 flex flex-wrap items-center justify-between gap-4"><div><div className="text-xs font-bold uppercase tracking-widest text-indigo-600">Workspace</div><h1 className="mt-2 text-2xl font-bold text-slate-900">Projects</h1><p className="mt-1 text-sm text-slate-500">Plan delivery, track milestones, and manage project costs.</p></div><button onClick={() => { setError(''); setShowCreate(true) }} className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"><Plus size={17} /> New project</button></div>
-      {error && <div className="mb-5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Total projects" value={dashboard?.total_projects ?? 0} icon={FolderKanban} /><Metric label="In progress" value={statusCounts.in_progress ?? 0} icon={Activity} /><Metric label="Overdue" value={dashboard?.overdue ?? 0} icon={CalendarDays} /><Metric label="Due this week" value={dashboard?.due_soon ?? 0} icon={Flag} /></div>
-      <div className="mb-3 mt-8 flex items-center justify-between"><h2 className="text-lg font-bold text-slate-900">Project portfolio</h2><span className="text-xs text-slate-500">{projects.length} projects</span></div>
-      {projects.length ? <div className="grid gap-4 md:grid-cols-2">{projects.map((project) => <button key={project.id} onClick={() => setParams({ id: project.id })} className="rounded-xl border border-slate-200 bg-white p-5 text-left transition hover:border-indigo-300 hover:shadow-sm"><div className="flex items-start justify-between gap-4"><div><div className="text-[11px] font-bold tracking-wide text-indigo-600">{project.code}</div><h3 className="mt-1 font-bold text-slate-900">{project.name}</h3></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold capitalize text-slate-600">{project.status.replaceAll('_', ' ')}</span></div><p className="mt-3 line-clamp-2 min-h-10 text-sm text-slate-500">{project.description || 'No description provided.'}</p><div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5"><CalendarDays size={14} /> {project.deadline || 'No deadline'}</span><span className="inline-flex items-center gap-1.5"><Users size={14} /> {project.members?.length || 0} members</span><span className="capitalize">{project.priority} priority</span></div></button>)}</div> : <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center"><FolderKanban className="mx-auto text-slate-400" size={28} /><h3 className="mt-3 font-semibold text-slate-800">No projects yet</h3><p className="mt-1 text-sm text-slate-500">Create a project to start organizing milestones and budgets.</p></div>}
-    </>}
-    {showCreate && <div className="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-slate-950/40 p-4" onClick={() => setShowCreate(false)}><section className="my-auto w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl sm:p-8" onClick={(event) => event.stopPropagation()}><h2 className="text-xl font-bold text-slate-900">Create project</h2><p className="mb-6 mt-1 text-sm text-slate-500">Set the project foundation. You can add people and milestones after creation.</p><form onSubmit={createProject} className="grid gap-4 sm:grid-cols-2"><label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-700 sm:col-span-2">Project name<input required maxLength="180" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-indigo-500" /></label><label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-700 sm:col-span-2">Description<textarea rows="3" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="rounded-lg border border-slate-200 p-3 text-sm outline-none focus:border-indigo-500" /></label><label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-700">Status<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm">{statuses.map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</select></label><label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-700">Priority<select value={form.priority} onChange={(event) => setForm({ ...form, priority: event.target.value })} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm">{['low', 'medium', 'high', 'critical'].map((value) => <option key={value} value={value}>{value}</option>)}</select></label><label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-700">Start date<input type="date" value={form.start_date} onChange={(event) => setForm({ ...form, start_date: event.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm" /></label><label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-700">Deadline<input type="date" value={form.deadline} onChange={(event) => setForm({ ...form, deadline: event.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm" /></label><div className="mt-2 flex justify-end gap-2 sm:col-span-2"><button type="button" onClick={() => setShowCreate(false)} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button><button disabled={saving} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Creating…' : 'Create project'}</button></div></form></section></div>}
-  </main>
+  const openCreate = () => {
+    setForm(initialForm)
+    setCreateError('')
+    setShowCreate(true)
+  }
+
+  const createProject = async (event) => {
+    event.preventDefault()
+    setCreateError('')
+    if (!form.name.trim()) {
+      setCreateError('Enter a project name.')
+      return
+    }
+    if (form.start_date && form.deadline && form.deadline < form.start_date) {
+      setCreateError('The deadline must be on or after the start date.')
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = compact({
+        name: form.name.trim(),
+        description: form.description.trim(),
+        status: form.status,
+        priority: form.priority,
+        visibility: form.visibility,
+        start_date: form.start_date || null,
+        deadline: form.deadline || null,
+        currency: (form.currency || 'USD').toUpperCase().slice(0, 3),
+        budget_amount: form.budget_amount === '' ? undefined : Math.max(0, Number(form.budget_amount) || 0),
+      })
+      const { data } = await api.post('/v1/projects/', payload)
+      const created = unwrap(data)
+      setShowCreate(false)
+      setForm(initialForm)
+      toast.success('Project created.')
+      await load({ silent: true })
+      if (created?.id) setParams({ id: created.id })
+    } catch (err) {
+      setCreateError(errorMessage(err, 'Project could not be created.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const changeStatus = async (nextStatus) => {
+    if (!detail || nextStatus === detail.project.status) return
+    setStatusBusy(true)
+    try {
+      const { data } = await api.post(`/v1/projects/${detail.project.id}/status/`, { status: nextStatus })
+      const updated = unwrap(data)
+      setDetail((current) => (current ? { ...current, project: { ...current.project, ...updated } } : current))
+      setProjects((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)))
+      toast.success(`Project moved to ${humanize(nextStatus)}.`)
+      setRefreshKey((key) => key + 1)
+    } catch (err) {
+      toast.error(errorMessage(err, 'Project status could not be changed.'))
+    } finally {
+      setStatusBusy(false)
+    }
+  }
+
+  const refreshAll = async () => {
+    await Promise.all([loadDetail({ silent: true }), load({ silent: true })])
+    setRefreshKey((key) => key + 1)
+  }
+
+  const onTabChanged = useCallback(() => {
+    loadDetail({ silent: true })
+  }, [loadDetail])
+
+  /* ------------------------- Create modal ------------------------- */
+  const createModal = showCreate ? (
+    <Modal
+      open
+      onClose={saving ? undefined : () => setShowCreate(false)}
+      title="Create project"
+      description="Set the project foundation. You can add milestones, budgets, and tasks after creation."
+      size="lg"
+    >
+      <ErrorAlert message={createError} onDismiss={() => setCreateError('')} />
+      <form onSubmit={createProject} noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Project name" htmlFor="project-name" required className="sm:col-span-2">
+            <input
+              id="project-name"
+              className="input"
+              placeholder="e.g. Website redesign"
+              maxLength={180}
+              value={form.name}
+              onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+              autoFocus
+            />
+          </Field>
+          <Field label="Description" htmlFor="project-description" className="sm:col-span-2">
+            <textarea
+              id="project-description"
+              rows={3}
+              className="textarea"
+              placeholder="What is this project trying to achieve?"
+              value={form.description}
+              onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
+            />
+          </Field>
+          <Field label="Status" htmlFor="project-status">
+            <select
+              id="project-status"
+              className="select"
+              value={form.status}
+              onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}
+            >
+              {PROJECT_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {humanize(value)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Priority" htmlFor="project-priority">
+            <select
+              id="project-priority"
+              className="select"
+              value={form.priority}
+              onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value }))}
+            >
+              {PRIORITIES.map((value) => (
+                <option key={value} value={value}>
+                  {humanize(value)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Visibility" htmlFor="project-visibility">
+            <select
+              id="project-visibility"
+              className="select"
+              value={form.visibility}
+              onChange={(event) => setForm((current) => ({ ...current, visibility: event.target.value }))}
+            >
+              {VISIBILITIES.map((value) => (
+                <option key={value} value={value}>
+                  {humanize(value)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Budget amount" htmlFor="project-budget" hint="Optional headline budget for planning.">
+            <input
+              id="project-budget"
+              type="number"
+              min="0"
+              step="0.01"
+              className="input tabular-nums"
+              placeholder="0.00"
+              value={form.budget_amount}
+              onChange={(event) => setForm((current) => ({ ...current, budget_amount: event.target.value }))}
+            />
+          </Field>
+          <Field label="Start date" htmlFor="project-start">
+            <input
+              id="project-start"
+              type="date"
+              className="input"
+              value={form.start_date}
+              onChange={(event) => setForm((current) => ({ ...current, start_date: event.target.value }))}
+            />
+          </Field>
+          <Field label="Deadline" htmlFor="project-deadline">
+            <input
+              id="project-deadline"
+              type="date"
+              className="input"
+              min={form.start_date || undefined}
+              value={form.deadline}
+              onChange={(event) => setForm((current) => ({ ...current, deadline: event.target.value }))}
+            />
+          </Field>
+          <Field label="Currency" htmlFor="project-currency" hint="Three-letter ISO code." className="sm:col-span-2 sm:max-w-[220px]">
+            <input
+              id="project-currency"
+              className="input uppercase"
+              maxLength={3}
+              value={form.currency}
+              onChange={(event) => setForm((current) => ({ ...current, currency: event.target.value.toUpperCase().slice(0, 3) }))}
+            />
+          </Field>
+        </div>
+        <FormActions onCancel={() => setShowCreate(false)} busy={saving} submitLabel="Create project" />
+      </form>
+    </Modal>
+  ) : null
+
+  /* ------------------------- Portfolio ------------------------- */
+  if (!selectedId) {
+    const statusCounts = dashboard?.statuses || {}
+    return (
+      <div className="page-shell">
+        <PageHeader
+          eyebrow="Workspace"
+          title="Projects"
+          description="Plan delivery, track milestones, and manage project costs in one place."
+          actions={
+            <>
+              <Button variant="secondary" icon={RefreshCw} loading={loading && !dashboard} onClick={() => load()}>
+                Refresh
+              </Button>
+              <Button icon={Plus} onClick={openCreate}>
+                New project
+              </Button>
+            </>
+          }
+        />
+
+        <ErrorAlert message={error} onDismiss={() => setError('')} />
+
+        {loading && !dashboard ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[0, 1, 2, 3].map((item) => (
+                <div key={item} className="surface space-y-3 p-5">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-8 w-20" />
+                  <Skeleton className="h-3 w-32" />
+                </div>
+              ))}
+            </div>
+            <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {[0, 1, 2, 3, 4, 5].map((item) => (
+                <div key={item} className="surface space-y-3 p-5">
+                  <Skeleton className="size-10 rounded-lg" />
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-2/3" />
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                label="Total projects"
+                value={formatNumber(dashboard?.total_projects ?? projects.length)}
+                icon={FolderKanban}
+                tone="indigo"
+                hint={`${statusCounts.completed ?? 0} completed · ${statusCounts.on_hold ?? 0} on hold`}
+              />
+              <StatCard
+                label="In progress"
+                value={formatNumber(statusCounts.in_progress ?? 0)}
+                icon={Activity}
+                tone="blue"
+                hint={`${statusCounts.planning ?? 0} in planning · ${statusCounts.not_started ?? 0} not started`}
+              />
+              <StatCard
+                label="Overdue"
+                value={formatNumber(dashboard?.overdue ?? 0)}
+                icon={AlertTriangle}
+                tone={(dashboard?.overdue ?? 0) > 0 ? 'rose' : 'green'}
+                hint="Past deadline and still open"
+              />
+              <StatCard
+                label="Due this week"
+                value={formatNumber(dashboard?.due_soon ?? 0)}
+                icon={CalendarDays}
+                tone="amber"
+                hint="Deadlines in the next 7 days"
+              />
+            </div>
+
+            <div className="mb-4 mt-8 flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+              <div>
+                <h2 className="section-title">Project portfolio</h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  <span className="tabular-nums">{filteredProjects.length}</span>
+                  {filteredProjects.length !== projects.length ? ` of ${projects.length}` : ''} {projects.length === 1 ? 'project' : 'projects'}
+                </p>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+                <SearchInput value={query} onChange={setQuery} placeholder="Search projects…" className="sm:w-full sm:min-w-52" ariaLabel="Search projects" />
+                <select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="select sm:w-44">
+                  <option value="">All statuses</option>
+                  {PROJECT_STATUSES.map((value) => (
+                    <option key={value} value={value}>
+                      {humanize(value)}
+                    </option>
+                  ))}
+                </select>
+                <select aria-label="Filter by priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)} className="select sm:w-40">
+                  <option value="">All priorities</option>
+                  {PRIORITIES.map((value) => (
+                    <option key={value} value={value}>
+                      {humanize(value)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {hasFilters && projects.length ? (
+              <div className="mb-4 flex items-center justify-between gap-3 text-xs text-muted">
+                <span>Filters are applied to the portfolio.</span>
+                <button type="button" onClick={clearFilters} className="btn btn-ghost btn-sm">
+                  Clear filters
+                </button>
+              </div>
+            ) : null}
+
+            {filteredProjects.length ? (
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {filteredProjects.map((project) => (
+                  <ProjectCard key={project.id} project={project} onOpen={(item) => setParams({ id: item.id })} />
+                ))}
+              </div>
+            ) : projects.length ? (
+              <div className="surface">
+                <EmptyState
+                  icon={FolderKanban}
+                  title="No projects match your filters"
+                  description="Try a different search term, status, or priority."
+                  action={
+                    <Button variant="secondary" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="surface">
+                <EmptyState
+                  icon={FolderKanban}
+                  title="No projects yet"
+                  description="Create a project to start organizing milestones, budgets, and tasks."
+                  action={
+                    <Button icon={Plus} onClick={openCreate}>
+                      Create your first project
+                    </Button>
+                  }
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {createModal}
+      </div>
+    )
+  }
+
+  /* ------------------------- Detail ------------------------- */
+  const project = detail?.project
+  const manager = project?.manager ? employees.find((person) => String(person.id) === String(project.manager)) : null
+  const currency = project?.currency || 'USD'
+
+  const tabItems = detail
+    ? [
+        { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+        { key: 'milestones', label: 'Milestones', icon: Flag, count: detail.milestones?.total ?? 0 },
+        { key: 'budget', label: 'Budget', icon: Wallet },
+        { key: 'expenses', label: 'Expenses', icon: Receipt },
+        { key: 'activity', label: 'Activity', icon: Activity },
+        { key: 'kanban', label: 'Kanban', icon: SquareKanban },
+        { key: 'list', label: 'List', icon: List },
+        { key: 'gantt', label: 'Gantt', icon: ChartGantt },
+        { key: 'calendar', label: 'Calendar', icon: CalendarDays },
+      ]
+    : []
+
+  return (
+    <div className="page-shell">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setParams({})
+            setTab('overview')
+          }}
+          className="inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-primary transition hover:text-primary-hover"
+        >
+          <ArrowLeft size={16} aria-hidden="true" /> All projects
+        </button>
+        {refreshing ? (
+          <span className="inline-flex items-center gap-2 text-xs text-muted">
+            <Spinner className="size-3.5" /> Refreshing…
+          </span>
+        ) : null}
+      </div>
+
+      {detailError ? (
+        <div className="surface">
+          <EmptyState
+            icon={AlertTriangle}
+            title="Project unavailable"
+            description={detailError}
+            action={
+              <>
+                <Button variant="secondary" onClick={() => setParams({})}>
+                  Back to projects
+                </Button>
+                <Button icon={RefreshCw} onClick={() => loadDetail()}>
+                  Try again
+                </Button>
+              </>
+            }
+          />
+        </div>
+      ) : detailLoading || !detail || !project ? (
+        <DetailSkeleton />
+      ) : (
+        <>
+          <section className="surface overflow-hidden">
+            <div className="relative overflow-hidden p-5 sm:p-7">
+              <div className="pointer-events-none absolute -right-20 -top-28 size-72 rounded-full bg-indigo-500/10 blur-3xl" aria-hidden="true" />
+              <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="badge badge-indigo font-mono">{project.code}</span>
+                    <StatusBadge status={project.status} dot />
+                    <PriorityBadge priority={project.priority} />
+                    <Badge tone="slate">
+                      <Eye size={12} aria-hidden="true" />
+                      {humanize(project.visibility)}
+                    </Badge>
+                  </div>
+                  <h1 className="page-title mt-3">{project.name}</h1>
+                  <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">{project.description || 'No project description yet.'}</p>
+                </div>
+
+                <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center lg:flex-col lg:items-stretch xl:flex-row xl:items-center">
+                  <div>
+                    <label className="sr-only" htmlFor="project-status-select">
+                      Project status
+                    </label>
+                    <select
+                      id="project-status-select"
+                      className="select min-w-[170px]"
+                      value={project.status}
+                      disabled={statusBusy}
+                      onChange={(event) => changeStatus(event.target.value)}
+                    >
+                      {PROJECT_STATUSES.map((value) => (
+                        <option key={value} value={value}>
+                          {humanize(value)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Button variant="secondary" icon={RefreshCw} loading={refreshing} onClick={refreshAll}>
+                    Refresh
+                  </Button>
+                </div>
+              </div>
+
+              <dl className="relative mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-border pt-5 sm:grid-cols-4">
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Manager</dt>
+                  <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium text-heading">
+                    {manager ? (
+                      <>
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-100 text-[10px] font-bold uppercase text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                          {displayName(manager, 'M').slice(0, 2)}
+                        </span>
+                        <span className="truncate">{displayName(manager, 'Employee')}</span>
+                      </>
+                    ) : (
+                      <span className="text-muted">Unassigned</span>
+                    )}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Timeline</dt>
+                  <dd className={cls('mt-1.5 text-sm font-medium tabular-nums text-heading', isOverdue(project) && 'text-rose-600 dark:text-rose-400')}>
+                    {project.start_date ? formatDate(project.start_date) : 'No start'}
+                    <span className="text-muted"> → </span>
+                    {project.deadline ? formatDate(project.deadline) : 'No deadline'}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Headline budget</dt>
+                  <dd className="mt-1.5 text-sm font-medium tabular-nums text-heading">
+                    {project.budget_amount != null && Number(project.budget_amount) > 0 ? formatMoney(project.budget_amount, currency) : <span className="text-muted">Not set</span>}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Team</dt>
+                  <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium text-heading">
+                    <Users size={15} className="shrink-0 text-muted" aria-hidden="true" />
+                    <span className="truncate tabular-nums">
+                      {project.members?.length || 0} {(project.members?.length || 0) === 1 ? 'member' : 'members'}
+                      {project.team_assignments?.length ? ` · ${project.team_assignments.length} ${project.team_assignments.length === 1 ? 'team' : 'teams'}` : ''}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="border-t border-border bg-surface-2/40 px-2 pt-1 sm:px-4">
+              <Tabs items={tabItems} value={tab} onChange={setTab} className="!border-b-0" ariaLabel="Project sections" />
+            </div>
+          </section>
+
+          <div className="mt-6">
+            {tab === 'overview' ? <OverviewTab detail={detail} /> : null}
+            {tab === 'milestones' ? (
+              <MilestonesTab projectId={project.id} employees={employees} teams={teams} refreshKey={refreshKey} onChanged={onTabChanged} />
+            ) : null}
+            {tab === 'budget' ? <BudgetTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}
+            {tab === 'expenses' ? <ExpensesTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}
+            {tab === 'activity' ? <ActivityTab activities={detail.activities} /> : null}
+            {TASK_VIEWS[tab] ? <TaskWorkspace projectId={project.id} view={TASK_VIEWS[tab]} onChanged={onTabChanged} /> : null}
+          </div>
+        </>
+      )}
+    </div>
+  )
 }

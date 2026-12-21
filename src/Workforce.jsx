@@ -1,97 +1,3243 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Plus, RefreshCw, Search, Users } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  AlertCircle,
+  ArrowRight,
+  Briefcase,
+  Building2,
+  CalendarCheck,
+  CalendarClock,
+  CalendarDays,
+  CalendarOff,
+  CheckCircle2,
+  ChevronDown,
+  Clock3,
+  Copy,
+  Layers,
+  LogIn,
+  LogOut,
+  Mail,
+  MapPin,
+  Network,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  UserCheck,
+  UserPlus,
+  Users,
+  UsersRound,
+} from 'lucide-react'
 import api from './lib/api'
+import {
+  cls,
+  compact,
+  displayName,
+  errorMessage,
+  formatDate,
+  formatDateTime,
+  formatMinutes,
+  formatTime,
+  getList,
+  greeting,
+  humanize,
+  todayISO,
+  toDateTimeInput,
+  unwrap,
+} from './lib/format'
+import {
+  Avatar,
+  Badge,
+  Button,
+  ConfirmDialog,
+  Drawer,
+  EmptyState,
+  ErrorAlert,
+  Field,
+  FormActions,
+  Modal,
+  PageHeader,
+  ProgressBar,
+  SearchInput,
+  Skeleton,
+  StatCard,
+  StatusBadge,
+  toast,
+} from './components/ui'
 
-const pages = {
-  employees: { title: 'Employees', endpoint: '/v1/employees/', columns: ['employee_id', 'first_name', 'last_name', 'job_title', 'employment_status', 'department_name'], fields: [['email', 'Registered user email'], ['job_title', 'Job title']] },
-  departments: { title: 'Departments', endpoint: '/v1/departments/', columns: ['name', 'code', 'status', 'employee_count'], fields: [['name', 'Department name'], ['code', 'Code']] },
-  teams: { title: 'Teams', endpoint: '/v1/teams/', columns: ['name', 'code', 'description', 'status', 'member_count'], fields: [['name', 'Team name'], ['code', 'Team code'], ['description', 'Description'], ['color', 'Color (hex)']] },
-  schedules: { title: 'Work schedules', endpoint: '/v1/schedules/', columns: ['name', 'timezone', 'effective_from', 'status'], action: 'Configure schedule templates and assignment precedence from organization to employee.' },
-  shifts: { title: 'Shifts', endpoint: '/v1/shifts/', columns: ['name', 'start_time', 'end_time', 'timezone', 'status'], action: 'Manage shifts and assign a shift to employees from the shift detail workflow.' },
-  attendance: { title: 'Attendance', endpoint: '/v1/attendance/', columns: ['employee_name', 'work_date', 'check_in', 'check_out', 'worked_minutes', 'status'], action: 'Attendance records use organization permissions and are scoped to your employee access.' },
-  leave: { title: 'Leave requests', endpoint: '/v1/leave/requests/', columns: ['employee_name', 'leave_type', 'start_date', 'end_date', 'status'], action: 'Employees can submit leave requests; HR can approve or reject pending requests.' },
-  availability: { title: 'Availability', endpoint: '/v1/availability/', columns: ['employee', 'status', 'custom_message', 'starts_at', 'ends_at'], action: 'Set a time-bounded availability status for your profile.' },
-  'org-chart': { title: 'Organization chart', endpoint: '/v1/employees/org-chart/', columns: [], action: 'Reporting lines in the active organization.' },
+/* ------------------------------------------------------------------ */
+/* Constants & small helpers                                           */
+/* ------------------------------------------------------------------ */
+
+const EMPLOYMENT_TYPES = [
+  ['full_time', 'Full-time'],
+  ['part_time', 'Part-time'],
+  ['contract', 'Contract'],
+  ['intern', 'Intern'],
+  ['freelancer', 'Freelancer'],
+  ['temporary', 'Temporary'],
+]
+
+const TIMEZONES = [
+  'UTC',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Sao_Paulo',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'Europe/Madrid',
+  'Africa/Lagos',
+  'Africa/Johannesburg',
+  'Asia/Dubai',
+  'Asia/Kolkata',
+  'Asia/Singapore',
+  'Asia/Shanghai',
+  'Asia/Tokyo',
+  'Australia/Sydney',
+  'Pacific/Auckland',
+]
+
+const WEEKDAYS = [
+  { value: 0, short: 'Mon', long: 'Monday' },
+  { value: 1, short: 'Tue', long: 'Tuesday' },
+  { value: 2, short: 'Wed', long: 'Wednesday' },
+  { value: 3, short: 'Thu', long: 'Thursday' },
+  { value: 4, short: 'Fri', long: 'Friday' },
+  { value: 5, short: 'Sat', long: 'Saturday' },
+  { value: 6, short: 'Sun', long: 'Sunday' },
+]
+
+const AVAILABILITY_STATUSES = [
+  ['available', 'Available'],
+  ['busy', 'Busy'],
+  ['away', 'Away'],
+  ['on_leave', 'On leave'],
+  ['offline', 'Offline'],
+]
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function guessTimezone() {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return TIMEZONES.includes(zone) ? zone : 'UTC'
+  } catch {
+    return 'UTC'
+  }
 }
 
-function label(value) { return value?.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) }
-function display(value) {
-  if (value == null || value === '') return '—'
-  if (typeof value === 'object') return value.name || value.email || value.id || JSON.stringify(value)
-  if (typeof value === 'string' && value.length > 34) return `${value.slice(0, 32)}…`
-  return String(value).replaceAll('_', ' ')
-}
-function errorText(error, fallback) {
-  const data = error.response?.data || {}
-  const details = data.errors || data.detail || data.message
-  return typeof details === 'string' ? details : details ? Object.values(details).flat().join(' ') : fallback
+function matchesQuery(row, query) {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return true
+  return JSON.stringify(row).toLowerCase().includes(needle)
 }
 
-export default function Workforce({ section = 'overview', user }) {
+function personLabel(value, fallback = 'Employee') {
+  if (!value) return fallback
+  if (typeof value === 'object') return displayName(value, fallback)
+  return fallback
+}
+
+function uniqueValues(values) {
+  return [...new Set(values.filter((value) => value != null && value !== ''))]
+}
+
+function daysSummary(days) {
+  if (!Array.isArray(days) || !days.length) return '—'
+  const working = days
+    .filter((day) => day.is_working_day)
+    .map((day) => Number(day.weekday))
+    .sort((a, b) => a - b)
+  if (!working.length) return 'No working days'
+  if (working.length === 5 && working.join(',') === '0,1,2,3,4') return 'Mon – Fri'
+  return working.map((value) => WEEKDAYS.find((day) => day.value === value)?.short || value).join(', ')
+}
+
+function scheduleHours(days) {
+  const first = Array.isArray(days) ? days.find((day) => day.is_working_day && day.start_time) : null
+  return first ? `${formatTime(first.start_time)} – ${formatTime(first.end_time)}` : null
+}
+
+function collectExpandableIds(nodes, result = []) {
+  for (const node of nodes || []) {
+    if (node.children?.length) {
+      result.push(node.id)
+      collectExpandableIds(node.children, result)
+    }
+  }
+  return result
+}
+
+function countPeople(nodes) {
+  return (nodes || []).reduce((total, node) => total + 1 + countPeople(node.children), 0)
+}
+
+/* ------------------------------------------------------------------ */
+/* Data loading & shared collection UI                                 */
+/* ------------------------------------------------------------------ */
+
+function useCollection(endpoint) {
   const [rows, setRows] = useState([])
-  const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [showForm, setShowForm] = useState(false)
-  const [leaveTypes, setLeaveTypes] = useState([])
-  const page = pages[section]
-  const load = async () => {
-    if (!page) return
-    setBusy(true); setError('')
-    try { const { data } = await api.get(page.endpoint); setRows(Array.isArray(data.data) ? data.data : data.data?.results || []) }
-    catch (err) { setError(errorText(err, 'Could not load this workspace data.')) }
-    finally { setBusy(false) }
-  }
-  useEffect(() => { load() }, [section])
+  const load = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!endpoint) return
+      if (!silent) setLoading(true)
+      setError('')
+      try {
+        const { data } = await api.get(endpoint)
+        setRows(getList(data))
+      } catch (err) {
+        setError(errorMessage(err, 'Could not load this data.'))
+      } finally {
+        setLoading(false)
+      }
+    },
+    [endpoint],
+  )
   useEffect(() => {
-    if (section === 'leave') api.get('/v1/leave/types/').then(({ data }) => setLeaveTypes(data.data || [])).catch(() => {})
-  }, [section])
-  const visible = useMemo(() => rows.filter((row) => JSON.stringify(row).toLowerCase().includes(search.toLowerCase())), [rows, search])
-  if (section === 'overview') return <Overview user={user} />
-  if (!page) return <section className="mx-auto max-w-[1060px] px-5 py-8 sm:px-12 sm:py-11 [&_h1]:my-2 [&_h1]:font-bold [&_h1]:tracking-tight [&_h1]:text-slate-800 [&_h1]:text-2xl [&_h2]:font-bold [&_h2]:text-slate-800 [&_h3]:font-bold [&_h3]:text-slate-800 [&_p]:text-slate-500"><h1>Page not found</h1></section>
-  const columns = page.columns.filter((key) => visible.some((row) => key in row))
-  return <section className="mx-auto max-w-[1060px] px-5 py-8 sm:px-12 sm:py-11">
-    <div className="mb-7 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center"><div><div className="mt-9 text-[10px] font-bold tracking-[1.35px] text-slate-400">PEOPLE OPERATIONS</div><h1>{page.title}</h1><p className="mb-5 text-[13px] leading-relaxed text-slate-500">Manage workforce records for the active organization.</p></div><button className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60" onClick={load} disabled={busy}><RefreshCw size={15} /> Refresh</button></div>
-    {page.action && <div className="mb-4 rounded-lg border border-indigo-100 bg-indigo-50 px-4 py-3 text-xs text-indigo-700">{page.action}</div>}
-    {page.fields && <button className="mb-3 inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700" onClick={() => setShowForm(true)}><Plus size={16} /> Add {page.title.slice(0, -1).toLowerCase()}</button>}
-    {section === 'attendance' && <div className="mb-3 inline-flex items-center gap-2"><button className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-bold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60" onClick={async () => { try { await api.post('/v1/attendance/check-in/', {}); load() } catch (err) { setError(errorText(err, 'Unable to check in.')) } }}>Check in</button><button className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60" onClick={async () => { try { await api.post('/v1/attendance/check-out/', {}); load() } catch (err) { setError(errorText(err, 'Unable to check out.')) } }}>Check out</button></div>}
-    {(section === 'leave' || section === 'availability') && <button className="mb-3 inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700" onClick={() => setShowForm(true)}><Plus size={16} /> {section === 'leave' ? 'Request leave' : 'Update availability'}</button>}
-    {error && <div className="my-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-relaxed text-rose-700">{error}</div>}
-    {section === 'org-chart' && <div className="flex flex-col gap-3">{rows.length ? rows.map((node) => <ChartNode key={node.id} node={node} />) : <div className="flex min-h-48 flex-col items-center justify-center gap-2 text-xs text-slate-400 [&_strong]:text-xs [&_strong]:text-slate-600">No reporting hierarchy is available.</div>}</div>}
-    {section !== 'org-chart' && <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><div className="flex min-h-14 items-center justify-between border-b border-slate-100 px-4 py-2"><div className="text-[11px] text-slate-400 [&_strong]:mr-1 [&_strong]:text-sm [&_strong]:text-slate-700"><strong>{rows.length}</strong> records</div><label className="flex h-9 w-56 items-center gap-2 rounded-lg border border-slate-200 px-2.5 text-slate-400 [&_input]:w-full [&_input]:border-0 [&_input]:text-[10px] [&_input]:outline-none"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${page.title.toLowerCase()}`} /></label></div>
-      {busy ? <div className="flex min-h-48 flex-col items-center justify-center gap-2 text-xs text-slate-400 [&_strong]:text-xs [&_strong]:text-slate-600">Loading records…</div> : visible.length ? <div className="overflow-auto [&_table]:w-full [&_table]:border-collapse [&_table]:whitespace-nowrap [&_th]:bg-slate-50 [&_th]:px-4 [&_th]:py-3 [&_th]:text-left [&_th]:text-[9px] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-slate-400 [&_td]:border-t [&_td]:border-slate-100 [&_td]:px-4 [&_td]:py-3 [&_td]:text-[11px] [&_td]:text-slate-600"><table><thead><tr>{columns.map((column) => <th key={column}>{label(column)}</th>)}{section === 'leave' && <th>Review</th>}</tr></thead><tbody>{visible.map((row, index) => <tr key={row.id || index}>{columns.map((column) => <td key={column}>{display(row[column])}</td>)}{section === 'leave' && <td>{row.status === 'pending' && <span className="mb-3 inline-flex items-center gap-2"><button className="mr-1 rounded-md bg-emerald-50 px-2 py-1.5 text-[9px] font-bold text-emerald-700" onClick={async () => { try { await api.post(`/v1/leave/requests/${row.id}/decision/`, { decision: 'approved' }); load() } catch (err) { setError(err.response?.data?.detail || 'Unable to approve request.') } }}>Approve</button><button className="mr-1 rounded-md bg-rose-50 px-2 py-1.5 text-[9px] font-bold text-rose-700" onClick={async () => { try { await api.post(`/v1/leave/requests/${row.id}/decision/`, { decision: 'rejected' }); load() } catch (err) { setError(err.response?.data?.detail || 'Unable to reject request.') } }}>Reject</button></span>}</td>}</tr>)}</tbody></table></div> : <div className="flex min-h-48 flex-col items-center justify-center gap-2 text-xs text-slate-400 [&_strong]:text-xs [&_strong]:text-slate-600"><span className="mb-1 grid size-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Users size={18} /></span><strong>{rows.length ? 'No matching records' : `No ${page.title.toLowerCase()} yet`}</strong><span>Records you can access will appear here.</span></div>}
-    </div>}
-    {showForm && <QuickCreate page={page} section={section} leaveTypes={leaveTypes} onClose={() => setShowForm(false)} onCreated={() => { setShowForm(false); load() }} />}
-  </section>
+    load()
+  }, [load])
+  return { rows, loading, error, load, setError }
 }
 
-function ChartNode({ node }) {
-  return <div className="pl-0 [&_.chart-branch]:ml-6 [&_.chart-branch]:mt-2 [&_.chart-branch]:border-l [&_.chart-branch]:border-slate-200 [&_.chart-branch]:pl-4"><article className="flex min-h-14 max-w-xl items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 [&_div]:flex [&_div]:min-w-0 [&_div]:flex-1 [&_div]:flex-col [&_div]:gap-1 [&_strong]:text-[11px] [&_strong]:text-slate-700 [&_span:not(.avatar)]:text-[10px] [&_span:not(.avatar)]:text-slate-400 [&_small]:text-[9px] [&_small]:text-slate-400"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">{node.name?.[0] || '?'}</span><div><strong>{node.name}</strong><span>{node.job_title || 'Employee'}{node.department ? ` · ${node.department}` : ''}</span></div><small>{node.employee_id}</small></article>{node.children?.map((child) => <ChartNode key={child.id} node={child} />)}</div>
+function RefreshButton({ onClick, busy }) {
+  return (
+    <button type="button" onClick={onClick} disabled={busy} className="btn btn-secondary btn-sm">
+      <RefreshCw size={15} className={busy ? 'animate-spin' : ''} aria-hidden="true" /> Refresh
+    </button>
+  )
 }
 
-function QuickCreate({ page, section, leaveTypes, onClose, onCreated }) {
-  const [values, setValues] = useState({})
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const submit = async (event) => {
-    event.preventDefault(); setBusy(true); setError('')
-    try { await api.post(page.endpoint, Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ''))); onCreated() }
-    catch (err) { setError(errorText(err, 'Could not create this record.')) }
-    finally { setBusy(false) }
+function CollectionToolbar({
+  query,
+  onQueryChange,
+  placeholder,
+  status,
+  onStatusChange,
+  statusOptions,
+  count,
+  total,
+  onRefresh,
+  refreshing,
+}) {
+  const hasFilters = Boolean(query || status)
+  return (
+    <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+        <SearchInput value={query} onChange={onQueryChange} placeholder={placeholder} className="sm:max-w-xs sm:flex-1" />
+        {statusOptions?.length ? (
+          <select aria-label="Filter by status" value={status} onChange={(event) => onStatusChange(event.target.value)} className="select sm:w-48">
+            <option value="">All statuses</option>
+            {statusOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        {hasFilters ? (
+          <button
+            type="button"
+            onClick={() => {
+              onQueryChange('')
+              onStatusChange?.('')
+            }}
+            className="btn btn-ghost btn-sm self-start sm:self-auto"
+          >
+            Clear filters
+          </button>
+        ) : null}
+      </div>
+      <div className="flex items-center justify-between gap-3 sm:justify-end">
+        <span className="text-xs tabular-nums text-muted">
+          {count === total ? `${total} ${total === 1 ? 'record' : 'records'}` : `${count} of ${total} records`}
+        </span>
+        <RefreshButton onClick={onRefresh} busy={refreshing} />
+      </div>
+    </div>
+  )
+}
+
+function CollectionView({ loading, error, onRetry, rows, columns, renderCard, onRowClick, empty }) {
+  if (error) {
+    return (
+      <div className="surface">
+        <EmptyState
+          icon={AlertCircle}
+          title="Unable to load records"
+          description={error}
+          action={
+            onRetry ? (
+              <Button variant="secondary" icon={RefreshCw} onClick={onRetry}>
+                Try again
+              </Button>
+            ) : null
+          }
+        />
+      </div>
+    )
   }
-  const fields = section === 'leave' ? [['leave_type', 'Leave type', 'select'], ['start_date', 'Start date', 'date'], ['end_date', 'End date', 'date'], ['reason', 'Reason', 'text']] : section === 'availability' ? [['status', 'Status', 'select-status'], ['custom_message', 'Message', 'text'], ['ends_at', 'Ends at', 'datetime-local']] : page.fields
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-5" onClick={onClose}><section className="relative w-full max-w-md rounded-xl bg-white p-7 shadow-2xl [&_.eyebrow]:mt-0 [&_h2]:my-2 [&_.muted]:mb-4" onClick={(event) => event.stopPropagation()}><button className="absolute right-4 top-3 border-0 bg-transparent text-2xl text-slate-400 hover:text-slate-700" onClick={onClose}>×</button><div className="mt-9 text-[10px] font-bold tracking-[1.35px] text-slate-400">NEW RECORD</div><h2>{section === 'leave' ? 'Request leave' : section === 'availability' ? 'Update availability' : `Add ${page.title.toLowerCase().replace(/s$/, '')}`}</h2><p className="mb-5 text-[13px] leading-relaxed text-slate-500">The API validates organization membership and permissions.</p>{error && <div className="my-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-relaxed text-rose-700">{error}</div>}<form onSubmit={submit}>{fields.map(([name, title, type]) => <label className="mb-4 flex flex-col gap-2 text-xs font-semibold text-slate-700 [&_input]:h-11 [&_input]:rounded-lg [&_input]:border [&_input]:border-slate-200 [&_input]:bg-white [&_input]:px-3 [&_input]:text-slate-800 [&_input]:outline-none [&_input:focus]:border-indigo-500 [&_input:focus]:ring-4 [&_input:focus]:ring-indigo-100 [&_small]:text-rose-600" key={name}><span>{title}</span>{type === 'select' || type === 'select-status' ? <select required value={values[name] || ''} onChange={(event) => setValues({ ...values, [name]: event.target.value })}><option value="">Choose {title.toLowerCase()}</option>{(type === 'select' ? leaveTypes.map((item) => [item.id, item.name]) : ['available', 'busy', 'away', 'on_leave', 'offline'].map((item) => [item, label(item)])).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select> : <input type={type || 'text'} required={name !== 'description' && name !== 'ends_at'} value={values[name] || ''} onChange={(event) => setValues({ ...values, [name]: event.target.value })} />}</label>)}<button className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-bold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60" disabled={busy}>{busy ? 'Saving…' : 'Save'} <ArrowRight size={16} /></button></form></section></div>
+  if (loading) {
+    return (
+      <div>
+        <div className="table-shell hidden space-y-4 p-5 md:block">
+          {[0, 1, 2, 3, 4].map((index) => (
+            <div key={index} className="flex items-center gap-4">
+              <Skeleton className="size-9 rounded-full" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="hidden h-4 w-20 lg:block" />
+            </div>
+          ))}
+        </div>
+        <div className="space-y-3 md:hidden">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} className="surface space-y-3 p-4">
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-10 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-1/2" />
+                  <Skeleton className="h-3 w-1/3" />
+                </div>
+              </div>
+              <Skeleton className="h-3 w-full" />
+              <Skeleton className="h-3 w-2/3" />
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  if (!rows.length) {
+    return (
+      <div className="surface">
+        <EmptyState icon={empty?.icon || Layers} title={empty?.title || 'Nothing here yet'} description={empty?.description} action={empty?.action} />
+      </div>
+    )
+  }
+  return (
+    <>
+      <div className="table-shell hidden md:block">
+        <div className="overflow-x-auto">
+          <table className="data-table">
+            <thead>
+              <tr>
+                {columns.map((column) => (
+                  <th key={column.key} className={column.className}>
+                    {column.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr
+                  key={row.id || index}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  className={cls(onRowClick && 'cursor-pointer')}
+                >
+                  {columns.map((column) => (
+                    <td key={column.key} className={column.cellClassName}>
+                      {column.render ? column.render(row) : row[column.key] || '—'}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="space-y-3 md:hidden">
+        {rows.map((row, index) => (
+          <div key={row.id || index}>{renderCard(row)}</div>
+        ))}
+      </div>
+    </>
+  )
 }
+
+function DetailList({ items }) {
+  const visible = items.filter(([, value]) => value !== undefined && value !== null && value !== '' && value !== '—')
+  if (!visible.length) return <p className="text-sm text-muted">No additional details are available.</p>
+  return (
+    <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+      {visible.map(([label, value]) => (
+        <div key={label} className="min-w-0">
+          <dt className="text-xs font-medium text-muted">{label}</dt>
+          <dd className="mt-1 break-words text-sm font-medium text-heading">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function DrawerSection({ title, children, action }) {
+  return (
+    <section className="mt-6 border-t border-border pt-5">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-heading">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function DrawerLoader() {
+  return (
+    <div className="mt-6 space-y-3">
+      {[0, 1, 2, 3, 4].map((index) => (
+        <Skeleton key={index} className="h-11 w-full" />
+      ))}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Employees                                                           */
+/* ------------------------------------------------------------------ */
+
+function EmployeeFormModal({ onClose, onCreated }) {
+  const [departments, setDepartments] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [form, setForm] = useState({
+    email: '',
+    first_name: '',
+    last_name: '',
+    job_title: '',
+    department: '',
+    reporting_manager: '',
+    employment_type: 'full_time',
+    joining_date: '',
+    work_location: '',
+    work_arrangement: '',
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let live = true
+    Promise.allSettled([api.get('/v1/departments/'), api.get('/v1/employees/')]).then(([deptResult, empResult]) => {
+      if (!live) return
+      if (deptResult.status === 'fulfilled') setDepartments(getList(deptResult.value.data))
+      if (empResult.status === 'fulfilled') setEmployees(getList(empResult.value.data))
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (!form.email.trim()) {
+      setError('Enter the registered email address of the employee.')
+      return
+    }
+    if (!form.job_title.trim()) {
+      setError('Enter a job title.')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.post(
+        '/v1/employees/',
+        compact({ ...form, email: form.email.trim().toLowerCase(), job_title: form.job_title.trim() }),
+      )
+      toast.success('Employee added to the organization.')
+      onCreated()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not add this employee.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={busy ? undefined : onClose}
+      title="Add employee"
+      description="Create an employee profile for a registered Collab user. They need an existing account with this email."
+      size="lg"
+    >
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+      <form onSubmit={submit} noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Registered user email" htmlFor="emp-email" required className="sm:col-span-2">
+            <input id="emp-email" type="email" className="input" placeholder="teammate@company.com" value={form.email} onChange={set('email')} autoComplete="off" />
+          </Field>
+          <Field label="First name" htmlFor="emp-first">
+            <input id="emp-first" className="input" placeholder="Ada" value={form.first_name} onChange={set('first_name')} />
+          </Field>
+          <Field label="Last name" htmlFor="emp-last">
+            <input id="emp-last" className="input" placeholder="Lovelace" value={form.last_name} onChange={set('last_name')} />
+          </Field>
+          <Field label="Job title" htmlFor="emp-title" required>
+            <input id="emp-title" className="input" placeholder="Product Designer" value={form.job_title} onChange={set('job_title')} />
+          </Field>
+          <Field label="Department" htmlFor="emp-dept">
+            <select id="emp-dept" className="select" value={form.department} onChange={set('department')}>
+              <option value="">No department</option>
+              {departments.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Employment type" htmlFor="emp-type">
+            <select id="emp-type" className="select" value={form.employment_type} onChange={set('employment_type')}>
+              {EMPLOYMENT_TYPES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Joining date" htmlFor="emp-join">
+            <input id="emp-join" type="date" className="input" value={form.joining_date} onChange={set('joining_date')} />
+          </Field>
+          <Field label="Reporting manager" htmlFor="emp-mgr">
+            <select id="emp-mgr" className="select" value={form.reporting_manager} onChange={set('reporting_manager')}>
+              <option value="">No manager</option>
+              {employees.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {displayName(item)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Work arrangement" htmlFor="emp-arr">
+            <select id="emp-arr" className="select" value={form.work_arrangement} onChange={set('work_arrangement')}>
+              <option value="">Not specified</option>
+              <option value="onsite">On-site</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="remote">Remote</option>
+            </select>
+          </Field>
+          <Field label="Work location" htmlFor="emp-loc" className="sm:col-span-2">
+            <input id="emp-loc" className="input" placeholder="City or office" value={form.work_location} onChange={set('work_location')} />
+          </Field>
+        </div>
+        <FormActions onCancel={onClose} busy={busy} submitLabel="Add employee" />
+      </form>
+    </Modal>
+  )
+}
+
+function EmployeeDrawer({ employee, onClose }) {
+  const [detail, setDetail] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let live = true
+    api
+      .get(`/v1/employees/${employee.id}/`)
+      .then(({ data }) => {
+        if (live) setDetail(unwrap(data))
+      })
+      .catch((err) => {
+        if (live) setError(errorMessage(err, 'Could not load the full profile.'))
+      })
+      .finally(() => {
+        if (live) setLoading(false)
+      })
+    return () => {
+      live = false
+    }
+  }, [employee.id])
+
+  const person = detail || employee
+  const email = person.user_email || person.email || employee.user_email
+
+  const copyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(email)
+      toast.success('Email copied to clipboard.')
+    } catch {
+      toast.error('Could not copy the email address.')
+    }
+  }
+
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      title="Employee profile"
+      description={person.employee_id ? `Employee ID · ${person.employee_id}` : undefined}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+          {email ? (
+            <Button icon={Copy} onClick={copyEmail}>
+              Copy email
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      <div className="flex items-start gap-4">
+        <Avatar name={displayName(person)} size="xl" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-semibold tracking-tight text-heading">{displayName(person)}</h2>
+          <p className="mt-0.5 text-sm text-muted">
+            {person.job_title || 'Employee'}
+            {person.department_name ? ` · ${person.department_name}` : ''}
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <StatusBadge status={person.employment_status} />
+            {person.employment_type ? <Badge tone="slate">{humanize(person.employment_type)}</Badge> : null}
+          </div>
+        </div>
+      </div>
+
+      {error ? (
+        <div className="mt-5">
+          <ErrorAlert message={error} className="!mb-0" />
+        </div>
+      ) : null}
+
+      {loading ? (
+        <DrawerLoader />
+      ) : (
+        <>
+          <DrawerSection title="Job details">
+            <DetailList
+              items={[
+                ['Email', email],
+                ['Employee ID', person.employee_id],
+                ['Job title', person.job_title],
+                ['Department', person.department_name],
+                ['Employment type', humanize(person.employment_type)],
+                ['Employment status', humanize(person.employment_status)],
+                ['Joining date', formatDate(person.joining_date)],
+                ['Work location', person.work_location],
+                ['Work arrangement', humanize(person.work_arrangement)],
+                ['Reporting manager', person.reporting_manager_name],
+                ['Teams', Array.isArray(person.team_names) && person.team_names.length ? person.team_names.join(', ') : null],
+                ['Phone', person.phone || person.phone_number],
+                ['Personal email', person.personal_email],
+                ['Probation ends', formatDate(person.probation_end_date)],
+              ]}
+            />
+          </DrawerSection>
+          <p className="mt-6 flex items-start gap-2 text-xs leading-5 text-muted">
+            <ShieldCheck size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+            Profile data is scoped to the active organization and your role permissions.
+          </p>
+        </>
+      )}
+    </Drawer>
+  )
+}
+
+function EmployeesPage() {
+  const { rows, loading, error, load } = useCollection('/v1/employees/')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [selected, setSelected] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const statusOptions = useMemo(
+    () => uniqueValues(rows.map((row) => row.employment_status)).map((value) => ({ value, label: humanize(value) })),
+    [rows],
+  )
+  const filtered = useMemo(
+    () => rows.filter((row) => (!status || row.employment_status === status) && matchesQuery(row, query)),
+    [rows, status, query],
+  )
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  const columns = [
+    {
+      key: 'employee',
+      label: 'Employee',
+      render: (row) => (
+        <div className="flex items-center gap-3">
+          <Avatar name={displayName(row)} />
+          <div className="min-w-0">
+            <div className="font-medium text-heading">{displayName(row)}</div>
+            <div className="max-w-[220px] truncate text-xs text-muted">{row.user_email || row.email || '—'}</div>
+          </div>
+        </div>
+      ),
+    },
+    { key: 'employee_id', label: 'ID', render: (row) => <span className="font-mono text-xs text-muted">{row.employee_id || '—'}</span> },
+    { key: 'job_title', label: 'Job title', render: (row) => <span className="text-heading">{row.job_title || '—'}</span> },
+    { key: 'department_name', label: 'Department', render: (row) => row.department_name || <span className="text-muted">Unassigned</span> },
+    { key: 'employment_status', label: 'Status', render: (row) => <StatusBadge status={row.employment_status} /> },
+    {
+      key: 'actions',
+      label: '',
+      className: 'text-right',
+      cellClassName: 'text-right',
+      render: () => <span className="text-[13px] font-semibold text-primary">Details →</span>,
+    },
+  ]
+
+  const renderCard = (row) => (
+    <button type="button" onClick={() => setSelected(row)} className="surface w-full p-4 text-left transition hover:border-indigo-300 hover:shadow-lift">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar name={displayName(row)} />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-heading">{displayName(row)}</div>
+            <div className="truncate text-xs text-muted">{row.job_title || 'Employee'}</div>
+          </div>
+        </div>
+        <StatusBadge status={row.employment_status} />
+      </div>
+      <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <dt className="text-muted">Department</dt>
+          <dd className="mt-0.5 font-medium text-heading">{row.department_name || 'Unassigned'}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Employee ID</dt>
+          <dd className="mt-0.5 font-mono font-medium text-heading">{row.employee_id || '—'}</dd>
+        </div>
+      </dl>
+    </button>
+  )
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="People"
+        title="Employees"
+        description="Manage employee profiles, roles, and employment status across the organization."
+        actions={
+          <Button icon={UserPlus} onClick={() => setCreateOpen(true)}>
+            Add employee
+          </Button>
+        }
+      />
+      <CollectionToolbar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search employees…"
+        status={status}
+        onStatusChange={setStatus}
+        statusOptions={statusOptions}
+        count={filtered.length}
+        total={rows.length}
+        onRefresh={refresh}
+        refreshing={refreshing}
+      />
+      <CollectionView
+        loading={loading}
+        error={error}
+        onRetry={() => load()}
+        rows={filtered}
+        columns={columns}
+        renderCard={renderCard}
+        onRowClick={setSelected}
+        empty={{
+          icon: Users,
+          title: rows.length ? 'No matching employees' : 'No employees yet',
+          description: rows.length
+            ? 'Try a different search term or clear the status filter.'
+            : 'Add your first employee profile to start tracking people and reporting lines.',
+          action: rows.length ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery('')
+                setStatus('')
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button icon={UserPlus} onClick={() => setCreateOpen(true)}>
+              Add employee
+            </Button>
+          ),
+        }}
+      />
+      {createOpen ? (
+        <EmployeeFormModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            load({ silent: true })
+          }}
+        />
+      ) : null}
+      {selected ? <EmployeeDrawer key={selected.id} employee={selected} onClose={() => setSelected(null)} /> : null}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Departments                                                         */
+/* ------------------------------------------------------------------ */
+
+function DepartmentFormModal({ onClose, onCreated }) {
+  const [departments, setDepartments] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [form, setForm] = useState({ name: '', code: '', description: '', location: '', parent_department: '', department_head: '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let live = true
+    Promise.allSettled([api.get('/v1/departments/'), api.get('/v1/employees/')]).then(([deptResult, empResult]) => {
+      if (!live) return
+      if (deptResult.status === 'fulfilled') setDepartments(getList(deptResult.value.data))
+      if (empResult.status === 'fulfilled') setEmployees(getList(empResult.value.data))
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (!form.name.trim() || !form.code.trim()) {
+      setError('Department name and code are required.')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.post(
+        '/v1/departments/',
+        compact({ ...form, name: form.name.trim(), code: form.code.trim().toUpperCase(), description: form.description.trim(), location: form.location.trim() }),
+      )
+      toast.success('Department created.')
+      onCreated()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not create this department.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={busy ? undefined : onClose} title="New department" description="Group your teams and employees into a clear organizational structure." size="lg">
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+      <form onSubmit={submit} noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Department name" htmlFor="dept-name" required>
+            <input id="dept-name" className="input" placeholder="Engineering" value={form.name} onChange={set('name')} />
+          </Field>
+          <Field label="Code" htmlFor="dept-code" required hint="Short unique identifier, e.g. ENG.">
+            <input id="dept-code" className="input font-mono uppercase" placeholder="ENG" value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))} maxLength={24} />
+          </Field>
+          <Field label="Department head" htmlFor="dept-head">
+            <select id="dept-head" className="select" value={form.department_head} onChange={set('department_head')}>
+              <option value="">Not assigned</option>
+              {employees.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {displayName(item)} — {item.job_title || 'Employee'}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Parent department" htmlFor="dept-parent">
+            <select id="dept-parent" className="select" value={form.parent_department} onChange={set('parent_department')}>
+              <option value="">None (top level)</option>
+              {departments.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Location" htmlFor="dept-location" className="sm:col-span-2">
+            <input id="dept-location" className="input" placeholder="e.g. London HQ" value={form.location} onChange={set('location')} />
+          </Field>
+          <Field label="Description" htmlFor="dept-desc" className="sm:col-span-2">
+            <textarea id="dept-desc" className="textarea" rows={3} placeholder="What does this department own?" value={form.description} onChange={set('description')} />
+          </Field>
+        </div>
+        <FormActions onCancel={onClose} busy={busy} submitLabel="Create department" />
+      </form>
+    </Modal>
+  )
+}
+
+function DepartmentDrawer({ department, onClose }) {
+  const [employees, setEmployees] = useState([])
+  const [teams, setTeams] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let live = true
+    Promise.all([api.get(`/v1/departments/${department.id}/employees/`), api.get(`/v1/departments/${department.id}/teams/`)])
+      .then(([employeeResult, teamResult]) => {
+        if (!live) return
+        setEmployees(getList(employeeResult.data))
+        setTeams(getList(teamResult.data))
+      })
+      .catch((err) => {
+        if (live) setError(errorMessage(err, 'Could not load department details.'))
+      })
+      .finally(() => {
+        if (live) setLoading(false)
+      })
+    return () => {
+      live = false
+    }
+  }, [department.id])
+
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      title="Department details"
+      description={department.code ? `Code · ${department.code}` : undefined}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="flex items-start gap-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+          <Building2 size={22} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-semibold tracking-tight text-heading">{department.name}</h2>
+          <p className="mt-1 text-sm leading-6 text-muted">{department.description || 'No description provided for this department.'}</p>
+          <div className="mt-2.5">
+            <StatusBadge status={department.status || 'active'} />
+          </div>
+        </div>
+      </div>
+
+      <DrawerSection title="Overview">
+        <DetailList
+          items={[
+            ['Department head', department.head_name],
+            ['Parent department', department.parent_name],
+            ['Location', department.location],
+            ['Employees', String(department.employee_count ?? employees.length ?? 0)],
+          ]}
+        />
+      </DrawerSection>
+
+      {error ? (
+        <div className="mt-5">
+          <ErrorAlert message={error} className="!mb-0" />
+        </div>
+      ) : null}
+
+      {loading ? (
+        <DrawerLoader />
+      ) : (
+        <>
+          <DrawerSection title={`Teams (${teams.length})`}>
+            {teams.length ? (
+              <ul className="space-y-2">
+                {teams.map((team) => (
+                  <li key={team.id} className="flex items-center gap-3 rounded-lg border border-border bg-surface-2/60 px-3 py-2.5">
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: team.color || '#4f46e5' }} aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-heading">{team.name}</span>
+                    <span className="text-xs tabular-nums text-muted">{team.member_count ?? 0} members</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">No teams have been assigned to this department yet.</p>
+            )}
+          </DrawerSection>
+
+          <DrawerSection title={`People (${employees.length})`}>
+            {employees.length ? (
+              <ul className="divide-y divide-border">
+                {employees.map((person) => (
+                  <li key={person.id} className="flex items-center gap-3 py-2.5">
+                    <Avatar name={displayName(person)} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium text-heading">{displayName(person)}</div>
+                      <div className="truncate text-xs text-muted">{person.job_title || 'Employee'}</div>
+                    </div>
+                    <StatusBadge status={person.employment_status} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">No employees are assigned to this department yet.</p>
+            )}
+          </DrawerSection>
+        </>
+      )}
+    </Drawer>
+  )
+}
+
+function DepartmentsPage() {
+  const { rows, loading, error, load } = useCollection('/v1/departments/')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [selected, setSelected] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
+  const filtered = useMemo(
+    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
+    [rows, status, query],
+  )
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  const columns = [
+    {
+      key: 'name',
+      label: 'Department',
+      render: (row) => (
+        <div className="min-w-0">
+          <div className="font-medium text-heading">{row.name}</div>
+          {row.description ? <div className="max-w-[280px] truncate text-xs text-muted">{row.description}</div> : null}
+        </div>
+      ),
+    },
+    { key: 'code', label: 'Code', render: (row) => (row.code ? <span className="rounded-md bg-surface-2 px-2 py-1 font-mono text-xs text-body">{row.code}</span> : '—') },
+    { key: 'head_name', label: 'Head', render: (row) => row.head_name || <span className="text-muted">Unassigned</span> },
+    { key: 'location', label: 'Location', render: (row) => row.location || <span className="text-muted">—</span> },
+    {
+      key: 'employee_count',
+      label: 'Employees',
+      render: (row) => <span className="font-semibold tabular-nums text-heading">{row.employee_count ?? 0}</span>,
+    },
+    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
+    { key: 'actions', label: '', className: 'text-right', cellClassName: 'text-right', render: () => <span className="text-[13px] font-semibold text-primary">Details →</span> },
+  ]
+
+  const renderCard = (row) => (
+    <button type="button" onClick={() => setSelected(row)} className="surface w-full p-4 text-left transition hover:border-indigo-300 hover:shadow-lift">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold text-heading">{row.name}</div>
+          <div className="mt-0.5 text-xs text-muted">{row.code || 'No code'}</div>
+        </div>
+        <StatusBadge status={row.status || 'active'} />
+      </div>
+      {row.description ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">{row.description}</p> : null}
+      <dl className="mt-4 grid grid-cols-3 gap-3 text-xs">
+        <div>
+          <dt className="text-muted">Head</dt>
+          <dd className="mt-0.5 truncate font-medium text-heading">{row.head_name || 'Unassigned'}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Location</dt>
+          <dd className="mt-0.5 truncate font-medium text-heading">{row.location || '—'}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Employees</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums text-heading">{row.employee_count ?? 0}</dd>
+        </div>
+      </dl>
+    </button>
+  )
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="People"
+        title="Departments"
+        description="Structure teams and reporting lines with departments, heads, and locations."
+        actions={
+          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+            New department
+          </Button>
+        }
+      />
+      <CollectionToolbar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search departments…"
+        status={status}
+        onStatusChange={setStatus}
+        statusOptions={statusOptions}
+        count={filtered.length}
+        total={rows.length}
+        onRefresh={refresh}
+        refreshing={refreshing}
+      />
+      <CollectionView
+        loading={loading}
+        error={error}
+        onRetry={() => load()}
+        rows={filtered}
+        columns={columns}
+        renderCard={renderCard}
+        onRowClick={setSelected}
+        empty={{
+          icon: Building2,
+          title: rows.length ? 'No matching departments' : 'No departments yet',
+          description: rows.length ? 'Try a different search term or clear the filters.' : 'Create departments to organize teams, employees, and reporting lines.',
+          action: rows.length ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery('')
+                setStatus('')
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+              New department
+            </Button>
+          ),
+        }}
+      />
+      {createOpen ? (
+        <DepartmentFormModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            load({ silent: true })
+          }}
+        />
+      ) : null}
+      {selected ? <DepartmentDrawer key={selected.id} department={selected} onClose={() => setSelected(null)} /> : null}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Teams                                                               */
+/* ------------------------------------------------------------------ */
+
+function TeamFormModal({ onClose, onCreated }) {
+  const [departments, setDepartments] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [form, setForm] = useState({ name: '', code: '', description: '', department: '', team_leader: '', assistant_leader: '', color: '#4f46e5' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let live = true
+    Promise.allSettled([api.get('/v1/departments/'), api.get('/v1/employees/')]).then(([deptResult, empResult]) => {
+      if (!live) return
+      if (deptResult.status === 'fulfilled') setDepartments(getList(deptResult.value.data))
+      if (empResult.status === 'fulfilled') setEmployees(getList(empResult.value.data))
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (!form.name.trim() || !form.code.trim()) {
+      setError('Team name and code are required.')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.post(
+        '/v1/teams/',
+        compact({ ...form, name: form.name.trim(), code: form.code.trim().toUpperCase(), description: form.description.trim() }),
+      )
+      toast.success('Team created.')
+      onCreated()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not create this team.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={busy ? undefined : onClose} title="New team" description="Bring people together around a shared mission, leader, and department." size="lg">
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+      <form onSubmit={submit} noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Team name" htmlFor="team-name" required>
+            <input id="team-name" className="input" placeholder="Platform Engineering" value={form.name} onChange={set('name')} />
+          </Field>
+          <Field label="Team code" htmlFor="team-code" required hint="Short unique identifier, e.g. PLAT.">
+            <input id="team-code" className="input font-mono uppercase" placeholder="PLAT" value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))} maxLength={24} />
+          </Field>
+          <Field label="Department" htmlFor="team-dept">
+            <select id="team-dept" className="select" value={form.department} onChange={set('department')}>
+              <option value="">No department</option>
+              {departments.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Team colour" htmlFor="team-color" hint="Used to identify the team across the workspace.">
+            <div className="flex items-center gap-2">
+              <input
+                id="team-color"
+                type="color"
+                aria-label="Pick team colour"
+                value={/^#[0-9a-f]{6}$/i.test(form.color) ? form.color : '#4f46e5'}
+                onChange={set('color')}
+                className="h-10 w-14 shrink-0 cursor-pointer rounded-lg border border-border bg-surface p-1"
+              />
+              <input className="input font-mono uppercase" value={form.color} onChange={set('color')} maxLength={7} aria-label="Team colour hex value" />
+            </div>
+          </Field>
+          <Field label="Team leader" htmlFor="team-leader">
+            <select id="team-leader" className="select" value={form.team_leader} onChange={set('team_leader')}>
+              <option value="">Not assigned</option>
+              {employees.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {displayName(item)} — {item.job_title || 'Employee'}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Assistant leader" htmlFor="team-assistant">
+            <select id="team-assistant" className="select" value={form.assistant_leader} onChange={set('assistant_leader')}>
+              <option value="">Not assigned</option>
+              {employees.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {displayName(item)} — {item.job_title || 'Employee'}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Description" htmlFor="team-desc" className="sm:col-span-2">
+            <textarea id="team-desc" className="textarea" rows={3} placeholder="What does this team own?" value={form.description} onChange={set('description')} />
+          </Field>
+        </div>
+        <FormActions onCancel={onClose} busy={busy} submitLabel="Create team" />
+      </form>
+    </Modal>
+  )
+}
+
+function TeamDrawer({ team, onClose }) {
+  const [members, setMembers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let live = true
+    api
+      .get(`/v1/teams/${team.id}/members/`)
+      .then(({ data }) => {
+        if (live) setMembers(getList(data))
+      })
+      .catch((err) => {
+        if (live) setError(errorMessage(err, 'Could not load team members.'))
+      })
+      .finally(() => {
+        if (live) setLoading(false)
+      })
+    return () => {
+      live = false
+    }
+  }, [team.id])
+
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      title="Team details"
+      description={team.code ? `Code · ${team.code}` : undefined}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="flex items-start gap-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-xl text-white" style={{ backgroundColor: team.color || '#4f46e5' }}>
+          <UsersRound size={22} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-semibold tracking-tight text-heading">{team.name}</h2>
+          <p className="mt-1 text-sm leading-6 text-muted">{team.description || 'No description provided for this team.'}</p>
+          <div className="mt-2.5">
+            <StatusBadge status={team.status || 'active'} />
+          </div>
+        </div>
+      </div>
+
+      <DrawerSection title="Overview">
+        <DetailList
+          items={[
+            ['Department', team.department_name],
+            ['Team leader', team.leader_name],
+            ['Assistant leader', team.assistant_leader_name],
+            ['Members', String(team.member_count ?? members.length ?? 0)],
+          ]}
+        />
+      </DrawerSection>
+
+      {error ? (
+        <div className="mt-5">
+          <ErrorAlert message={error} className="!mb-0" />
+        </div>
+      ) : null}
+
+      <DrawerSection title={`Members (${members.length})`}>
+        {loading ? (
+          <DrawerLoader />
+        ) : members.length ? (
+          <ul className="divide-y divide-border">
+            {members.map((member) => (
+              <li key={member.id} className="flex items-center gap-3 py-2.5">
+                <Avatar name={member.employee_name || 'Member'} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium text-heading">{member.employee_name || 'Team member'}</div>
+                  <div className="truncate text-xs text-muted">
+                    {member.job_title || 'Employee'}
+                    {member.employee_id ? ` · ${member.employee_id}` : ''}
+                  </div>
+                </div>
+                <Badge tone="slate">{humanize(member.membership_role || 'member')}</Badge>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">No members have been added to this team yet.</p>
+        )}
+      </DrawerSection>
+    </Drawer>
+  )
+}
+
+function TeamsPage() {
+  const { rows, loading, error, load } = useCollection('/v1/teams/')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [selected, setSelected] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
+  const filtered = useMemo(
+    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
+    [rows, status, query],
+  )
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  const columns = [
+    {
+      key: 'name',
+      label: 'Team',
+      render: (row) => (
+        <div className="flex items-center gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg text-white" style={{ backgroundColor: row.color || '#4f46e5' }}>
+            <UsersRound size={17} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="font-medium text-heading">{row.name}</div>
+            {row.description ? <div className="max-w-[260px] truncate text-xs text-muted">{row.description}</div> : null}
+          </div>
+        </div>
+      ),
+    },
+    { key: 'code', label: 'Code', render: (row) => (row.code ? <span className="rounded-md bg-surface-2 px-2 py-1 font-mono text-xs text-body">{row.code}</span> : '—') },
+    { key: 'department_name', label: 'Department', render: (row) => row.department_name || <span className="text-muted">—</span> },
+    { key: 'leader_name', label: 'Leader', render: (row) => row.leader_name || <span className="text-muted">Unassigned</span> },
+    { key: 'member_count', label: 'Members', render: (row) => <span className="font-semibold tabular-nums text-heading">{row.member_count ?? 0}</span> },
+    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
+    { key: 'actions', label: '', className: 'text-right', cellClassName: 'text-right', render: () => <span className="text-[13px] font-semibold text-primary">Details →</span> },
+  ]
+
+  const renderCard = (row) => (
+    <button type="button" onClick={() => setSelected(row)} className="surface w-full p-4 text-left transition hover:border-indigo-300 hover:shadow-lift">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg text-white" style={{ backgroundColor: row.color || '#4f46e5' }}>
+            <UsersRound size={18} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-heading">{row.name}</div>
+            <div className="truncate text-xs text-muted">{row.code || 'No code'}{row.department_name ? ` · ${row.department_name}` : ''}</div>
+          </div>
+        </div>
+        <StatusBadge status={row.status || 'active'} />
+      </div>
+      {row.description ? <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted">{row.description}</p> : null}
+      <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <dt className="text-muted">Team leader</dt>
+          <dd className="mt-0.5 truncate font-medium text-heading">{row.leader_name || 'Unassigned'}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Members</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums text-heading">{row.member_count ?? 0}</dd>
+        </div>
+      </dl>
+    </button>
+  )
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="People"
+        title="Teams"
+        description="Organize cross-functional teams with leaders, members, and clear ownership."
+        actions={
+          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+            New team
+          </Button>
+        }
+      />
+      <CollectionToolbar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search teams…"
+        status={status}
+        onStatusChange={setStatus}
+        statusOptions={statusOptions}
+        count={filtered.length}
+        total={rows.length}
+        onRefresh={refresh}
+        refreshing={refreshing}
+      />
+      <CollectionView
+        loading={loading}
+        error={error}
+        onRetry={() => load()}
+        rows={filtered}
+        columns={columns}
+        renderCard={renderCard}
+        onRowClick={setSelected}
+        empty={{
+          icon: UsersRound,
+          title: rows.length ? 'No matching teams' : 'No teams yet',
+          description: rows.length ? 'Try a different search term or clear the filters.' : 'Create a team to group people around shared goals and projects.',
+          action: rows.length ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery('')
+                setStatus('')
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+              New team
+            </Button>
+          ),
+        }}
+      />
+      {createOpen ? (
+        <TeamFormModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            load({ silent: true })
+          }}
+        />
+      ) : null}
+      {selected ? <TeamDrawer key={selected.id} team={selected} onClose={() => setSelected(null)} /> : null}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Schedules                                                           */
+/* ------------------------------------------------------------------ */
+
+function ScheduleFormModal({ onClose, onCreated }) {
+  const [form, setForm] = useState({
+    name: '',
+    description: '',
+    timezone: guessTimezone(),
+    effective_from: todayISO(),
+    start_time: '09:00',
+    end_time: '17:00',
+    break_duration_minutes: '60',
+  })
+  const [workingDays, setWorkingDays] = useState([0, 1, 2, 3, 4])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+  const toggleDay = (value) =>
+    setWorkingDays((current) => (current.includes(value) ? current.filter((day) => day !== value) : [...current, value].sort((a, b) => a - b)))
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (!form.name.trim()) {
+      setError('Enter a schedule name.')
+      return
+    }
+    if (!form.effective_from) {
+      setError('Choose an effective date.')
+      return
+    }
+    if (!workingDays.length) {
+      setError('Select at least one working day.')
+      return
+    }
+    if (form.end_time <= form.start_time) {
+      setError('End time must be after the start time.')
+      return
+    }
+    const days = WEEKDAYS.map(({ value }) => {
+      const working = workingDays.includes(value)
+      return {
+        weekday: value,
+        is_working_day: working,
+        start_time: working ? form.start_time : null,
+        end_time: working ? form.end_time : null,
+        break_duration_minutes: working ? Math.max(0, Number(form.break_duration_minutes) || 0) : 0,
+      }
+    })
+    setBusy(true)
+    try {
+      await api.post(
+        '/v1/schedules/',
+        compact({
+          name: form.name.trim(),
+          description: form.description.trim(),
+          timezone: form.timezone,
+          effective_from: form.effective_from,
+          days,
+        }),
+      )
+      toast.success('Work schedule created.')
+      onCreated()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not create this schedule.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={busy ? undefined : onClose} title="New work schedule" description="Define working days and hours for your organization, departments, teams, or employees." size="lg">
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+      <form onSubmit={submit} noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Schedule name" htmlFor="sched-name" required>
+            <input id="sched-name" className="input" placeholder="Standard week" value={form.name} onChange={set('name')} />
+          </Field>
+          <Field label="Timezone" htmlFor="sched-tz" required>
+            <select id="sched-tz" className="select" value={form.timezone} onChange={set('timezone')}>
+              {TIMEZONES.map((zone) => (
+                <option key={zone} value={zone}>
+                  {zone.replaceAll('_', ' ')}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Effective from" htmlFor="sched-from" required>
+            <input id="sched-from" type="date" className="input" value={form.effective_from} onChange={set('effective_from')} />
+          </Field>
+          <Field label="Daily break (minutes)" htmlFor="sched-break">
+            <input id="sched-break" type="number" min="0" max="480" step="5" className="input" value={form.break_duration_minutes} onChange={set('break_duration_minutes')} />
+          </Field>
+          <Field label="Start time" htmlFor="sched-start" required>
+            <input id="sched-start" type="time" className="input" value={form.start_time} onChange={set('start_time')} />
+          </Field>
+          <Field label="End time" htmlFor="sched-end" required>
+            <input id="sched-end" type="time" className="input" value={form.end_time} onChange={set('end_time')} />
+          </Field>
+        </div>
+
+        <Field label="Working days" className="mt-4">
+          <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Working days">
+            {WEEKDAYS.map((day) => {
+              const active = workingDays.includes(day.value)
+              return (
+                <button
+                  key={day.value}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={day.long}
+                  onClick={() => toggleDay(day.value)}
+                  className={cls(
+                    'h-10 rounded-lg border text-[13px] font-semibold transition',
+                    active ? 'border-primary bg-primary text-white shadow-sm' : 'border-border bg-surface text-muted hover:bg-surface-2 hover:text-heading',
+                  )}
+                >
+                  {day.short}
+                </button>
+              )
+            })}
+          </div>
+        </Field>
+
+        <Field label="Description" htmlFor="sched-desc" className="mt-4">
+          <textarea id="sched-desc" className="textarea" rows={2} placeholder="Optional notes about this schedule" value={form.description} onChange={set('description')} />
+        </Field>
+
+        <FormActions onCancel={onClose} busy={busy} submitLabel="Create schedule" />
+      </form>
+    </Modal>
+  )
+}
+
+function SchedulesPage() {
+  const { rows, loading, error, load } = useCollection('/v1/schedules/')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
+  const filtered = useMemo(
+    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
+    [rows, status, query],
+  )
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  const columns = [
+    {
+      key: 'name',
+      label: 'Schedule',
+      render: (row) => (
+        <div className="min-w-0">
+          <div className="font-medium text-heading">{row.name}</div>
+          {row.description ? <div className="max-w-[260px] truncate text-xs text-muted">{row.description}</div> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'days',
+      label: 'Working days',
+      render: (row) => (
+        <div>
+          <div className="text-heading">{daysSummary(row.days)}</div>
+          {scheduleHours(row.days) ? <div className="text-xs tabular-nums text-muted">{scheduleHours(row.days)}</div> : null}
+        </div>
+      ),
+    },
+    { key: 'timezone', label: 'Timezone', render: (row) => <span className="text-xs text-muted">{String(row.timezone || '—').replaceAll('_', ' ')}</span> },
+    { key: 'effective_from', label: 'Effective from', render: (row) => <span className="tabular-nums">{formatDate(row.effective_from)}</span> },
+    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
+  ]
+
+  const renderCard = (row) => (
+    <article className="surface p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold text-heading">{row.name}</div>
+          <div className="mt-0.5 text-xs text-muted">{String(row.timezone || '—').replaceAll('_', ' ')}</div>
+        </div>
+        <StatusBadge status={row.status || 'active'} />
+      </div>
+      {row.description ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">{row.description}</p> : null}
+      <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <dt className="text-muted">Working days</dt>
+          <dd className="mt-0.5 font-medium text-heading">{daysSummary(row.days)}</dd>
+          {scheduleHours(row.days) ? <dd className="text-xs tabular-nums text-muted">{scheduleHours(row.days)}</dd> : null}
+        </div>
+        <div>
+          <dt className="text-muted">Effective from</dt>
+          <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatDate(row.effective_from)}</dd>
+        </div>
+      </dl>
+    </article>
+  )
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="Time & attendance"
+        title="Work schedules"
+        description="Configure schedule templates and assignment precedence from organization to employee."
+        actions={
+          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+            New schedule
+          </Button>
+        }
+      />
+      <CollectionToolbar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search schedules…"
+        status={status}
+        onStatusChange={setStatus}
+        statusOptions={statusOptions}
+        count={filtered.length}
+        total={rows.length}
+        onRefresh={refresh}
+        refreshing={refreshing}
+      />
+      <CollectionView
+        loading={loading}
+        error={error}
+        onRetry={() => load()}
+        rows={filtered}
+        columns={columns}
+        renderCard={renderCard}
+        empty={{
+          icon: CalendarDays,
+          title: rows.length ? 'No matching schedules' : 'No schedules yet',
+          description: rows.length ? 'Try a different search term or clear the filters.' : 'Create a work schedule to define working days and hours for your team.',
+          action: rows.length ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery('')
+                setStatus('')
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+              New schedule
+            </Button>
+          ),
+        }}
+      />
+      {createOpen ? (
+        <ScheduleFormModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            load({ silent: true })
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Shifts                                                              */
+/* ------------------------------------------------------------------ */
+
+function ShiftFormModal({ onClose, onCreated }) {
+  const [form, setForm] = useState({
+    name: '',
+    start_time: '09:00',
+    end_time: '17:00',
+    ends_next_day: false,
+    break_duration_minutes: '30',
+    timezone: guessTimezone(),
+    effective_from: todayISO(),
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (!form.name.trim()) {
+      setError('Enter a shift name.')
+      return
+    }
+    if (!form.start_time || !form.end_time) {
+      setError('Start and end times are required.')
+      return
+    }
+    if (!form.ends_next_day && form.end_time <= form.start_time) {
+      setError('End time must be after the start time, or enable “Ends next day”.')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.post(
+        '/v1/shifts/',
+        compact({
+          name: form.name.trim(),
+          start_time: form.start_time,
+          end_time: form.end_time,
+          ends_next_day: form.ends_next_day,
+          break_duration_minutes: Math.max(0, Number(form.break_duration_minutes) || 0),
+          timezone: form.timezone,
+          effective_from: form.effective_from,
+        }),
+      )
+      toast.success('Shift created.')
+      onCreated()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not create this shift.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={busy ? undefined : onClose} title="New shift" description="Create a shift that can be assigned to employees from the shift workflow." size="lg">
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+      <form onSubmit={submit} noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Shift name" htmlFor="shift-name" required className="sm:col-span-2">
+            <input id="shift-name" className="input" placeholder="Morning shift" value={form.name} onChange={set('name')} />
+          </Field>
+          <Field label="Start time" htmlFor="shift-start" required>
+            <input id="shift-start" type="time" className="input" value={form.start_time} onChange={set('start_time')} />
+          </Field>
+          <Field label="End time" htmlFor="shift-end" required>
+            <input id="shift-end" type="time" className="input" value={form.end_time} onChange={set('end_time')} />
+          </Field>
+          <Field label="Timezone" htmlFor="shift-tz" required>
+            <select id="shift-tz" className="select" value={form.timezone} onChange={set('timezone')}>
+              {TIMEZONES.map((zone) => (
+                <option key={zone} value={zone}>
+                  {zone.replaceAll('_', ' ')}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Break (minutes)" htmlFor="shift-break">
+            <input id="shift-break" type="number" min="0" max="480" step="5" className="input" value={form.break_duration_minutes} onChange={set('break_duration_minutes')} />
+          </Field>
+          <Field label="Effective from" htmlFor="shift-from" required>
+            <input id="shift-from" type="date" className="input" value={form.effective_from} onChange={set('effective_from')} />
+          </Field>
+          <div className="flex items-end pb-2">
+            <label className="flex items-center gap-2.5 text-sm text-body">
+              <input
+                type="checkbox"
+                className="size-4 rounded border-border accent-indigo-600"
+                checked={form.ends_next_day}
+                onChange={(event) => setForm((current) => ({ ...current, ends_next_day: event.target.checked }))}
+              />
+              Ends next day (overnight shift)
+            </label>
+          </div>
+        </div>
+        <FormActions onCancel={onClose} busy={busy} submitLabel="Create shift" />
+      </form>
+    </Modal>
+  )
+}
+
+function ShiftsPage() {
+  const { rows, loading, error, load } = useCollection('/v1/shifts/')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
+  const filtered = useMemo(
+    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
+    [rows, status, query],
+  )
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  const shiftHours = (row) => (
+    <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
+      <span className="font-medium text-heading">{formatTime(row.start_time)}</span>
+      <span className="text-muted">–</span>
+      <span className="font-medium text-heading">{formatTime(row.end_time)}</span>
+      {row.ends_next_day ? <Badge tone="indigo">+1 day</Badge> : null}
+    </span>
+  )
+
+  const columns = [
+    { key: 'name', label: 'Shift', render: (row) => <span className="font-medium text-heading">{row.name}</span> },
+    { key: 'hours', label: 'Hours', render: shiftHours },
+    { key: 'break_duration_minutes', label: 'Break', render: (row) => <span className="tabular-nums">{formatMinutes(row.break_duration_minutes ?? 0)}</span> },
+    { key: 'timezone', label: 'Timezone', render: (row) => <span className="text-xs text-muted">{String(row.timezone || '—').replaceAll('_', ' ')}</span> },
+    { key: 'effective_from', label: 'Effective from', render: (row) => <span className="tabular-nums">{formatDate(row.effective_from)}</span> },
+    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
+  ]
+
+  const renderCard = (row) => (
+    <article className="surface p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold text-heading">{row.name}</div>
+          <div className="mt-1 text-sm">{shiftHours(row)}</div>
+        </div>
+        <StatusBadge status={row.status || 'active'} />
+      </div>
+      <dl className="mt-4 grid grid-cols-3 gap-3 text-xs">
+        <div>
+          <dt className="text-muted">Break</dt>
+          <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatMinutes(row.break_duration_minutes ?? 0)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Timezone</dt>
+          <dd className="mt-0.5 truncate font-medium text-heading">{String(row.timezone || '—').replaceAll('_', ' ')}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Effective from</dt>
+          <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatDate(row.effective_from)}</dd>
+        </div>
+      </dl>
+    </article>
+  )
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="Time & attendance"
+        title="Shifts"
+        description="Manage shifts and assign a shift to employees from the shift detail workflow."
+        actions={
+          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+            New shift
+          </Button>
+        }
+      />
+      <CollectionToolbar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search shifts…"
+        status={status}
+        onStatusChange={setStatus}
+        statusOptions={statusOptions}
+        count={filtered.length}
+        total={rows.length}
+        onRefresh={refresh}
+        refreshing={refreshing}
+      />
+      <CollectionView
+        loading={loading}
+        error={error}
+        onRetry={() => load()}
+        rows={filtered}
+        columns={columns}
+        renderCard={renderCard}
+        empty={{
+          icon: Clock3,
+          title: rows.length ? 'No matching shifts' : 'No shifts yet',
+          description: rows.length ? 'Try a different search term or clear the filters.' : 'Create shifts to schedule employees across different working hours.',
+          action: rows.length ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery('')
+                setStatus('')
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+              New shift
+            </Button>
+          ),
+        }}
+      />
+      {createOpen ? (
+        <ShiftFormModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            load({ silent: true })
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Attendance                                                          */
+/* ------------------------------------------------------------------ */
+
+function AttendancePage() {
+  const { rows, loading, error, load } = useCollection('/v1/attendance/')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [checkBusy, setCheckBusy] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+
+  const today = todayISO()
+  const todayRows = useMemo(() => rows.filter((row) => row.work_date === today), [rows, today])
+  const checkedInNow = todayRows.filter((row) => row.check_in && !row.check_out).length
+
+  const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
+  const filtered = useMemo(
+    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
+    [rows, status, query],
+  )
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  const punch = async (kind) => {
+    setActionError('')
+    setCheckBusy(kind)
+    try {
+      await api.post(kind === 'in' ? '/v1/attendance/check-in/' : '/v1/attendance/check-out/', {})
+      toast.success(kind === 'in' ? 'Checked in. Have a productive day!' : 'Checked out. See you next time!')
+      await load({ silent: true })
+    } catch (err) {
+      const message = errorMessage(err, kind === 'in' ? 'Unable to check in.' : 'Unable to check out.')
+      setActionError(message)
+      toast.error(message)
+    } finally {
+      setCheckBusy('')
+    }
+  }
+
+  const columns = [
+    {
+      key: 'employee_name',
+      label: 'Employee',
+      render: (row) => {
+        const name = row.employee_name || personLabel(row.employee)
+        return (
+          <div className="flex items-center gap-3">
+            <Avatar name={name} size="sm" />
+            <span className="font-medium text-heading">{name}</span>
+          </div>
+        )
+      },
+    },
+    { key: 'work_date', label: 'Date', render: (row) => <span className="tabular-nums">{formatDate(row.work_date)}</span> },
+    { key: 'check_in', label: 'Check in', render: (row) => <span className="tabular-nums">{row.check_in ? formatTime(row.check_in) : <span className="text-muted">—</span>}</span> },
+    { key: 'check_out', label: 'Check out', render: (row) => <span className="tabular-nums">{row.check_out ? formatTime(row.check_out) : <span className="text-muted">—</span>}</span> },
+    { key: 'worked_minutes', label: 'Worked', render: (row) => <span className="font-medium tabular-nums text-heading">{formatMinutes(row.worked_minutes)}</span> },
+    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'present'} /> },
+  ]
+
+  const renderCard = (row) => {
+    const name = row.employee_name || personLabel(row.employee)
+    return (
+      <article className="surface p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar name={name} size="sm" />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-heading">{name}</div>
+              <div className="text-xs tabular-nums text-muted">{formatDate(row.work_date)}</div>
+            </div>
+          </div>
+          <StatusBadge status={row.status || 'present'} />
+        </div>
+        <dl className="mt-4 grid grid-cols-3 gap-3 text-xs">
+          <div>
+            <dt className="text-muted">Check in</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-heading">{row.check_in ? formatTime(row.check_in) : '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-muted">Check out</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-heading">{row.check_out ? formatTime(row.check_out) : '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-muted">Worked</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatMinutes(row.worked_minutes)}</dd>
+          </div>
+        </dl>
+      </article>
+    )
+  }
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="Time & attendance"
+        title="Attendance"
+        description="Track daily attendance, check-in and check-out times, and worked hours."
+        actions={
+          <>
+            <Button icon={LogIn} loading={checkBusy === 'in'} disabled={Boolean(checkBusy)} onClick={() => punch('in')}>
+              Check in
+            </Button>
+            <Button variant="secondary" icon={LogOut} loading={checkBusy === 'out'} disabled={Boolean(checkBusy)} onClick={() => punch('out')}>
+              Check out
+            </Button>
+          </>
+        }
+      />
+
+      <ErrorAlert message={actionError} onDismiss={() => setActionError('')} />
+
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        <div className="surface flex items-center gap-3 p-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+            <CalendarCheck size={19} aria-hidden="true" />
+          </span>
+          <div>
+            <div className="text-xs text-muted">Records today</div>
+            <div className="text-xl font-bold tabular-nums text-heading">{loading ? '—' : todayRows.length}</div>
+          </div>
+        </div>
+        <div className="surface flex items-center gap-3 p-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+            <UserCheck size={19} aria-hidden="true" />
+          </span>
+          <div>
+            <div className="text-xs text-muted">Currently checked in</div>
+            <div className="text-xl font-bold tabular-nums text-heading">{loading ? '—' : checkedInNow}</div>
+          </div>
+        </div>
+        <div className="surface flex items-center gap-3 p-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300">
+            <Clock3 size={19} aria-hidden="true" />
+          </span>
+          <div>
+            <div className="text-xs text-muted">Total accessible records</div>
+            <div className="text-xl font-bold tabular-nums text-heading">{loading ? '—' : rows.length}</div>
+          </div>
+        </div>
+      </div>
+
+      <CollectionToolbar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search attendance…"
+        status={status}
+        onStatusChange={setStatus}
+        statusOptions={statusOptions}
+        count={filtered.length}
+        total={rows.length}
+        onRefresh={refresh}
+        refreshing={refreshing}
+      />
+      <CollectionView
+        loading={loading}
+        error={error}
+        onRetry={() => load()}
+        rows={filtered}
+        columns={columns}
+        renderCard={renderCard}
+        empty={{
+          icon: CalendarCheck,
+          title: rows.length ? 'No matching attendance records' : 'No attendance records yet',
+          description: rows.length ? 'Try a different search term or clear the filters.' : 'Use “Check in” to create today’s first attendance record.',
+          action: rows.length ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery('')
+                setStatus('')
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button icon={LogIn} loading={checkBusy === 'in'} onClick={() => punch('in')}>
+              Check in
+            </Button>
+          ),
+        }}
+      />
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Leave                                                               */
+/* ------------------------------------------------------------------ */
+
+function LeaveFormModal({ leaveTypes, onClose, onCreated }) {
+  const [form, setForm] = useState({ leave_type: '', start_date: todayISO(), end_date: todayISO(), reason: '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (!form.leave_type) {
+      setError('Choose a leave type.')
+      return
+    }
+    if (!form.start_date || !form.end_date) {
+      setError('Choose the start and end dates for your leave.')
+      return
+    }
+    if (form.end_date < form.start_date) {
+      setError('End date must be on or after the start date.')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.post(
+        '/v1/leave/requests/',
+        compact({ leave_type: form.leave_type, start_date: form.start_date, end_date: form.end_date, reason: form.reason.trim() }),
+      )
+      toast.success('Leave request submitted.')
+      onCreated()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not submit this leave request.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={busy ? undefined : onClose} title="Request leave" description="Submit a leave request for review by your HR team or manager.">
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+      {!leaveTypes.length ? (
+        <div className="mb-4">
+          <ErrorAlert message="No leave types are configured for this organization yet." className="!mb-0" />
+        </div>
+      ) : null}
+      <form onSubmit={submit} noValidate>
+        <div className="space-y-4">
+          <Field label="Leave type" htmlFor="leave-type" required>
+            <select id="leave-type" className="select" value={form.leave_type} onChange={set('leave_type')}>
+              <option value="">Choose a leave type</option>
+              {leaveTypes.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Start date" htmlFor="leave-start" required>
+              <input id="leave-start" type="date" className="input" value={form.start_date} onChange={set('start_date')} />
+            </Field>
+            <Field label="End date" htmlFor="leave-end" required>
+              <input id="leave-end" type="date" className="input" value={form.end_date} min={form.start_date || undefined} onChange={set('end_date')} />
+            </Field>
+          </div>
+          <Field label="Reason" htmlFor="leave-reason" hint="Optional context to help reviewers decide faster.">
+            <textarea id="leave-reason" className="textarea" rows={3} placeholder="Add a short reason for your request" value={form.reason} onChange={set('reason')} />
+          </Field>
+        </div>
+        <FormActions onCancel={onClose} busy={busy} submitLabel="Submit request" />
+      </form>
+    </Modal>
+  )
+}
+
+function LeaveActions({ row, onDecide, onCancel }) {
+  const pending = row.status === 'pending'
+  const cancellable = row.status === 'pending' || row.status === 'approved'
+  if (!pending && !cancellable) return <span className="text-muted">—</span>
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {pending ? (
+        <>
+          <button
+            type="button"
+            onClick={() => onDecide(row, 'approved')}
+            className="btn btn-sm bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+          >
+            Approve
+          </button>
+          <button
+            type="button"
+            onClick={() => onDecide(row, 'rejected')}
+            className="btn btn-sm bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
+          >
+            Reject
+          </button>
+        </>
+      ) : null}
+      {cancellable ? (
+        <button type="button" onClick={() => onCancel(row)} className="btn btn-ghost btn-sm">
+          Cancel
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+function LeavePage() {
+  const { rows, loading, error, load } = useCollection('/v1/leave/requests/')
+  const [leaveTypes, setLeaveTypes] = useState([])
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [actionError, setActionError] = useState('')
+
+  const [decision, setDecision] = useState(null)
+  const [decisionComment, setDecisionComment] = useState('')
+  const [decisionBusy, setDecisionBusy] = useState(false)
+  const [decisionError, setDecisionError] = useState('')
+  const [cancelTarget, setCancelTarget] = useState(null)
+  const [cancelBusy, setCancelBusy] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    api
+      .get('/v1/leave/types/')
+      .then(({ data }) => {
+        if (live) setLeaveTypes(getList(data))
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const leaveTypeName = useCallback(
+    (row) => {
+      if (row.leave_type_name) return row.leave_type_name
+      const match = leaveTypes.find((type) => String(type.id) === String(row.leave_type))
+      if (match) return match.name
+      if (typeof row.leave_type === 'string' && row.leave_type && !UUID_PATTERN.test(row.leave_type)) return humanize(row.leave_type)
+      return 'Leave'
+    },
+    [leaveTypes],
+  )
+
+  const counts = useMemo(() => {
+    const result = { pending: 0, approved: 0, rejected: 0, cancelled: 0 }
+    for (const row of rows) {
+      if (row.status in result) result[row.status] += 1
+    }
+    return result
+  }, [rows])
+
+  const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
+  const filtered = useMemo(
+    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
+    [rows, status, query],
+  )
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  const openDecision = (row, type) => {
+    setDecisionError('')
+    setDecisionComment('')
+    setDecision({ row, type })
+  }
+
+  const closeDecision = () => {
+    if (decisionBusy) return
+    setDecision(null)
+  }
+
+  const submitDecision = async () => {
+    if (!decision) return
+    setDecisionBusy(true)
+    setDecisionError('')
+    try {
+      await api.post(`/v1/leave/requests/${decision.row.id}/decision/`, { decision: decision.type, comment: decisionComment.trim() })
+      toast.success(decision.type === 'approved' ? 'Leave request approved.' : 'Leave request rejected.')
+      setDecision(null)
+      await load({ silent: true })
+    } catch (err) {
+      setDecisionError(errorMessage(err, 'Unable to update this leave request.'))
+    } finally {
+      setDecisionBusy(false)
+    }
+  }
+
+  const confirmCancel = async () => {
+    if (!cancelTarget) return
+    setCancelBusy(true)
+    setActionError('')
+    try {
+      await api.post(`/v1/leave/requests/${cancelTarget.id}/cancel/`, {})
+      toast.success('Leave request cancelled.')
+      setCancelTarget(null)
+      await load({ silent: true })
+    } catch (err) {
+      const message = errorMessage(err, 'Unable to cancel this leave request.')
+      setActionError(message)
+      toast.error(message)
+      setCancelTarget(null)
+    } finally {
+      setCancelBusy(false)
+    }
+  }
+
+  const columns = [
+    {
+      key: 'employee_name',
+      label: 'Employee',
+      render: (row) => {
+        const name = row.employee_name || personLabel(row.employee)
+        return (
+          <div className="flex items-center gap-3">
+            <Avatar name={name} size="sm" />
+            <span className="font-medium text-heading">{name}</span>
+          </div>
+        )
+      },
+    },
+    { key: 'leave_type', label: 'Leave type', render: (row) => <span className="text-heading">{leaveTypeName(row)}</span> },
+    {
+      key: 'dates',
+      label: 'Dates',
+      render: (row) => (
+        <div className="whitespace-nowrap">
+          <div className="tabular-nums text-heading">
+            {formatDate(row.start_date)} – {formatDate(row.end_date)}
+          </div>
+          {row.reason ? <div className="max-w-[220px] truncate text-xs text-muted">{row.reason}</div> : null}
+        </div>
+      ),
+    },
+    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+    {
+      key: 'actions',
+      label: 'Review',
+      className: 'text-right',
+      cellClassName: 'text-right',
+      render: (row) => (
+        <div className="flex justify-end">
+          <LeaveActions row={row} onDecide={openDecision} onCancel={setCancelTarget} />
+        </div>
+      ),
+    },
+  ]
+
+  const renderCard = (row) => {
+    const name = row.employee_name || personLabel(row.employee)
+    return (
+      <article className="surface p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar name={name} size="sm" />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-heading">{name}</div>
+              <div className="truncate text-xs text-muted">{leaveTypeName(row)}</div>
+            </div>
+          </div>
+          <StatusBadge status={row.status} />
+        </div>
+        <div className="mt-3 flex items-center gap-2 text-sm tabular-nums text-body">
+          <CalendarDays size={15} className="text-muted" aria-hidden="true" />
+          {formatDate(row.start_date)} – {formatDate(row.end_date)}
+        </div>
+        {row.reason ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">{row.reason}</p> : null}
+        <div className="mt-4 border-t border-border pt-3">
+          <LeaveActions row={row} onDecide={openDecision} onCancel={setCancelTarget} />
+        </div>
+      </article>
+    )
+  }
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="Time & attendance"
+        title="Leave requests"
+        description="Employees can submit leave requests; HR can approve, reject, or cancel them."
+        actions={
+          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+            Request leave
+          </Button>
+        }
+      />
+
+      <ErrorAlert message={actionError} onDismiss={() => setActionError('')} />
+
+      <div className="mb-5 flex flex-wrap gap-2">
+        {[
+          ['pending', 'Pending', 'amber'],
+          ['approved', 'Approved', 'green'],
+          ['rejected', 'Rejected', 'rose'],
+          ['cancelled', 'Cancelled', 'slate'],
+        ].map(([key, label, tone]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setStatus(status === key ? '' : key)}
+            aria-pressed={status === key}
+            className={cls(
+              'surface inline-flex items-center gap-2 px-3.5 py-2 text-sm transition hover:border-indigo-300',
+              status === key && 'border-primary ring-2 ring-primary/15',
+            )}
+          >
+            <span className={cls('size-2 rounded-full', tone === 'amber' && 'bg-warning', tone === 'green' && 'bg-success', tone === 'rose' && 'bg-danger', tone === 'slate' && 'bg-slate-400')} aria-hidden="true" />
+            <span className="font-medium text-body">{label}</span>
+            <span className="font-bold tabular-nums text-heading">{counts[key]}</span>
+          </button>
+        ))}
+      </div>
+
+      <CollectionToolbar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search leave requests…"
+        status={status}
+        onStatusChange={setStatus}
+        statusOptions={statusOptions}
+        count={filtered.length}
+        total={rows.length}
+        onRefresh={refresh}
+        refreshing={refreshing}
+      />
+      <CollectionView
+        loading={loading}
+        error={error}
+        onRetry={() => load()}
+        rows={filtered}
+        columns={columns}
+        renderCard={renderCard}
+        empty={{
+          icon: CalendarOff,
+          title: rows.length ? 'No matching leave requests' : 'No leave requests yet',
+          description: rows.length ? 'Try a different search term or clear the filters.' : 'Submit a leave request to get started.',
+          action: rows.length ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery('')
+                setStatus('')
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+              Request leave
+            </Button>
+          ),
+        }}
+      />
+
+      {createOpen ? (
+        <LeaveFormModal
+          leaveTypes={leaveTypes}
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            load({ silent: true })
+          }}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={Boolean(decision)}
+        onClose={closeDecision}
+        onConfirm={submitDecision}
+        title={decision?.type === 'approved' ? 'Approve leave request' : 'Reject leave request'}
+        description={
+          decision
+            ? `${decision.row.employee_name || personLabel(decision.row.employee)} · ${leaveTypeName(decision.row)} · ${formatDate(decision.row.start_date)} – ${formatDate(decision.row.end_date)}`
+            : ''
+        }
+        confirmLabel={decision?.type === 'approved' ? 'Approve request' : 'Reject request'}
+        tone={decision?.type === 'approved' ? 'primary' : 'danger'}
+        busy={decisionBusy}
+      >
+        <div className="mt-4">
+          {decisionError ? <ErrorAlert message={decisionError} onDismiss={() => setDecisionError('')} /> : null}
+          <Field label="Comment" htmlFor="leave-decision-comment" hint="Optional note shared with the requester.">
+            <textarea
+              id="leave-decision-comment"
+              className="textarea"
+              rows={3}
+              placeholder={decision?.type === 'approved' ? 'Add an optional note…' : 'Let them know why this was rejected…'}
+              value={decisionComment}
+              onChange={(event) => setDecisionComment(event.target.value)}
+            />
+          </Field>
+        </div>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        onClose={() => {
+          if (!cancelBusy) setCancelTarget(null)
+        }}
+        onConfirm={confirmCancel}
+        title="Cancel leave request"
+        description={
+          cancelTarget
+            ? `Cancel the ${leaveTypeName(cancelTarget)} request for ${formatDate(cancelTarget.start_date)} – ${formatDate(cancelTarget.end_date)}?`
+            : ''
+        }
+        confirmLabel="Cancel request"
+        cancelLabel="Keep request"
+        busy={cancelBusy}
+      />
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Availability                                                        */
+/* ------------------------------------------------------------------ */
+
+function AvailabilityFormModal({ onClose, onCreated }) {
+  const [form, setForm] = useState({ status: 'available', custom_message: '', starts_at: toDateTimeInput(new Date()), ends_at: '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (form.starts_at && form.ends_at && new Date(form.ends_at) <= new Date(form.starts_at)) {
+      setError('The end time must be after the start time.')
+      return
+    }
+    setBusy(true)
+    try {
+      await api.post(
+        '/v1/availability/',
+        compact({
+          status: form.status,
+          custom_message: form.custom_message.trim(),
+          starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : undefined,
+          ends_at: form.ends_at ? new Date(form.ends_at).toISOString() : undefined,
+        }),
+      )
+      toast.success('Availability updated.')
+      onCreated()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not update your availability.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={busy ? undefined : onClose} title="Update availability" description="Let your team know when you're available, busy, or away.">
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+      <form onSubmit={submit} noValidate>
+        <div className="space-y-4">
+          <Field label="Status" htmlFor="avail-status" required>
+            <select id="avail-status" className="select" value={form.status} onChange={set('status')}>
+              {AVAILABILITY_STATUSES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Message" htmlFor="avail-message" hint="Optional note shown next to your status.">
+            <input id="avail-message" className="input" placeholder="e.g. In meetings until 3pm" value={form.custom_message} onChange={set('custom_message')} maxLength={200} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Starts at" htmlFor="avail-start">
+              <input id="avail-start" type="datetime-local" className="input" value={form.starts_at} onChange={set('starts_at')} />
+            </Field>
+            <Field label="Ends at" htmlFor="avail-end" hint="Leave empty for no end time.">
+              <input id="avail-end" type="datetime-local" className="input" value={form.ends_at} min={form.starts_at || undefined} onChange={set('ends_at')} />
+            </Field>
+          </div>
+        </div>
+        <FormActions onCancel={onClose} busy={busy} submitLabel="Update availability" />
+      </form>
+    </Modal>
+  )
+}
+
+function AvailabilityPage() {
+  const { rows, loading, error, load } = useCollection('/v1/availability/')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
+  const filtered = useMemo(
+    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
+    [rows, status, query],
+  )
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  const columns = [
+    {
+      key: 'employee',
+      label: 'Employee',
+      render: (row) => {
+        const name = row.employee_name || personLabel(row.employee, 'You')
+        return (
+          <div className="flex items-center gap-3">
+            <Avatar name={name} size="sm" />
+            <span className="font-medium text-heading">{name}</span>
+          </div>
+        )
+      },
+    },
+    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} dot /> },
+    { key: 'custom_message', label: 'Message', render: (row) => row.custom_message || <span className="text-muted">—</span> },
+    { key: 'starts_at', label: 'Starts', render: (row) => <span className="whitespace-nowrap tabular-nums text-xs">{formatDateTime(row.starts_at)}</span> },
+    {
+      key: 'ends_at',
+      label: 'Ends',
+      render: (row) => (row.ends_at ? <span className="whitespace-nowrap tabular-nums text-xs">{formatDateTime(row.ends_at)}</span> : <Badge tone="slate">No end time</Badge>),
+    },
+  ]
+
+  const renderCard = (row) => {
+    const name = row.employee_name || personLabel(row.employee, 'You')
+    return (
+      <article className="surface p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar name={name} size="sm" />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-heading">{name}</div>
+              {row.custom_message ? <div className="truncate text-xs text-muted">{row.custom_message}</div> : null}
+            </div>
+          </div>
+          <StatusBadge status={row.status} dot />
+        </div>
+        <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <dt className="text-muted">Starts</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatDateTime(row.starts_at)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted">Ends</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-heading">{row.ends_at ? formatDateTime(row.ends_at) : 'No end time'}</dd>
+          </div>
+        </dl>
+      </article>
+    )
+  }
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="Time & attendance"
+        title="Availability"
+        description="Set a time-bounded availability status so teammates know when you can collaborate."
+        actions={
+          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+            Update availability
+          </Button>
+        }
+      />
+      <CollectionToolbar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search availability…"
+        status={status}
+        onStatusChange={setStatus}
+        statusOptions={statusOptions}
+        count={filtered.length}
+        total={rows.length}
+        onRefresh={refresh}
+        refreshing={refreshing}
+      />
+      <CollectionView
+        loading={loading}
+        error={error}
+        onRetry={() => load()}
+        rows={filtered}
+        columns={columns}
+        renderCard={renderCard}
+        empty={{
+          icon: ShieldCheck,
+          title: rows.length ? 'No matching availability updates' : 'No availability updates',
+          description: rows.length ? 'Try a different search term or clear the filters.' : 'Share your current availability so your team knows when you’re free.',
+          action: rows.length ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery('')
+                setStatus('')
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+              Update availability
+            </Button>
+          ),
+        }}
+      />
+      {createOpen ? (
+        <AvailabilityFormModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            load({ silent: true })
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Organization chart                                                  */
+/* ------------------------------------------------------------------ */
+
+function ChartNode({ node, collapsed, onToggle }) {
+  const children = node.children || []
+  const hasChildren = children.length > 0
+  const isCollapsed = collapsed.has(node.id)
+  return (
+    <div>
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3 shadow-soft transition hover:border-indigo-300 sm:max-w-md">
+        <Avatar name={node.name} size="md" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold text-heading">{node.name || 'Employee'}</div>
+          <div className="truncate text-xs text-muted">
+            {node.job_title || 'Employee'}
+            {node.department ? ` · ${node.department}` : ''}
+          </div>
+        </div>
+        <span className="hidden shrink-0 font-mono text-[11px] text-muted sm:inline">{node.employee_id}</span>
+        {hasChildren ? (
+          <button
+            type="button"
+            onClick={() => onToggle(node.id)}
+            aria-expanded={!isCollapsed}
+            aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} reports for ${node.name || 'employee'}`}
+            className="btn btn-secondary btn-sm shrink-0 !px-2"
+          >
+            <ChevronDown size={15} className={cls('transition-transform', isCollapsed && '-rotate-90')} aria-hidden="true" />
+            <span className="tabular-nums">{children.length}</span>
+          </button>
+        ) : null}
+      </div>
+      {hasChildren && !isCollapsed ? (
+        <div className="ml-4 mt-2 space-y-3 border-l-2 border-border pl-4 sm:ml-6 sm:pl-6">
+          {children.map((child) => (
+            <ChartNode key={child.id} node={child} collapsed={collapsed} onToggle={onToggle} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function OrgChartPage() {
+  const { rows, loading, error, load } = useCollection('/v1/employees/org-chart/')
+  const [collapsed, setCollapsed] = useState(() => new Set())
+  const [refreshing, setRefreshing] = useState(false)
+
+  const expandableIds = useMemo(() => collectExpandableIds(rows), [rows])
+  const totalPeople = useMemo(() => countPeople(rows), [rows])
+
+  const toggle = (id) =>
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="People"
+        title="Organization chart"
+        description="Explore reporting lines across the active organization. Select a branch to expand or collapse it."
+        actions={
+          <>
+            <Button variant="secondary" size="md" onClick={() => setCollapsed(new Set())} disabled={!expandableIds.length}>
+              Expand all
+            </Button>
+            <Button variant="secondary" size="md" onClick={() => setCollapsed(new Set(expandableIds))} disabled={!expandableIds.length}>
+              Collapse all
+            </Button>
+            <RefreshButton onClick={refresh} busy={refreshing} />
+          </>
+        }
+      />
+
+      {!loading && !error && rows.length ? (
+        <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted">
+          <span>
+            <strong className="font-semibold tabular-nums text-heading">{totalPeople}</strong> people
+          </span>
+          <span>
+            <strong className="font-semibold tabular-nums text-heading">{rows.length}</strong> {rows.length === 1 ? 'root' : 'roots'}
+          </span>
+        </div>
+      ) : null}
+
+      {error ? (
+        <div className="surface">
+          <EmptyState
+            icon={AlertCircle}
+            title="Unable to load the organization chart"
+            description={error}
+            action={
+              <Button variant="secondary" icon={RefreshCw} onClick={() => load()}>
+                Try again
+              </Button>
+            }
+          />
+        </div>
+      ) : loading ? (
+        <div className="surface space-y-4 p-5 sm:p-6">
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="flex items-center gap-3" style={{ marginLeft: index * 28 }}>
+              <Skeleton className="size-9 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-48" />
+                <Skeleton className="h-3 w-32" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : rows.length ? (
+        <div className="surface overflow-x-auto p-4 sm:p-6">
+          <div className="min-w-[280px] space-y-4">
+            {rows.map((node) => (
+              <ChartNode key={node.id} node={node} collapsed={collapsed} onToggle={toggle} />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="surface">
+          <EmptyState
+            icon={Network}
+            title="No reporting hierarchy yet"
+            description="Reporting lines appear here once employees have a reporting manager assigned."
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Overview dashboard                                                  */
+/* ------------------------------------------------------------------ */
 
 function Overview({ user }) {
-  const [counts, setCounts] = useState({})
-  const [error, setError] = useState('')
-  useEffect(() => {
-    Promise.all(Object.entries(pages).map(async ([key, page]) => {
-      try { const { data } = await api.get(page.endpoint); return [key, Array.isArray(data.data) ? data.data.length : data.data?.count || 0] }
-      catch { return [key, null] }
-    })).then((entries) => setCounts(Object.fromEntries(entries))).catch(() => setError('Could not load workforce overview.'))
+  const navigate = useNavigate()
+  const [data, setData] = useState({ employees: [], departments: [], teams: [], attendance: [], leave: [], availability: [] })
+  const [state, setState] = useState({ loading: true, error: '', partial: false })
+
+  const load = useCallback(async () => {
+    setState({ loading: true, error: '', partial: false })
+    const endpoints = {
+      employees: '/v1/employees/',
+      departments: '/v1/departments/',
+      teams: '/v1/teams/',
+      attendance: '/v1/attendance/',
+      leave: '/v1/leave/requests/',
+      availability: '/v1/availability/',
+    }
+    const keys = Object.keys(endpoints)
+    const results = await Promise.allSettled(keys.map((key) => api.get(endpoints[key])))
+    const next = {}
+    let failed = 0
+    keys.forEach((key, index) => {
+      const result = results[index]
+      if (result.status === 'fulfilled') next[key] = getList(result.value.data)
+      else {
+        next[key] = []
+        failed += 1
+      }
+    })
+    setData(next)
+    setState({
+      loading: false,
+      error: failed === keys.length ? 'Could not load workforce data. Check your access and try again.' : '',
+      partial: failed > 0 && failed < keys.length,
+    })
   }, [])
-  return <section className="mx-auto max-w-[1060px] px-5 py-8 sm:px-12 sm:py-11 [&_h1]:my-2 [&_h1]:font-bold [&_h1]:tracking-tight [&_h1]:text-slate-800 [&_h1]:text-2xl [&_h2]:font-bold [&_h2]:text-slate-800 [&_h3]:font-bold [&_h3]:text-slate-800 [&_p]:text-slate-500"><div className="mb-7 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center"><div><div className="mt-9 text-[10px] font-bold tracking-[1.35px] text-slate-400">WORKFORCE OVERVIEW</div><h1>Good to have you here, {user?.first_name || 'there'}.</h1><p className="mb-5 text-[13px] leading-relaxed text-slate-500">A live snapshot of people and operations in your organization.</p></div></div>{error && <div className="my-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-relaxed text-rose-700">{error}</div>}<div className="stats-grid workforce-stats">{[['employees', 'Employees'], ['departments', 'Departments'], ['teams', 'Teams'], ['attendance', 'Attendance records'], ['leave', 'Leave requests'], ['availability', 'Availability updates']].map(([key, title]) => <article className="flex min-h-36 flex-col items-start rounded-xl border border-slate-200 bg-white p-5 [&_strong]:my-1 [&_strong]:text-xl [&_strong]:font-bold [&_span:last-child]:text-[10px] [&_span:last-child]:text-slate-400" key={key}><span className="mb-3 grid size-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Users size={17} /></span><div className="text-[9px] font-bold tracking-widest text-slate-400">{title.toUpperCase()}</div><strong>{counts[key] == null ? '—' : counts[key]}</strong><span>Current accessible records</span></article>)}</div><p className="mt-4 text-[10px] text-slate-400">Counts follow the active organization and your role’s access scope.</p></section>
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const today = todayISO()
+  const activeEmployees = data.employees.filter((row) => ['active', 'on_probation'].includes(row.employment_status)).length
+  const pendingLeave = useMemo(() => data.leave.filter((row) => row.status === 'pending'), [data.leave])
+  const todayAttendance = useMemo(() => data.attendance.filter((row) => row.work_date === today), [data.attendance, today])
+  const checkedInNow = todayAttendance.filter((row) => row.check_in && !row.check_out).length
+  const topTeams = useMemo(
+    () => [...data.teams].sort((a, b) => (b.member_count || 0) - (a.member_count || 0)).slice(0, 5),
+    [data.teams],
+  )
+  const maxTeamSize = Math.max(...topTeams.map((team) => Number(team.member_count) || 0), 1)
+  const loading = state.loading
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="Workforce overview"
+        title={`${greeting()}, ${user?.first_name || 'there'}.`}
+        description="Here’s a live snapshot of people and operations across your organization."
+        actions={
+          <>
+            <Button variant="secondary" icon={Users} onClick={() => navigate('/app/employees')}>
+              View employees
+            </Button>
+            <Button icon={CalendarOff} onClick={() => navigate('/app/leave')}>
+              Review leave{pendingLeave.length ? ` (${pendingLeave.length})` : ''}
+            </Button>
+          </>
+        }
+      />
+
+      {state.error ? (
+        <div className="surface mb-5">
+          <EmptyState
+            icon={AlertCircle}
+            title="Unable to load the overview"
+            description={state.error}
+            action={
+              <Button variant="secondary" icon={RefreshCw} onClick={load}>
+                Try again
+              </Button>
+            }
+          />
+        </div>
+      ) : null}
+      {state.partial ? (
+        <div className="alert alert-warning mb-5" role="status">
+          <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>Some workforce modules could not be loaded for your role. Counts may be incomplete.</span>
+        </div>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Employees"
+          value={data.employees.length}
+          hint={`${activeEmployees} active or on probation`}
+          icon={Users}
+          tone="indigo"
+          loading={loading}
+          onClick={() => navigate('/app/employees')}
+        />
+        <StatCard
+          label="Departments"
+          value={data.departments.length}
+          hint="Organizational units"
+          icon={Building2}
+          tone="blue"
+          loading={loading}
+          onClick={() => navigate('/app/departments')}
+        />
+        <StatCard
+          label="Teams"
+          value={data.teams.length}
+          hint="Collaborating groups"
+          icon={UsersRound}
+          tone="violet"
+          loading={loading}
+          onClick={() => navigate('/app/teams')}
+        />
+        <StatCard
+          label="Pending leave"
+          value={pendingLeave.length}
+          hint={pendingLeave.length ? 'Awaiting review' : 'You’re all caught up'}
+          icon={CalendarOff}
+          tone="amber"
+          loading={loading}
+          onClick={() => navigate('/app/leave')}
+        />
+      </div>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <section className="surface p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="card-title">Teams</h2>
+              <p className="mt-0.5 text-sm text-muted">Members per team</p>
+            </div>
+            <Link to="/app/teams" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+              Manage <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+          {loading ? (
+            <div className="space-y-4">
+              {[0, 1, 2, 3].map((index) => (
+                <div key={index} className="space-y-2">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-2 w-full" />
+                </div>
+              ))}
+            </div>
+          ) : topTeams.length ? (
+            <ul className="space-y-4">
+              {topTeams.map((team) => (
+                <li key={team.id}>
+                  <div className="mb-1.5 flex items-center gap-2 text-sm">
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: team.color || '#4f46e5' }} aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate font-medium text-heading">{team.name}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted">{team.member_count ?? 0} members</span>
+                  </div>
+                  <ProgressBar value={((Number(team.member_count) || 0) / maxTeamSize) * 100} tone="indigo" label={`${team.name} team size`} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              icon={UsersRound}
+              title="No teams yet"
+              description="Create a team to see its size and membership here."
+              className="!py-6"
+              action={
+                <Button size="sm" variant="soft" onClick={() => navigate('/app/teams')}>
+                  Go to teams
+                </Button>
+              }
+            />
+          )}
+        </section>
+
+        <section className="surface p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="card-title">Pending leave</h2>
+              <p className="mt-0.5 text-sm text-muted">Requests waiting for review</p>
+            </div>
+            <Link to="/app/leave" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+              Review all <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+          {loading ? (
+            <div className="space-y-4">
+              {[0, 1, 2].map((index) => (
+                <div key={index} className="flex items-center gap-3">
+                  <Skeleton className="size-9 rounded-full" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-1/2" />
+                    <Skeleton className="h-3 w-2/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : pendingLeave.length ? (
+            <ul className="divide-y divide-border">
+              {pendingLeave.slice(0, 5).map((row) => {
+                const name = row.employee_name || personLabel(row.employee)
+                return (
+                  <li key={row.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                    <Avatar name={name} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium text-heading">{name}</div>
+                      <div className="truncate text-xs tabular-nums text-muted">
+                        {formatDate(row.start_date)} – {formatDate(row.end_date)}
+                      </div>
+                    </div>
+                    <StatusBadge status="pending" />
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-8 text-center">
+              <span className="grid size-11 place-items-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+                <CheckCircle2 size={22} aria-hidden="true" />
+              </span>
+              <p className="mt-3 text-sm font-semibold text-heading">You&apos;re all caught up</p>
+              <p className="mt-1 text-sm text-muted">No pending leave requests need your review.</p>
+            </div>
+          )}
+        </section>
+
+        <section className="surface p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="card-title">Today at a glance</h2>
+              <p className="mt-0.5 text-sm tabular-nums text-muted">{formatDate(today)}</p>
+            </div>
+          </div>
+          <ul className="space-y-3">
+            {[
+              { icon: CalendarCheck, label: 'Attendance records today', value: todayAttendance.length, tone: 'bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300' },
+              { icon: Clock3, label: 'Currently checked in', value: checkedInNow, tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300' },
+              { icon: UserCheck, label: 'Active employees', value: activeEmployees, tone: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300' },
+              { icon: ShieldCheck, label: 'Availability updates', value: data.availability.length, tone: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300' },
+            ].map(({ icon: Icon, label, value, tone }) => (
+              <li key={label} className="flex items-center gap-3">
+                <span className={cls('grid size-9 shrink-0 place-items-center rounded-lg', tone)}>
+                  <Icon size={17} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1 text-sm text-body">{label}</span>
+                {loading ? <Skeleton className="h-5 w-8" /> : <span className="text-base font-bold tabular-nums text-heading">{value}</span>}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4">
+            <Button size="sm" variant="secondary" icon={CalendarCheck} onClick={() => navigate('/app/attendance')}>
+              Attendance
+            </Button>
+            <Button size="sm" variant="secondary" icon={CalendarDays} onClick={() => navigate('/app/schedules')}>
+              Schedules
+            </Button>
+            <Button size="sm" variant="secondary" icon={Network} onClick={() => navigate('/app/org-chart')}>
+              Org chart
+            </Button>
+          </div>
+        </section>
+      </div>
+
+      <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-muted">
+        <Briefcase size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+        Counts follow the active organization and your role’s access scope.
+      </p>
+    </div>
+  )
 }
 
+/* ------------------------------------------------------------------ */
+/* Entry                                                               */
+/* ------------------------------------------------------------------ */
+
+export default function Workforce({ section = 'overview', user }) {
+  if (section === 'overview') return <Overview user={user} />
+  if (section === 'employees') return <EmployeesPage />
+  if (section === 'departments') return <DepartmentsPage />
+  if (section === 'teams') return <TeamsPage />
+  if (section === 'schedules') return <SchedulesPage />
+  if (section === 'shifts') return <ShiftsPage />
+  if (section === 'attendance') return <AttendancePage />
+  if (section === 'leave') return <LeavePage />
+  if (section === 'availability') return <AvailabilityPage />
+  if (section === 'org-chart') return <OrgChartPage />
+  return (
+    <div className="page-shell">
+      <div className="surface">
+        <EmptyState
+          icon={Layers}
+          title="Page not found"
+          description="This workforce section is not available."
+          action={
+            <Link to="/app" className="btn btn-primary">
+              Back to overview
+            </Link>
+          }
+        />
+      </div>
+    </div>
+  )
+}

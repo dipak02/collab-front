@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import api, { setCurrentOrganization } from '../lib/api'
+import { getList } from '../lib/format'
 import { useAuth } from './AuthContext'
 
 const OrganizationContext = createContext(null)
@@ -9,28 +10,77 @@ export function OrganizationProvider({ children }) {
   const [organizations, setOrganizations] = useState([])
   const [current, setCurrent] = useState(null)
   const [loading, setLoading] = useState(false)
-  const refresh = useCallback(async () => {
-    if (!user) { setOrganizations([]); setCurrent(null); setCurrentOrganization(null); return }
+  const [loadedFor, setLoadedFor] = useState(null)
+  const userId = user?.id ?? null
+
+  const refresh = useCallback(async (preferredId) => {
+    if (!user) {
+      setOrganizations([])
+      setCurrent(null)
+      setCurrentOrganization(null)
+      setLoadedFor(null)
+      return []
+    }
     setLoading(true)
     try {
       const { data } = await api.get('/organizations/')
-      const items = data.data || []
+      const items = getList(data)
       setOrganizations(items)
-      const selected = items.find((item) => item.id === localStorage.getItem('currentOrganizationId')) || items[0] || null
+      let stored = null
+      try {
+        stored = localStorage.getItem('currentOrganizationId')
+      } catch {
+        stored = null
+      }
+      const wanted = preferredId ?? stored
+      const selected =
+        items.find((item) => String(item.id) === String(wanted)) ||
+        items.find((item) => String(item.id) === String(stored)) ||
+        items[0] ||
+        null
       setCurrent(selected)
       setCurrentOrganization(selected?.id || null)
-      if (selected) localStorage.setItem('currentOrganizationId', selected.id)
-    } finally { setLoading(false) }
+      try {
+        if (selected) localStorage.setItem('currentOrganizationId', String(selected.id))
+        else localStorage.removeItem('currentOrganizationId')
+      } catch {
+        /* storage unavailable */
+      }
+      return items
+    } catch {
+      setOrganizations([])
+      setCurrent(null)
+      setCurrentOrganization(null)
+      return []
+    } finally {
+      setLoading(false)
+      setLoadedFor(user.id)
+    }
   }, [user])
-  useEffect(() => { refresh() }, [refresh])
-  const switchOrganization = (id) => {
-    const selected = organizations.find((org) => org.id === id)
+
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+
+  const switchOrganization = useCallback((id) => {
+    const selected = organizations.find((org) => String(org.id) === String(id))
     if (!selected) return
     setCurrent(selected)
     setCurrentOrganization(selected.id)
-    localStorage.setItem('currentOrganizationId', selected.id)
-  }
-  const value = useMemo(() => ({ organizations, current, loading, refresh, switchOrganization }), [organizations, current, loading, refresh])
+    try {
+      localStorage.setItem('currentOrganizationId', String(selected.id))
+    } catch {
+      /* storage unavailable */
+    }
+  }, [organizations])
+
+  const ready = !user || loadedFor === user.id
+
+  const value = useMemo(
+    () => ({ organizations, current, loading, ready, refresh, switchOrganization }),
+    [organizations, current, loading, ready, refresh, switchOrganization],
+  )
+
   return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>
 }
 
