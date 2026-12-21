@@ -37,7 +37,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { OrganizationProvider, useOrganization } from './context/OrganizationContext'
-import api from './lib/api'
+import api, { getAccessToken } from './lib/api'
 import { cls, displayName, errorMessage } from './lib/format'
 import {
   Alert,
@@ -283,6 +283,10 @@ function AuthPage({ register = false }) {
         setRegistered(true)
       } else {
         const profile = await login(values)
+        if (profile?.password_change_required) {
+          navigate('/force-change-password', { replace: true })
+          return
+        }
         toast.success(`Welcome back, ${profile?.first_name || 'there'}!`)
         navigate(from, { replace: true })
       }
@@ -448,6 +452,45 @@ function AuthPage({ register = false }) {
       </AuthCard>
     </AuthLayout>
   )
+}
+
+function ForceChangePasswordPage() {
+  const navigate = useNavigate()
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { setUser, logout } = useAuth()
+  useEffect(() => {
+    if (!getAccessToken()) navigate('/login', { replace: true })
+  }, [navigate])
+  const score = [password.length >= 10, /[A-Z]/.test(password) && /[a-z]/.test(password), /\d|[^A-Za-z0-9]/.test(password)].filter(Boolean).length
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    setBusy(true)
+    try {
+      await api.post('/auth/force-change-password/', { new_password: password, confirm_password: confirm })
+      const { data } = await api.get('/auth/me/')
+      setUser(data)
+      toast.success('Password updated. Your workspace is ready.')
+      navigate('/app', { replace: true })
+    } catch (err) {
+      setError(errorMessage(err, 'Unable to update your password.'))
+    } finally { setBusy(false) }
+  }
+  return <AuthLayout><AuthCard>
+    <div className="mb-6"><h1 className="text-2xl font-bold tracking-tight text-heading">Secure your account</h1><p className="mt-2 text-sm leading-6 text-muted">Your account was created with a temporary password. Choose a new password to continue.</p></div>
+    <form onSubmit={submit} className="space-y-4">
+      <label className="block text-sm font-medium text-heading">New password<div className="relative mt-1.5"><input autoFocus required minLength={10} type={showPassword ? 'text' : 'password'} value={password} onChange={event => setPassword(event.target.value)} className="input w-full pr-12" autoComplete="new-password"/><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)} className="absolute inset-y-0 right-3 text-muted">{showPassword ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div></label>
+      <div className="text-xs text-muted">Use at least 10 characters, with mixed case and a number or symbol. Strength: {['Weak', 'Fair', 'Good', 'Strong'][score]}</div>
+      <label className="block text-sm font-medium text-heading">Confirm new password<input required minLength={10} type={showPassword ? 'text' : 'password'} value={confirm} onChange={event => setConfirm(event.target.value)} className="input mt-1.5 w-full" autoComplete="new-password"/></label>
+      {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
+      <button disabled={busy} className="btn btn-primary btn-lg w-full" type="submit">{busy ? 'Updating…' : 'Change password'}</button>
+    </form>
+    <button className="mt-4 w-full text-sm text-muted hover:text-heading" onClick={() => logout().then(() => navigate('/login', {replace:true}))}>Sign out</button>
+  </AuthCard></AuthLayout>
 }
 
 function ForgotPassword() {
@@ -1203,6 +1246,7 @@ function Root() {
             <Route path="/register" element={<AuthPage key="register" register />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/force-change-password" element={<ForceChangePasswordPage />} />
             <Route path="/platform-admin/login" element={<PlatformAdminLogin />} />
             <Route
               path="/platform-admin/:section?"

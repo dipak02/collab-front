@@ -25,6 +25,7 @@ export function AuthProvider({ children }) {
   const login = async (credentials) => {
     const { data } = await api.post('/auth/login/', credentials)
     setAccessToken(data.data.access)
+    if (data.data.password_change_required) return { password_change_required: true }
     const profile = await api.get('/auth/me/')
     setUser(profile.data)
     return profile.data
