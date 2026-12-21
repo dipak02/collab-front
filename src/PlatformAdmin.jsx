@@ -1,84 +1,2955 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Activity, Building2, Check, CircleDollarSign, CreditCard, Gauge, LayoutDashboard, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import {
+  Archive,
+  ArrowLeft,
+  ArrowUpRight,
+  Ban,
+  Building2,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Clock3,
+  CreditCard,
+  Eye,
+  EyeOff,
+  FolderKanban,
+  Gauge,
+  HardDrive,
+  Layers,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Menu,
+  Package,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  TriangleAlert,
+  UploadCloud,
+  Users,
+  X,
+  Zap,
+} from 'lucide-react'
 import api from './lib/api'
 import { useAuth } from './context/AuthContext'
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  IconButton,
+  Modal,
+  PageHeader,
+  SearchInput,
+  Skeleton,
+  StatCard,
+  StatusBadge,
+  ThemeToggle,
+  toast,
+  useTheme,
+} from './components/ui'
+import {
+  cls,
+  compact,
+  errorMessage,
+  formatBytes,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  getList,
+  humanize,
+  unwrap,
+} from './lib/format'
 
-const rows = (data) => data?.results || data?.data || data || []
-const message = (error) => error.response?.data?.detail || Object.values(error.response?.data || {}).flat().join(' ') || 'Request failed.'
-const sections = [['dashboard', 'Dashboard', LayoutDashboard], ['organizations', 'Organizations', Building2], ['plans', 'Plans', CircleDollarSign], ['requests', 'Subscription requests', CreditCard], ['usage', 'Usage', Gauge]]
+/* ------------------------------------------------------------------ */
+/* Constants & helpers                                                 */
+/* ------------------------------------------------------------------ */
+
+const SECTIONS = [
+  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, description: 'Platform overview' },
+  { key: 'organizations', label: 'Organizations', icon: Building2, description: 'Accounts and access' },
+  { key: 'plans', label: 'Plans', icon: Package, description: 'Catalog and pricing' },
+  { key: 'requests', label: 'Requests', icon: CreditCard, description: 'Manual approvals' },
+  { key: 'usage', label: 'Usage', icon: Gauge, description: 'Resource oversight' },
+]
+
+const ORG_TONES = { active: 'green', suspended: 'rose', deactivated: 'slate' }
+const REQUEST_STATUS_TONES = { pending: 'amber', approved: 'sky', rejected: 'rose', cancelled: 'slate' }
+const PLAN_TONES = { draft: 'slate', published: 'green', archived: 'slate' }
+const REQUEST_TYPE_TONES = { selection: 'indigo', upgrade: 'blue', downgrade: 'amber' }
+
+const ORG_STATUSES = [
+  ['', 'All statuses'],
+  ['active', 'Active'],
+  ['suspended', 'Suspended'],
+  ['deactivated', 'Deactivated'],
+]
+
+const REQUEST_STATUSES = [
+  ['', 'All statuses'],
+  ['pending', 'Pending'],
+  ['approved', 'Approved'],
+  ['rejected', 'Rejected'],
+  ['cancelled', 'Cancelled'],
+]
+
+const RESOURCE_LABELS = {
+  employees: 'Team members',
+  projects: 'Projects',
+  storage_bytes: 'Storage',
+  upload_size_bytes: 'Max upload size',
+}
+
+const PAGE_SIZE = 25
+
+const PLAN_BAR_TONES = [
+  'bg-indigo-500',
+  'bg-blue-500',
+  'bg-violet-500',
+  'bg-teal-500',
+  'bg-amber-500',
+  'bg-rose-500',
+]
+
+const LOGIN_FEATURES = [
+  {
+    icon: Building2,
+    title: 'Organization oversight',
+    text: 'Search accounts, review owners and plans, and suspend or reactivate access.',
+  },
+  {
+    icon: Package,
+    title: 'Plan catalog control',
+    text: 'Create draft plans, set pricing, and publish or archive offerings.',
+  },
+  {
+    icon: CreditCard,
+    title: 'Manual subscription approvals',
+    text: 'Approve, reject, and activate paid plan requests with a clear audit trail.',
+  },
+  {
+    icon: Gauge,
+    title: 'Usage visibility',
+    text: 'Compare employee, project, and storage consumption across every organization.',
+  },
+]
+
+const EMPTY_PLAN_FORM = {
+  name: '',
+  code: '',
+  short_description: '',
+  description: '',
+  currency: 'USD',
+  monthly_price: '',
+  annual_price: '',
+  trial_days: '0',
+  display_order: '0',
+  is_featured: false,
+}
+
+const PLAN_ACTION_LABELS = { publish: 'published', unpublish: 'unpublished', archive: 'archived' }
+const REQUEST_ACTION_LABELS = { approve: 'approved', reject: 'rejected', activate: 'activated' }
+
+function adminError(error, fallback = 'Request failed. Please try again.') {
+  if (error?.response?.status === 403) {
+    const detail = error.response?.data?.detail
+    if (typeof detail === 'string' && detail.trim()) return detail
+    return 'Your platform role does not include permission for this action.'
+  }
+  return errorMessage(error, fallback)
+}
+
+function slugify(value) {
+  return String(value || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+}
+
+function toDateTimeLocal(date = new Date()) {
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function resourceLabel(code) {
+  return RESOURCE_LABELS[code] || humanize(code, 'Resource')
+}
+
+function resourceValue(value, unit) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return '—'
+  return unit === 'bytes' ? formatBytes(number) : formatNumber(number)
+}
+
+function planPriceLabel(value, currency, emptyLabel = 'Custom') {
+  if (value == null || value === '') return emptyLabel
+  const number = Number(value)
+  if (!Number.isFinite(number)) return String(value)
+  if (number === 0) return 'Free'
+  return formatMoney(number, currency || 'USD')
+}
+
+function requestModalCopy(dialog) {
+  const { request, action } = dialog
+  if (action === 'approve') {
+    return {
+      title: `Approve ${request.plan_name} for ${request.organization_name}?`,
+      description: 'Approving marks the request as approved. The plan is not active until you activate it manually.',
+    }
+  }
+  if (action === 'reject') {
+    return {
+      title: `Reject the request from ${request.organization_name}?`,
+      description: 'The organization will see this request as rejected. They can submit a new request afterwards.',
+    }
+  }
+  return {
+    title: `Activate ${request.plan_name} for ${request.organization_name}`,
+    description: 'Manual activation applies the plan immediately and replaces the current active subscription.',
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Presentational building blocks                                      */
+/* ------------------------------------------------------------------ */
+
+function AdminPanel({ title, description, icon: Icon, action, children, className = '', bodyClassName = '' }) {
+  return (
+    <section className={cls('surface flex min-w-0 flex-col p-5 sm:p-6', className)}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          {Icon ? (
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+              <Icon size={17} aria-hidden="true" />
+            </span>
+          ) : null}
+          <div className="min-w-0">
+            <h2 className="card-title">{title}</h2>
+            {description ? <p className="mt-1 text-xs leading-5 text-muted">{description}</p> : null}
+          </div>
+        </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
+      <div className={cls('min-w-0 flex-1', bodyClassName)}>{children}</div>
+    </section>
+  )
+}
+
+function DetailRow({ label, children }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-sm">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="min-w-0 text-right font-medium text-heading">{children}</dd>
+    </div>
+  )
+}
+
+function DistributionBars({ rows }) {
+  if (!rows?.length) {
+    return (
+      <div className="grid min-h-[180px] place-items-center rounded-xl border border-dashed border-border bg-surface-2/40 px-4 py-6 text-center text-sm leading-6 text-muted">
+        No active subscriptions yet. Activate a plan for an organization to see the distribution here.
+      </div>
+    )
+  }
+  const max = Math.max(...rows.map((row) => Number(row.total) || 0), 1)
+  return (
+    <ul className="space-y-4">
+      {rows.map((row, index) => {
+        const value = Number(row.total) || 0
+        return (
+          <li key={row.plan__code || index}>
+            <div className="mb-1.5 flex items-baseline justify-between gap-3">
+              <span className="truncate text-sm font-medium text-body" title={row.plan__name || row.plan__code}>
+                {row.plan__name || humanize(row.plan__code, 'Plan')}
+              </span>
+              <span className="shrink-0 text-sm font-semibold tabular-nums text-heading">
+                {formatNumber(value)}{' '}
+                <span className="font-normal text-muted">{value === 1 ? 'subscription' : 'subscriptions'}</span>
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
+              <div
+                className={cls(
+                  'h-full rounded-full transition-all duration-700',
+                  PLAN_BAR_TONES[index % PLAN_BAR_TONES.length],
+                )}
+                style={{ width: `${Math.max((value / max) * 100, value > 0 ? 3 : 0)}%` }}
+              />
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function DashboardSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading platform data">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((item) => (
+          <div key={item} className="surface p-5">
+            <div className="flex items-start justify-between gap-3">
+              <Skeleton className="mt-1 h-4 w-24" />
+              <Skeleton className="size-10 rounded-lg" />
+            </div>
+            <Skeleton className="mt-4 h-8 w-20" />
+            <Skeleton className="mt-3 h-3.5 w-32" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        {[0, 1].map((item) => (
+          <div key={item} className="surface p-5 sm:p-6">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="mt-2 h-3.5 w-56" />
+            <div className="mt-6 space-y-4">
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row}>
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-3.5 w-28" />
+                    <Skeleton className="h-3.5 w-8" />
+                  </div>
+                  <Skeleton className="mt-2 h-2 w-full rounded-full" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ListSkeleton({ rows = 5 }) {
+  return (
+    <div className="space-y-3" aria-hidden="true">
+      {Array.from({ length: rows }).map((_, index) => (
+        <div key={index} className="flex items-center gap-3 rounded-xl border border-border p-4">
+          <Skeleton className="size-10 shrink-0 rounded-lg" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-3.5 w-40" />
+            <Skeleton className="h-3 w-56" />
+          </div>
+          <Skeleton className="hidden h-8 w-24 rounded-lg sm:block" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function AdminBrand() {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10 text-indigo-300">
+        <ShieldCheck size={20} aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <div className="truncate text-sm font-semibold text-white">Platform admin</div>
+        <div className="truncate text-[11px] text-slate-400">Collab operations console</div>
+      </div>
+    </div>
+  )
+}
+
+function AdminNav({ section, onNavigate, pendingCount }) {
+  return (
+    <nav className="space-y-1" aria-label="Platform admin sections">
+      {SECTIONS.map((item) => {
+        const Icon = item.icon
+        const active = item.key === section
+        const badge = item.key === 'requests' && pendingCount > 0 ? pendingCount : null
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => onNavigate(item.key)}
+            aria-current={active ? 'page' : undefined}
+            className={cls(
+              'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition',
+              active
+                ? 'bg-indigo-500/15 text-white shadow-[inset_2px_0_0_0_#818cf8]'
+                : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-100',
+            )}
+          >
+            <Icon size={17} aria-hidden="true" className={active ? 'text-indigo-300' : undefined} />
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {badge != null ? (
+              <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-300">
+                {badge > 99 ? '99+' : badge}
+              </span>
+            ) : null}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Platform admin sign in                                              */
+/* ------------------------------------------------------------------ */
 
 export function PlatformAdminLogin() {
-  const { login } = useAuth()
+  const { login, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const { theme, toggle: toggleTheme } = useTheme()
+
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [busy, setBusy] = useState(false)
+
   const submit = async (event) => {
-    event.preventDefault(); setBusy(true); setError('')
-    try { await login({ email, password }); await api.get('/v1/platform-admin/dashboard/'); navigate('/platform-admin', { replace: true }) }
-    catch (err) { setError(err.response?.status === 403 ? 'This account does not have a platform administration assignment.' : message(err)) }
-    finally { setBusy(false) }
+    event.preventDefault()
+    if (busy) return
+    const nextErrors = {}
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail) nextErrors.email = 'Enter your work email.'
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) nextErrors.email = 'Enter a valid email address.'
+    if (!password) nextErrors.password = 'Enter your password.'
+    setFieldErrors(nextErrors)
+    if (Object.keys(nextErrors).length) return
+
+    setBusy(true)
+    setError('')
+    try {
+      await login({ email: trimmedEmail, password })
+      try {
+        await api.get('/v1/platform-admin/dashboard/')
+      } catch (accessError) {
+        await logout()
+        if (accessError?.response?.status === 403) {
+          setError(
+            'This account is not assigned a platform administration role. Sign in with a platform admin account or contact a platform owner.',
+          )
+        } else {
+          setError(errorMessage(accessError, 'Platform access could not be verified. Please try again.'))
+        }
+        return
+      }
+      const from = location.state?.from
+      const target =
+        typeof from === 'string' && from.startsWith('/platform-admin') && !from.startsWith('/platform-admin/login')
+          ? from
+          : '/platform-admin/dashboard'
+      navigate(target, { replace: true })
+    } catch (err) {
+      setError(adminError(err, 'Sign in failed. Check your email and password and try again.'))
+    } finally {
+      setBusy(false)
+    }
   }
-  return <main className="grid min-h-screen place-items-center bg-slate-50 px-4"><section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-xl"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><ShieldCheck size={20} /></span><div><div className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">Restricted console</div><h1 className="text-xl font-bold text-slate-900">Platform admin sign in</h1></div></div><p className="my-5 text-sm text-slate-500">Sign in with an account assigned a platform role. Organization ownership does not grant platform access.</p>{error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}<form onSubmit={submit} className="space-y-3"><label className="block text-xs font-semibold text-slate-600">Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" /></label><label className="block text-xs font-semibold text-slate-600">Password<input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" /></label><button disabled={busy} className="h-10 w-full rounded-lg bg-indigo-600 text-xs font-bold text-white disabled:opacity-50">{busy ? 'Checking access…' : 'Sign in to platform admin'}</button></form></section></main>
+
+  return (
+    <div className="grid min-h-dvh bg-app-bg lg:grid-cols-[1.05fr_1fr]">
+      <aside className="relative hidden overflow-hidden bg-sidebar p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)',
+            backgroundSize: '44px 44px',
+          }}
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -left-24 -top-24 size-[420px] rounded-full bg-indigo-600/40 blur-3xl"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -bottom-32 -right-20 size-[380px] rounded-full bg-blue-600/25 blur-3xl"
+          aria-hidden="true"
+        />
+
+        <div className="relative">
+          <Link to="/login" className="inline-flex items-center gap-2.5">
+            <span className="grid size-9 place-items-center rounded-xl bg-white/10 text-indigo-300">
+              <Building2 size={19} aria-hidden="true" />
+            </span>
+            <span className="text-lg font-bold tracking-tight text-white">
+              Collab<span className="text-indigo-400">.</span>
+            </span>
+          </Link>
+        </div>
+
+        <div className="relative my-10 max-w-xl">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-indigo-200">
+            <ShieldCheck size={14} aria-hidden="true" /> Restricted console
+          </span>
+          <h2 className="mt-5 text-[34px] font-bold leading-[1.15] tracking-tight text-white xl:text-[42px]">
+            Operate the platform behind every workspace.
+          </h2>
+          <p className="mt-4 text-[15px] leading-7 text-slate-300">
+            Review organizations, manage the plan catalog, and activate approved subscriptions manually — with full
+            visibility into resource usage.
+          </p>
+          <ul className="mt-9 space-y-4">
+            {LOGIN_FEATURES.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex items-start gap-3.5">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-indigo-300">
+                  <Icon size={19} aria-hidden="true" />
+                </span>
+                <div>
+                  <div className="text-sm font-semibold text-white">{title}</div>
+                  <div className="mt-0.5 text-sm leading-6 text-slate-400">{text}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="relative rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-xs leading-5 text-slate-300">
+          <span className="font-semibold text-white">No payment processing.</span> Paid plans are reviewed and
+          activated manually by platform administrators.
+        </div>
+      </aside>
+
+      <div className="flex min-h-dvh flex-col">
+        <header className="flex items-center justify-between gap-3 px-5 py-5 sm:px-8">
+          <Link to="/login" className="inline-flex items-center gap-2.5 lg:hidden">
+            <span className="grid size-9 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+              <Building2 size={19} aria-hidden="true" />
+            </span>
+            <span className="text-lg font-bold tracking-tight text-heading">
+              Collab<span className="text-primary">.</span>
+            </span>
+          </Link>
+          <div className="ml-auto flex items-center gap-1.5">
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-muted transition hover:bg-surface-2 hover:text-heading"
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">Back to sign in</span>
+              <span className="sm:hidden">Sign in</span>
+            </Link>
+          </div>
+        </header>
+
+        <main className="flex flex-1 items-center justify-center px-5 pb-10 sm:px-8">
+          <div className="w-full max-w-[440px]">
+            <div className="surface p-6 sm:p-8">
+              <span className="grid size-12 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+                <ShieldCheck size={24} aria-hidden="true" />
+              </span>
+              <div className="eyebrow mt-5">Restricted console</div>
+              <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-heading sm:text-3xl">
+                Platform admin sign in
+              </h1>
+              <p className="mt-2 text-sm leading-6 text-muted">
+                Sign in with an account assigned a platform role. Organization ownership does not grant platform
+                access.
+              </p>
+
+              {error ? (
+                <Alert tone="error" className="mt-5" onDismiss={() => setError('')}>
+                  {error}
+                </Alert>
+              ) : null}
+
+              <form onSubmit={submit} noValidate className="mt-5 space-y-4">
+                <Field label="Email" htmlFor="platform_email" error={fieldErrors.email}>
+                  <input
+                    id="platform_email"
+                    type="email"
+                    className="input"
+                    autoComplete="email"
+                    placeholder="admin@collab.io"
+                    value={email}
+                    onChange={(event) => {
+                      setEmail(event.target.value)
+                      if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: undefined }))
+                    }}
+                    disabled={busy}
+                    autoFocus
+                  />
+                </Field>
+
+                <Field label="Password" htmlFor="platform_password" error={fieldErrors.password}>
+                  <div className="relative">
+                    <input
+                      id="platform_password"
+                      type={showPassword ? 'text' : 'password'}
+                      className="input pr-11"
+                      autoComplete="current-password"
+                      placeholder="Enter your password"
+                      value={password}
+                      onChange={(event) => {
+                        setPassword(event.target.value)
+                        if (fieldErrors.password) setFieldErrors((current) => ({ ...current, password: undefined }))
+                      }}
+                      disabled={busy}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((visible) => !visible)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted transition hover:bg-surface-2 hover:text-heading"
+                    >
+                      {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                    </button>
+                  </div>
+                </Field>
+
+                <Button type="submit" icon={ShieldCheck} loading={busy} className="w-full">
+                  {busy ? 'Checking access…' : 'Sign in to platform admin'}
+                </Button>
+              </form>
+
+              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-border bg-surface-2/50 p-3.5 text-xs leading-5 text-muted">
+                <Lock size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Platform access is granted through role assignment. Contact a platform owner if you need access for
+                  your account.
+                </span>
+              </div>
+            </div>
+
+            <p className="mt-5 text-center text-xs text-muted">
+              Looking for your workspace?{' '}
+              <Link to="/login" className="font-semibold text-primary hover:underline">
+                Sign in to Collab
+              </Link>
+            </p>
+          </div>
+        </main>
+      </div>
+    </div>
+  )
 }
+
+/* ------------------------------------------------------------------ */
+/* Platform admin console                                              */
+/* ------------------------------------------------------------------ */
 
 export default function PlatformAdmin() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const [section, setSection] = useState('dashboard')
+  const params = useParams()
+  const { theme, toggle: toggleTheme } = useTheme()
+
+  const section = SECTIONS.some((item) => item.key === params.section) ? params.section : 'dashboard'
+  const sectionMeta = SECTIONS.find((item) => item.key === section) || SECTIONS[0]
+
+  const [navOpen, setNavOpen] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  /* Overview data: dashboard, plans, usage, and a preview of pending requests */
+  const [overviewLoading, setOverviewLoading] = useState(true)
+  const [overviewLoaded, setOverviewLoaded] = useState(false)
+  const [overviewError, setOverviewError] = useState('')
   const [dashboard, setDashboard] = useState(null)
-  const [organizations, setOrganizations] = useState([])
   const [plans, setPlans] = useState([])
-  const [requests, setRequests] = useState([])
   const [usage, setUsage] = useState([])
-  const [query, setQuery] = useState('')
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [showCreate, setShowCreate] = useState(false)
-  const [newPlan, setNewPlan] = useState({ name: '', code: '', short_description: '', currency: 'USD', monthly_price: '', annual_price: '' })
+  const [pendingPreview, setPendingPreview] = useState([])
 
-  const load = useCallback(async () => {
-    setBusy(true); setError('')
-    try {
-      const [d, o, p, r, u] = await Promise.all([
-        api.get('/v1/platform-admin/dashboard/'), api.get('/v1/platform-admin/organizations/', { params: query ? { q: query } : {} }),
-        api.get('/v1/platform-admin/plans/'), api.get('/v1/platform-admin/subscription-requests/'), api.get('/v1/platform-admin/usage/'),
-      ])
-      setDashboard(d.data); setOrganizations(rows(o.data)); setPlans(rows(p.data)); setRequests(rows(r.data)); setUsage(rows(u.data))
-    } catch (err) { setError(err.response?.status === 403 ? 'Platform role permission is required for this administrative console.' : message(err)) }
-    finally { setBusy(false) }
-  }, [query])
-  useEffect(() => { load() }, [load])
+  /* Organization directory (server-side search, filters, pagination) */
+  const [orgData, setOrgData] = useState({ count: 0, results: [] })
+  const [orgLoading, setOrgLoading] = useState(true)
+  const [orgLoaded, setOrgLoaded] = useState(false)
+  const [orgError, setOrgError] = useState('')
+  const [orgSearch, setOrgSearch] = useState('')
+  const [orgQuery, setOrgQuery] = useState('')
+  const [orgStatus, setOrgStatus] = useState('')
+  const [orgPlan, setOrgPlan] = useState('')
+  const [orgPage, setOrgPage] = useState(1)
 
-  const requestAction = async (item, action) => {
-    try {
-      let payload = {}
-      if (action === 'activate') { const reason = window.prompt('Manual activation reason (no payment was processed):'); if (!reason?.trim()) return; payload = { reason } }
-      if (action === 'reject') { const note = window.prompt('Reason for rejection:') || ''; payload = { note } }
-      await api.post(`/v1/platform-admin/subscription-requests/${item.id}/${action}/`, payload)
-      setNotice(action === 'activate' ? 'Subscription activated manually; this is not a payment confirmation.' : `Request ${action}d.`); await load()
-    } catch (err) { setError(message(err)) }
+  /* Subscription requests (status filter) */
+  const [requests, setRequests] = useState([])
+  const [requestsCount, setRequestsCount] = useState(0)
+  const [requestsLoading, setRequestsLoading] = useState(true)
+  const [requestsLoaded, setRequestsLoaded] = useState(false)
+  const [requestsError, setRequestsError] = useState('')
+  const [requestStatus, setRequestStatus] = useState('')
+
+  /* Usage tab search */
+  const [usageSearch, setUsageSearch] = useState('')
+
+  /* Organization suspend / reactivate dialog */
+  const [orgDialog, setOrgDialog] = useState(null)
+  const [orgDialogError, setOrgDialogError] = useState('')
+  const [orgActionBusy, setOrgActionBusy] = useState(false)
+
+  /* Plan actions & create dialog */
+  const [planDialog, setPlanDialog] = useState(null)
+  const [planDialogError, setPlanDialogError] = useState('')
+  const [planBusyKey, setPlanBusyKey] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [planForm, setPlanForm] = useState(EMPTY_PLAN_FORM)
+  const [planFormErrors, setPlanFormErrors] = useState({})
+  const [planFormError, setPlanFormError] = useState('')
+  const [creatingPlan, setCreatingPlan] = useState(false)
+  const [codeTouched, setCodeTouched] = useState(false)
+
+  /* Request review / activation dialog */
+  const [requestDialog, setRequestDialog] = useState(null)
+  const [requestNote, setRequestNote] = useState('')
+  const [activation, setActivation] = useState({ reason: '', ends_at: '', notes: '' })
+  const [requestActionError, setRequestActionError] = useState('')
+  const [requestActionBusy, setRequestActionBusy] = useState(false)
+
+  const refreshAll = () => setRefreshKey((key) => key + 1)
+
+  const goTo = (key) => {
+    setNavOpen(false)
+    navigate(`/platform-admin/${key}`)
   }
-  const orgAction = async (organization, action) => { if (!window.confirm(`${action === 'suspend' ? 'Suspend' : 'Reactivate'} ${organization.name}?`)) return; try { await api.post(`/v1/platform-admin/organizations/${organization.id}/${action}/`); await load() } catch (err) { setError(message(err)) } }
-  const planAction = async (plan, action) => { try { await api.post(`/v1/platform-admin/plans/${plan.id}/${action}/`); await load() } catch (err) { setError(message(err)) } }
-  const createPlan = async (event) => { event.preventDefault(); const payload = { ...newPlan, monthly_price: newPlan.monthly_price || null, annual_price: newPlan.annual_price || null, status: 'draft', is_public: false, features: [], limits: [] }; try { await api.post('/v1/platform-admin/plans/', payload); setShowCreate(false); setNewPlan({ name: '', code: '', short_description: '', currency: 'USD', monthly_price: '', annual_price: '' }); setNotice('Draft plan created. Add limits and features before publishing.'); await load() } catch (err) { setError(message(err)) } }
-  const signOut = async () => { await logout(); navigate('/platform-admin/login', { replace: true }) }
 
-  return <div className="min-h-screen bg-slate-50 md:flex"><aside className="flex w-full flex-col border-b border-slate-200 bg-white p-4 md:fixed md:inset-y-0 md:left-0 md:w-64 md:border-b-0 md:border-r md:p-5"><div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-5"><span className="grid size-9 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><ShieldCheck size={19} /></span><div><strong className="block text-sm text-slate-900">Platform admin</strong><span className="text-[10px] text-slate-400">SaaS operations</span></div></div><nav className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:block md:space-y-1">{sections.map(([key, title, Icon]) => <button key={key} onClick={() => setSection(key)} className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-semibold ${section === key ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-50'}`}><Icon size={16} />{title}</button>)}</nav><div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 md:mt-auto"><span className="truncate pr-2 text-[10px] text-slate-400">{user?.email}</span><button onClick={signOut} className="rounded-lg border border-slate-200 px-2 py-1.5 text-[10px] font-semibold text-slate-600">Sign out</button></div></aside><main className="min-w-0 flex-1 md:ml-64"><header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-4 sm:px-8"><div><div className="text-[10px] uppercase tracking-widest text-slate-400">Platform administration</div><h1 className="text-lg font-bold capitalize text-slate-900">{section.replaceAll('_', ' ')}</h1></div><button onClick={load} disabled={busy} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} />Refresh</button></header><div className="mx-auto max-w-7xl p-4 sm:p-8">{error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}{notice && <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</div>}
-    {section === 'dashboard' && dashboard && <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Stat title="Organizations" value={dashboard.organizations.total} icon={<Building2 size={17} />} /><Stat title="Active organizations" value={dashboard.organizations.active} icon={<Check size={17} />} /><Stat title="Active subscriptions" value={dashboard.subscriptions.active} icon={<CreditCard size={17} />} /><Stat title="Pending requests" value={dashboard.subscriptions.pending} icon={<Activity size={17} />} /></div><div className="mt-4 grid gap-4 lg:grid-cols-2"><Panel title="Subscription distribution">{dashboard.subscriptions.by_plan?.length ? dashboard.subscriptions.by_plan.map((row) => <div key={row.plan__code} className="flex items-center justify-between border-b border-slate-100 py-3 text-xs"><span className="font-medium text-slate-700">{row.plan__name}</span><strong>{row.total}</strong></div>) : <Empty>No active subscriptions yet.</Empty>}</Panel><Panel title="Commercial reporting"><p className="text-sm text-slate-600">{dashboard.commercial_note}</p><p className="mt-2 text-xs text-slate-400">No payment processing is connected.</p></Panel></div></>}
-    {section === 'organizations' && <Panel title="Organization directory" action={<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search organizations" className="h-9 rounded-lg border border-slate-200 px-3 text-xs" />}><Table headers={['Organization', 'Owner', 'Status', 'Plan', 'Employees', 'Projects', 'Storage', 'Action']}>{organizations.map((row) => <tr key={row.id}><td className="font-semibold text-slate-800">{row.name}</td><td>{row.owner_email}</td><td className="capitalize">{row.status}</td><td>{row.subscription || '—'}</td><td>{row.employees}</td><td>{row.projects}</td><td>{(row.storage_bytes / 1024 ** 3).toFixed(2)} GB</td><td><button onClick={() => orgAction(row, row.status === 'suspended' ? 'activate' : 'suspend')} className="text-indigo-600">{row.status === 'suspended' ? 'Reactivate' : 'Suspend'}</button></td></tr>)}</Table></Panel>}
-    {section === 'plans' && <Panel title="Subscription plans" action={<button onClick={() => setShowCreate(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white"><Plus size={14} /> Create plan</button>}><Table headers={['Plan', 'Code', 'Monthly', 'Annual', 'Status', 'Subscribers', 'Actions']}>{plans.map((plan) => <tr key={plan.id}><td className="font-semibold text-slate-800">{plan.name}</td><td>{plan.code}</td><td>{plan.monthly_price == null ? 'Contact' : `${plan.currency} ${plan.monthly_price}`}</td><td>{plan.annual_price == null ? 'Contact' : `${plan.currency} ${plan.annual_price}`}</td><td className="capitalize">{plan.status}</td><td>{plan.subscriber_count || 0}</td><td className="space-x-2">{plan.status === 'published' ? <button onClick={() => planAction(plan, 'unpublish')} className="text-amber-700">Unpublish</button> : plan.status !== 'archived' ? <button onClick={() => planAction(plan, 'publish')} className="text-indigo-600">Publish</button> : null}{plan.status !== 'archived' && <button onClick={() => planAction(plan, 'archive')} className="text-rose-600">Archive</button>}</td></tr>)}</Table></Panel>}
-    {section === 'requests' && <Panel title="Manual subscription requests"><Table headers={['Organization', 'Plan', 'Type', 'Interval', 'Requested by', 'Status', 'Action']}>{requests.map((row) => <tr key={row.id}><td className="font-semibold text-slate-800">{row.organization_name}</td><td>{row.plan_name}</td><td className="capitalize">{row.request_type}</td><td className="capitalize">{row.interval}</td><td>{row.requested_by}</td><td className="capitalize">{row.status}</td><td className="space-x-2">{row.status === 'pending' && <><button onClick={() => requestAction(row, 'approve')} className="text-emerald-700">Approve</button><button onClick={() => requestAction(row, 'reject')} className="text-rose-600">Reject</button></>}{row.status === 'approved' && <button onClick={() => requestAction(row, 'activate')} className="font-bold text-indigo-700">Activate manually</button>}</td></tr>)}</Table></Panel>}
-    {section === 'usage' && <Panel title="Organization resource consumption"><Table headers={['Organization', 'Employees', 'Projects', 'Storage']} >{usage.map((row) => <tr key={row.organization_id}><td className="font-semibold text-slate-800">{row.organization_name}</td><td>{row.employees}</td><td>{row.projects}</td><td>{(row.storage_bytes / 1024 ** 3).toFixed(2)} GB</td></tr>)}</Table></Panel>}
-    </div></main>{showCreate && <Modal close={() => setShowCreate(false)}><form onSubmit={createPlan} className="space-y-3"><h2 className="text-lg font-bold text-slate-900">Create a draft plan</h2><Field label="Plan name" value={newPlan.name} onChange={(value) => setNewPlan({ ...newPlan, name: value })} required /><Field label="Unique code" value={newPlan.code} onChange={(value) => setNewPlan({ ...newPlan, code: value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} required /><Field label="Short description" value={newPlan.short_description} onChange={(value) => setNewPlan({ ...newPlan, short_description: value })} /><div className="grid grid-cols-3 gap-2"><Field label="Currency" value={newPlan.currency} onChange={(value) => setNewPlan({ ...newPlan, currency: value.toUpperCase().slice(0, 3) })} /><Field label="Monthly price" type="number" value={newPlan.monthly_price} onChange={(value) => setNewPlan({ ...newPlan, monthly_price: value })} /><Field label="Annual price" type="number" value={newPlan.annual_price} onChange={(value) => setNewPlan({ ...newPlan, annual_price: value })} /></div><p className="text-[10px] text-slate-500">This creates a draft. Configure limits and features through the plan API before publishing.</p><div className="flex justify-end gap-2"><button type="button" onClick={() => setShowCreate(false)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">Cancel</button><button className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Create draft</button></div></form></Modal>}</div>
+  const signOut = async () => {
+    await logout()
+    navigate('/platform-admin/login', { replace: true })
+  }
+
+  /* ----------------------------- Effects ----------------------------- */
+
+  useEffect(() => {
+    if (!navOpen) return undefined
+    const onKey = (event) => {
+      if (event.key === 'Escape') setNavOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [navOpen])
+
+  /* Debounce the organization search box before querying the server. */
+  useEffect(() => {
+    const next = orgSearch.trim()
+    const timer = window.setTimeout(() => {
+      setOrgQuery((current) => (current === next ? current : next))
+      setOrgPage(1)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [orgSearch])
+
+  useEffect(() => {
+    let active = true
+    setOverviewLoading(true)
+    setOverviewError('')
+    Promise.allSettled([
+      api.get('/v1/platform-admin/dashboard/'),
+      api.get('/v1/platform-admin/plans/'),
+      api.get('/v1/platform-admin/usage/'),
+      api.get('/v1/platform-admin/subscription-requests/', { params: { status: 'pending', page_size: 5 } }),
+    ]).then(([dashRes, planRes, usageRes, pendingRes]) => {
+      if (!active) return
+      const failures = []
+      if (dashRes.status === 'fulfilled') setDashboard(unwrap(dashRes.value.data) || null)
+      else failures.push(dashRes.reason)
+      if (planRes.status === 'fulfilled') setPlans(getList(planRes.value.data))
+      else failures.push(planRes.reason)
+      if (usageRes.status === 'fulfilled') setUsage(getList(usageRes.value.data))
+      else failures.push(usageRes.reason)
+      if (pendingRes.status === 'fulfilled') setPendingPreview(getList(pendingRes.value.data))
+      else failures.push(pendingRes.reason)
+      if (failures.length) {
+        setOverviewError(adminError(failures[0], 'Some platform data could not be loaded. Please try again.'))
+      }
+      setOverviewLoaded(true)
+      setOverviewLoading(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [refreshKey])
+
+  useEffect(() => {
+    let active = true
+    setOrgLoading(true)
+    setOrgError('')
+    api
+      .get('/v1/platform-admin/organizations/', {
+        params: compact({ q: orgQuery, status: orgStatus, plan: orgPlan, page: orgPage, page_size: PAGE_SIZE }),
+      })
+      .then(({ data }) => {
+        if (!active) return
+        setOrgData({ count: Number(data?.count) || 0, results: getList(data) })
+      })
+      .catch((err) => {
+        if (active) setOrgError(adminError(err, 'Organizations could not be loaded. Please try again.'))
+      })
+      .finally(() => {
+        if (!active) return
+        setOrgLoaded(true)
+        setOrgLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [refreshKey, orgQuery, orgStatus, orgPlan, orgPage])
+
+  useEffect(() => {
+    let active = true
+    setRequestsLoading(true)
+    setRequestsError('')
+    api
+      .get('/v1/platform-admin/subscription-requests/', {
+        params: compact({ status: requestStatus, page_size: 100 }),
+      })
+      .then(({ data }) => {
+        if (!active) return
+        const list = getList(data)
+        setRequests(list)
+        setRequestsCount(Number(data?.count) || list.length)
+      })
+      .catch((err) => {
+        if (active) setRequestsError(adminError(err, 'Subscription requests could not be loaded. Please try again.'))
+      })
+      .finally(() => {
+        if (!active) return
+        setRequestsLoaded(true)
+        setRequestsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [refreshKey, requestStatus])
+
+  /* ----------------------------- Derived data ----------------------------- */
+
+  const busy = overviewLoading || orgLoading || requestsLoading
+  const pendingCount = Number(dashboard?.subscriptions?.pending) || 0
+  const orgFiltersActive = Boolean(orgQuery || orgStatus || orgPlan)
+  const orgTotalPages = Math.max(1, Math.ceil((Number(orgData.count) || 0) / PAGE_SIZE))
+  const orgCurrentPage = Math.min(Math.max(1, orgPage), orgTotalPages)
+
+  const usageView = useMemo(() => {
+    const query = usageSearch.trim().toLowerCase()
+    const rows = query
+      ? usage.filter((row) => String(row.organization_name || '').toLowerCase().includes(query))
+      : usage
+    const totals = rows.reduce(
+      (acc, row) => ({
+        employees: acc.employees + (Number(row.employees) || 0),
+        projects: acc.projects + (Number(row.projects) || 0),
+        storage: acc.storage + (Number(row.storage_bytes) || 0),
+      }),
+      { employees: 0, projects: 0, storage: 0 },
+    )
+    const maxStorage = Math.max(...rows.map((row) => Number(row.storage_bytes) || 0), 1)
+    return { rows, totals, maxStorage, query }
+  }, [usage, usageSearch])
+
+  const requestDialogCopy = useMemo(
+    () => (requestDialog ? requestModalCopy(requestDialog) : { title: '', description: '' }),
+    [requestDialog],
+  )
+
+  /* ----------------------------- Organization handlers ----------------------------- */
+
+  const openOrgDialog = (organization) => {
+    setOrgDialogError('')
+    setOrgDialog({ organization, action: organization.status === 'active' ? 'suspend' : 'activate' })
+  }
+
+  const closeOrgDialog = () => {
+    if (orgActionBusy) return
+    setOrgDialog(null)
+    setOrgDialogError('')
+  }
+
+  const confirmOrgAction = async () => {
+    if (!orgDialog || orgActionBusy) return
+    const { organization, action } = orgDialog
+    setOrgActionBusy(true)
+    setOrgDialogError('')
+    try {
+      await api.post(`/v1/platform-admin/organizations/${organization.id}/${action}/`)
+      toast.success(
+        action === 'suspend' ? `${organization.name} has been suspended.` : `${organization.name} is active again.`,
+      )
+      setOrgDialog(null)
+      refreshAll()
+    } catch (err) {
+      setOrgDialogError(
+        adminError(err, `The organization could not be ${action === 'suspend' ? 'suspended' : 'reactivated'}.`),
+      )
+    } finally {
+      setOrgActionBusy(false)
+    }
+  }
+
+  const clearOrgFilters = () => {
+    setOrgSearch('')
+    setOrgQuery('')
+    setOrgStatus('')
+    setOrgPlan('')
+    setOrgPage(1)
+  }
+
+  /* ----------------------------- Plan handlers ----------------------------- */
+
+  const openPlanDialog = (plan, action) => {
+    if (action === 'archive') {
+      setPlanDialogError('')
+      setPlanDialog({ plan, action })
+      return
+    }
+    runPlanAction(plan, action)
+  }
+
+  const closePlanDialog = () => {
+    if (planBusyKey) return
+    setPlanDialog(null)
+    setPlanDialogError('')
+  }
+
+  const runPlanAction = async (plan, action) => {
+    if (planBusyKey) return
+    const key = `${plan.id}:${action}`
+    setPlanBusyKey(key)
+    setPlanDialogError('')
+    try {
+      await api.post(`/v1/platform-admin/plans/${plan.id}/${action}/`)
+      const messages = {
+        publish: `${plan.name} is now published and visible to organizations.`,
+        unpublish: `${plan.name} has been unpublished and hidden from organizations.`,
+        archive: `${plan.name} has been archived.`,
+      }
+      toast.success(messages[action] || 'Plan updated.')
+      setPlanDialog(null)
+      refreshAll()
+    } catch (err) {
+      const message = adminError(err, `The plan could not be ${PLAN_ACTION_LABELS[action] || 'updated'}.`)
+      if (action === 'archive') setPlanDialogError(message)
+      else toast.error(message)
+    } finally {
+      setPlanBusyKey('')
+    }
+  }
+
+  const openCreatePlan = () => {
+    setPlanForm(EMPTY_PLAN_FORM)
+    setPlanFormErrors({})
+    setPlanFormError('')
+    setCodeTouched(false)
+    setCreateOpen(true)
+  }
+
+  const closeCreatePlan = () => {
+    if (creatingPlan) return
+    setCreateOpen(false)
+  }
+
+  const updatePlanField = (key, value) => {
+    setPlanForm((current) => {
+      const next = { ...current, [key]: value }
+      if (key === 'name' && !codeTouched) next.code = slugify(value)
+      return next
+    })
+    setPlanFormErrors((current) => {
+      const keys = key === 'name' && !codeTouched ? ['name', 'code'] : [key]
+      if (!keys.some((item) => current[item])) return current
+      const next = { ...current }
+      for (const item of keys) delete next[item]
+      return next
+    })
+  }
+
+  const submitCreatePlan = async (event) => {
+    event.preventDefault()
+    if (creatingPlan) return
+
+    const name = planForm.name.trim()
+    const code = planForm.code.trim().toLowerCase()
+    const shortDescription = planForm.short_description.trim()
+    const description = planForm.description.trim()
+    const currency = planForm.currency.trim().toUpperCase()
+    const monthlyRaw = String(planForm.monthly_price).trim()
+    const annualRaw = String(planForm.annual_price).trim()
+    const trialRaw = String(planForm.trial_days).trim()
+    const orderRaw = String(planForm.display_order).trim()
+
+    const errors = {}
+    if (!name) errors.name = 'Plan name is required.'
+    else if (name.length > 100) errors.name = 'Keep the name under 100 characters.'
+    if (!code) errors.code = 'A unique code is required.'
+    else if (code.length > 40) errors.code = 'Keep the code under 40 characters.'
+    else if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(code)) {
+      errors.code = 'Use lowercase letters, numbers, and single hyphens, e.g. business-plus.'
+    }
+    if (shortDescription.length > 300) errors.short_description = 'Keep the short description under 300 characters.'
+    if (description.length > 2000) errors.description = 'Keep the description under 2,000 characters.'
+    if (!/^[A-Z]{3}$/.test(currency)) errors.currency = 'Use a 3-letter currency code, e.g. USD.'
+
+    const monthly = monthlyRaw === '' ? null : Number(monthlyRaw)
+    if (monthly !== null && (!Number.isFinite(monthly) || monthly < 0)) {
+      errors.monthly_price = 'Enter a price of 0 or more, or leave blank for custom pricing.'
+    }
+    const annual = annualRaw === '' ? null : Number(annualRaw)
+    if (annual !== null && (!Number.isFinite(annual) || annual < 0)) {
+      errors.annual_price = 'Enter a price of 0 or more, or leave blank for custom pricing.'
+    }
+    const trial = trialRaw === '' ? 0 : Number(trialRaw)
+    if (!Number.isInteger(trial) || trial < 0 || trial > 32767) {
+      errors.trial_days = 'Enter a whole number of days between 0 and 32,767.'
+    }
+    const order = orderRaw === '' ? 0 : Number(orderRaw)
+    if (!Number.isInteger(order) || order < 0 || order > 32767) {
+      errors.display_order = 'Enter a whole number between 0 and 32,767.'
+    }
+
+    setPlanFormErrors(errors)
+    if (Object.keys(errors).length) {
+      setPlanFormError('Please fix the highlighted fields before creating the plan.')
+      return
+    }
+
+    setCreatingPlan(true)
+    setPlanFormError('')
+    try {
+      await api.post('/v1/platform-admin/plans/', {
+        name,
+        code,
+        short_description: shortDescription,
+        description,
+        currency,
+        monthly_price: monthly === null ? null : monthly.toFixed(2),
+        annual_price: annual === null ? null : annual.toFixed(2),
+        trial_days: trial,
+        display_order: order,
+        is_featured: Boolean(planForm.is_featured),
+        status: 'draft',
+        is_public: false,
+        features: [],
+        limits: [],
+      })
+      toast.success(`Draft plan "${name}" created. Configure limits and features before publishing.`)
+      setCreateOpen(false)
+      refreshAll()
+    } catch (err) {
+      setPlanFormError(adminError(err, 'The draft plan could not be created. Please try again.'))
+      const body = err?.response?.data
+      if (body && typeof body === 'object' && !Array.isArray(body)) {
+        const mapped = {}
+        const keys = [
+          'name',
+          'code',
+          'short_description',
+          'description',
+          'currency',
+          'monthly_price',
+          'annual_price',
+          'trial_days',
+          'display_order',
+          'is_featured',
+        ]
+        for (const key of keys) {
+          const value = body[key]
+          if (Array.isArray(value) && value.length) mapped[key] = String(value[0])
+          else if (typeof value === 'string' && value) mapped[key] = value
+        }
+        if (Object.keys(mapped).length) setPlanFormErrors(mapped)
+      }
+    } finally {
+      setCreatingPlan(false)
+    }
+  }
+
+  /* ----------------------------- Request handlers ----------------------------- */
+
+  const openRequestDialog = (request, action) => {
+    setRequestDialog({ request, action })
+    setRequestNote('')
+    setActivation({ reason: '', ends_at: '', notes: '' })
+    setRequestActionError('')
+  }
+
+  const closeRequestDialog = () => {
+    if (requestActionBusy) return
+    setRequestDialog(null)
+    setRequestActionError('')
+  }
+
+  const submitRequestAction = async () => {
+    if (!requestDialog || requestActionBusy) return
+    const { request, action } = requestDialog
+    let payload = {}
+
+    if (action === 'approve' || action === 'reject') {
+      payload = { note: requestNote.trim() }
+    } else if (action === 'activate') {
+      const reason = activation.reason.trim()
+      if (!reason) {
+        setRequestActionError('An activation reason is required to activate this plan manually.')
+        return
+      }
+      payload = { reason, notes: activation.notes.trim() }
+      if (activation.ends_at) {
+        const parsed = new Date(activation.ends_at)
+        if (Number.isNaN(parsed.getTime())) {
+          setRequestActionError('Enter a valid access end date, or leave it blank to use the default period.')
+          return
+        }
+        if (parsed.getTime() <= Date.now()) {
+          setRequestActionError(
+            'The access end date must be in the future. Leave it blank to use the default period.',
+          )
+          return
+        }
+        payload.ends_at = parsed.toISOString()
+      }
+    }
+
+    setRequestActionBusy(true)
+    setRequestActionError('')
+    try {
+      await api.post(`/v1/platform-admin/subscription-requests/${request.id}/${action}/`, payload)
+      const messages = {
+        approve: `${request.plan_name} approved for ${request.organization_name}. Activate it manually to apply the plan.`,
+        reject: `The request from ${request.organization_name} has been rejected.`,
+        activate: `${request.plan_name} activated for ${request.organization_name}. No payment was processed.`,
+      }
+      toast.success(messages[action] || 'Request updated.')
+      setRequestDialog(null)
+      refreshAll()
+    } catch (err) {
+      setRequestActionError(
+        adminError(err, `The request could not be ${REQUEST_ACTION_LABELS[action] || 'updated'}.`),
+      )
+    } finally {
+      setRequestActionBusy(false)
+    }
+  }
+
+  /* ----------------------------- Render ----------------------------- */
+
+  const sidebarInner = (
+    <>
+      <div className="border-b border-white/10 px-5 py-5">
+        <AdminBrand />
+      </div>
+      <div className="flex-1 overflow-y-auto px-3 py-4">
+        <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Console</div>
+        <AdminNav section={section} onNavigate={goTo} pendingCount={pendingCount} />
+        <div className="mt-6 px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          Workspace
+        </div>
+        <Link
+          to="/app"
+          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-100"
+        >
+          <ArrowUpRight size={17} aria-hidden="true" />
+          Back to workspace
+        </Link>
+      </div>
+      <div className="border-t border-white/10 p-4">
+        <div className="flex items-center gap-3">
+          <Avatar name={user?.email || 'Admin'} size="sm" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium text-white" title={user?.email || undefined}>
+              {user?.email || 'Platform administrator'}
+            </div>
+            <div className="text-[11px] text-slate-400">Platform administrator</div>
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={LogOut}
+          onClick={signOut}
+          className="mt-3 w-full border border-white/10 text-slate-200 hover:bg-white/10 hover:text-white"
+        >
+          Sign out
+        </Button>
+      </div>
+    </>
+  )
+
+  const topbar = (
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-surface/85 px-4 backdrop-blur sm:px-6 lg:px-8">
+      <button
+        type="button"
+        onClick={() => setNavOpen(true)}
+        className="btn-icon lg:hidden"
+        aria-label="Open navigation"
+      >
+        <Menu size={19} />
+      </button>
+      <div className="min-w-0 flex-1">
+        <div className="hidden items-center gap-1.5 text-xs text-muted sm:flex">
+          <span>Platform administration</span>
+          <ChevronRight size={12} aria-hidden="true" />
+          <span className="font-medium text-body">{sectionMeta.label}</span>
+        </div>
+        <div className="truncate text-sm font-semibold text-heading sm:hidden">{sectionMeta.label}</div>
+      </div>
+      <div className="flex items-center gap-1.5">
+        {pendingCount > 0 && section !== 'requests' ? (
+          <button
+            type="button"
+            onClick={() => goTo('requests')}
+            className="hidden items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 sm:inline-flex dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/15"
+          >
+            <Clock3 size={14} aria-hidden="true" />
+            {pendingCount} pending
+          </button>
+        ) : null}
+        <ThemeToggle theme={theme} onToggle={toggleTheme} />
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={RefreshCw}
+          loading={busy}
+          disabled={busy}
+          onClick={refreshAll}
+          className="hidden sm:inline-flex"
+        >
+          Refresh
+        </Button>
+        <IconButton
+          icon={RefreshCw}
+          label="Refresh data"
+          onClick={refreshAll}
+          disabled={busy}
+          className={cls('sm:hidden', busy && 'animate-spin')}
+        />
+      </div>
+    </header>
+  )
+
+  let content = null
+
+  /* ----------------------------- Dashboard ----------------------------- */
+
+  if (section === 'dashboard') {
+    const orgStats = dashboard?.organizations || {}
+    const subStats = dashboard?.subscriptions || {}
+    const byPlan = Array.isArray(subStats.by_plan) ? subStats.by_plan : []
+    const pendingStat = Number(subStats.pending) || 0
+
+    content = (
+      <>
+        <PageHeader
+          eyebrow="Platform administration"
+          title="Operations dashboard"
+          description="A live view of organizations, subscriptions, and manual activation work across Collab."
+        />
+
+        {overviewError ? (
+          <Alert
+            tone="error"
+            className="mb-4"
+            onDismiss={() => setOverviewError('')}
+            action={
+              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={refreshAll} className="shrink-0">
+                Retry
+              </Button>
+            }
+          >
+            {overviewError}
+          </Alert>
+        ) : null}
+
+        {!overviewLoaded && overviewLoading ? (
+          <DashboardSkeleton />
+        ) : (
+          <div className={cls('transition-opacity duration-200', overviewLoading && 'opacity-60')} aria-busy={overviewLoading}>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                label="Organizations"
+                value={formatNumber(orgStats.total ?? 0)}
+                hint={`${formatNumber(orgStats.new_this_month ?? 0)} new this month`}
+                icon={Building2}
+                tone="indigo"
+                onClick={() => goTo('organizations')}
+              />
+              <StatCard
+                label="Active organizations"
+                value={formatNumber(orgStats.active ?? 0)}
+                hint={`${formatNumber(orgStats.suspended ?? 0)} suspended`}
+                icon={CircleCheck}
+                tone="green"
+                onClick={() => goTo('organizations')}
+              />
+              <StatCard
+                label="Active subscriptions"
+                value={formatNumber(subStats.active ?? 0)}
+                hint={`${formatNumber(subStats.trialing ?? 0)} trialing`}
+                icon={CreditCard}
+                tone="blue"
+                onClick={() => goTo('plans')}
+              />
+              <StatCard
+                label="Pending requests"
+                value={formatNumber(pendingStat)}
+                hint={pendingStat > 0 ? 'Waiting for manual review' : 'Nothing waiting for review'}
+                icon={Clock3}
+                tone={pendingStat > 0 ? 'amber' : 'slate'}
+                onClick={() => goTo('requests')}
+              />
+            </div>
+
+            <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,.85fr)]">
+              <AdminPanel title="Subscription distribution" description="Active subscriptions grouped by plan." icon={Layers}>
+                <DistributionBars rows={byPlan} />
+              </AdminPanel>
+
+              <AdminPanel
+                title="Commercial reporting"
+                description="How billing and revenue are handled on Collab."
+                icon={ShieldCheck}
+              >
+                <Alert tone="info">
+                  {dashboard?.commercial_note || 'Payment processing is not configured. No collected revenue is reported.'}
+                </Alert>
+                <ul className="mt-4 space-y-3 text-sm leading-6 text-body">
+                  <li className="flex gap-2.5">
+                    <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                    <span>
+                      <strong className="font-semibold text-heading">Manual activation.</strong> Paid plan requests are
+                      approved and activated by a platform administrator.
+                    </span>
+                  </li>
+                  <li className="flex gap-2.5">
+                    <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                    <span>
+                      <strong className="font-semibold text-heading">No card processing.</strong> Collab never collects
+                      card details or charges organizations directly.
+                    </span>
+                  </li>
+                  <li className="flex gap-2.5">
+                    <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                    <span>
+                      <strong className="font-semibold text-heading">No revenue reporting.</strong> Subscription counts
+                      reflect active access, not collected revenue.
+                    </span>
+                  </li>
+                </ul>
+              </AdminPanel>
+
+              <AdminPanel
+                title="Requests needing attention"
+                description="Pending plan change requests across all organizations."
+                icon={Clock3}
+                className="xl:col-span-2"
+                action={
+                  <Button size="sm" variant="secondary" iconRight={ChevronRight} onClick={() => goTo('requests')}>
+                    View all requests
+                  </Button>
+                }
+              >
+                {pendingPreview.length ? (
+                  <ul className="divide-y divide-border">
+                    {pendingPreview.map((request) => {
+                      const conflicts = Array.isArray(request.usage_conflicts) ? request.usage_conflicts : []
+                      return (
+                        <li
+                          key={request.id}
+                          className="flex flex-col gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="flex min-w-0 items-start gap-3">
+                            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300">
+                              <Send size={16} aria-hidden="true" />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-sm font-semibold text-heading">
+                                  {request.organization_name}
+                                </span>
+                                <Badge tone="indigo">{request.plan_name}</Badge>
+                                <Badge tone={REQUEST_TYPE_TONES[request.request_type] || 'slate'}>
+                                  {humanize(request.request_type || 'request')}
+                                </Badge>
+                                {conflicts.length ? (
+                                  <Badge tone="amber">
+                                    <TriangleAlert size={11} aria-hidden="true" />
+                                    {conflicts.length} usage {conflicts.length === 1 ? 'conflict' : 'conflicts'}
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                                <span>{humanize(request.interval || 'monthly')} billing</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="truncate">Requested by {request.requested_by}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="tabular-nums">{formatDateTime(request.created_at)}</span>
+                              </div>
+                            </div>
+                          </div>
+                          <Button
+                            size="sm"
+                            icon={Check}
+                            onClick={() => openRequestDialog(request, 'approve')}
+                            className="shrink-0 self-start sm:self-auto"
+                          >
+                            Review
+                          </Button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : (
+                  <EmptyState
+                    icon={CircleCheck}
+                    title="No requests waiting"
+                    description="Every subscription request has been reviewed. New requests appear here as organizations submit them."
+                    className="py-6"
+                  />
+                )}
+              </AdminPanel>
+            </div>
+          </div>
+        )}
+      </>
+    )
+  } else if (section === 'organizations') {
+    /* ----------------------------- Organizations ----------------------------- */
+
+    const rows = orgData.results
+    const orgStart = orgData.count ? (orgCurrentPage - 1) * PAGE_SIZE + 1 : 0
+    const orgEnd = Math.min(orgCurrentPage * PAGE_SIZE, Number(orgData.count) || 0)
+
+    content = (
+      <>
+        <PageHeader
+          eyebrow="Platform administration"
+          title="Organizations"
+          description="Every organization on Collab with its owner, current plan, live resource counts, and account status."
+        />
+
+        <AdminPanel
+          title="Organization directory"
+          description={
+            orgLoaded
+              ? `${formatNumber(orgData.count)} ${Number(orgData.count) === 1 ? 'organization' : 'organizations'}${
+                  orgFiltersActive ? ' match your filters' : ' on the platform'
+                }`
+              : 'Search and manage organization access.'
+          }
+          icon={Building2}
+        >
+          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <SearchInput
+              value={orgSearch}
+              onChange={setOrgSearch}
+              placeholder="Search by name, slug, or owner email…"
+              ariaLabel="Search organizations"
+              onClear={() => setOrgSearch('')}
+              className="sm:col-span-2 lg:col-span-1"
+            />
+            <select
+              className="select"
+              value={orgStatus}
+              onChange={(event) => {
+                setOrgStatus(event.target.value)
+                setOrgPage(1)
+              }}
+              aria-label="Filter organizations by status"
+            >
+              {ORG_STATUSES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              className="select"
+              value={orgPlan}
+              onChange={(event) => {
+                setOrgPlan(event.target.value)
+                setOrgPage(1)
+              }}
+              aria-label="Filter organizations by plan"
+            >
+              <option value="">All plans</option>
+              {plans.map((plan) => (
+                <option key={plan.id} value={plan.code}>
+                  {plan.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              variant="ghost"
+              icon={RotateCcw}
+              onClick={clearOrgFilters}
+              disabled={!orgFiltersActive}
+              className="justify-center"
+            >
+              Clear
+            </Button>
+          </div>
+
+          {orgError ? (
+            <Alert
+              tone="error"
+              className="mb-4"
+              onDismiss={() => setOrgError('')}
+              action={
+                <Button size="sm" variant="secondary" icon={RefreshCw} onClick={refreshAll} className="shrink-0">
+                  Retry
+                </Button>
+              }
+            >
+              {orgError}
+            </Alert>
+          ) : null}
+
+          {!orgLoaded && orgLoading ? (
+            <ListSkeleton rows={6} />
+          ) : !rows.length ? (
+            <EmptyState
+              icon={Building2}
+              title={orgFiltersActive ? 'No organizations match these filters' : 'No organizations yet'}
+              description={
+                orgFiltersActive
+                  ? 'Try a different search term, status, or plan — or clear the filters to see every organization.'
+                  : 'Organizations appear here as soon as teams create their workspaces.'
+              }
+              action={
+                orgFiltersActive ? (
+                  <Button variant="secondary" icon={RotateCcw} onClick={clearOrgFilters}>
+                    Clear filters
+                  </Button>
+                ) : null
+              }
+              className="py-10"
+            />
+          ) : (
+            <div className={cls('transition-opacity duration-200', orgLoading && 'opacity-60')} aria-busy={orgLoading}>
+              <div className="table-shell hidden lg:block">
+                <div className="overflow-x-auto">
+                  <table className="data-table min-w-[920px]">
+                    <thead>
+                      <tr>
+                        <th>Organization</th>
+                        <th>Owner</th>
+                        <th>Status</th>
+                        <th>Plan</th>
+                        <th className="text-right">Employees</th>
+                        <th className="text-right">Projects</th>
+                        <th className="text-right">Storage</th>
+                        <th className="text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr key={row.id}>
+                          <td>
+                            <div className="flex items-center gap-3">
+                              <Avatar name={row.name} size="sm" />
+                              <div className="min-w-0">
+                                <div className="max-w-[220px] truncate font-semibold text-heading" title={row.name}>
+                                  {row.name}
+                                </div>
+                                <div className="mt-0.5 max-w-[220px] truncate text-xs text-muted">{row.slug}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="max-w-[220px] truncate" title={row.owner_email || undefined}>
+                            {row.owner_email || '—'}
+                          </td>
+                          <td>
+                            <StatusBadge status={row.status} tone={ORG_TONES[row.status]} />
+                          </td>
+                          <td>
+                            {row.subscription ? (
+                              <Badge tone="indigo">{row.subscription}</Badge>
+                            ) : (
+                              <span className="text-muted">No active plan</span>
+                            )}
+                          </td>
+                          <td className="text-right tabular-nums">{formatNumber(row.employees ?? 0)}</td>
+                          <td className="text-right tabular-nums">{formatNumber(row.projects ?? 0)}</td>
+                          <td className="text-right tabular-nums">{formatBytes(row.storage_bytes || 0)}</td>
+                          <td className="text-right">
+                            {row.status === 'active' ? (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                icon={Ban}
+                                onClick={() => openOrgDialog(row)}
+                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                              >
+                                Suspend
+                              </Button>
+                            ) : (
+                              <Button size="sm" variant="secondary" icon={RotateCcw} onClick={() => openOrgDialog(row)}>
+                                Reactivate
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <ul className="space-y-3 lg:hidden">
+                {rows.map((row) => (
+                  <li key={row.id} className="rounded-xl border border-border bg-surface-2/40 p-4">
+                    <div className="flex items-start gap-3">
+                      <Avatar name={row.name} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="min-w-0 truncate text-sm font-semibold text-heading">{row.name}</span>
+                          <StatusBadge status={row.status} tone={ORG_TONES[row.status]} />
+                        </div>
+                        <div className="mt-0.5 truncate text-xs text-muted">{row.slug}</div>
+                        <div className="mt-1 truncate text-xs text-muted">{row.owner_email || 'No owner email'}</div>
+                      </div>
+                    </div>
+
+                    <dl className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3.5 text-sm sm:grid-cols-4">
+                      <div>
+                        <dt className="text-xs text-muted">Plan</dt>
+                        <dd className="mt-0.5 font-medium text-heading">
+                          {row.subscription || <span className="font-normal text-muted">No active plan</span>}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted">Employees</dt>
+                        <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                          {formatNumber(row.employees ?? 0)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted">Projects</dt>
+                        <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                          {formatNumber(row.projects ?? 0)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted">Storage</dt>
+                        <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                          {formatBytes(row.storage_bytes || 0)}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <div className="mt-4 flex justify-end border-t border-border pt-3.5">
+                      {row.status === 'active' ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={Ban}
+                          onClick={() => openOrgDialog(row)}
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                        >
+                          Suspend organization
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="secondary" icon={RotateCcw} onClick={() => openOrgDialog(row)}>
+                          Reactivate organization
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              {Number(orgData.count) > PAGE_SIZE ? (
+                <div className="mt-4 flex flex-col-reverse items-center justify-between gap-3 border-t border-border pt-4 sm:flex-row">
+                  <p className="text-xs tabular-nums text-muted">
+                    Showing {orgStart}–{orgEnd} of {formatNumber(orgData.count)} organizations
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={ChevronLeft}
+                      disabled={orgCurrentPage <= 1 || orgLoading}
+                      onClick={() => setOrgPage(Math.max(1, orgCurrentPage - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <span className="px-1 text-xs font-medium tabular-nums text-body">
+                      Page {orgCurrentPage} of {orgTotalPages}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      iconRight={ChevronRight}
+                      disabled={orgCurrentPage >= orgTotalPages || orgLoading}
+                      onClick={() => setOrgPage(Math.min(orgTotalPages, orgCurrentPage + 1))}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </AdminPanel>
+      </>
+    )
+  } else if (section === 'plans') {
+    /* ----------------------------- Plans ----------------------------- */
+
+    content = (
+      <>
+        <PageHeader
+          eyebrow="Platform administration"
+          title="Subscription plans"
+          description="Create draft plans, manage pricing, and control which plans organizations can request."
+          actions={
+            <Button icon={Plus} onClick={openCreatePlan}>
+              Create plan
+            </Button>
+          }
+        />
+
+        {overviewError ? (
+          <Alert
+            tone="error"
+            className="mb-4"
+            onDismiss={() => setOverviewError('')}
+            action={
+              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={refreshAll} className="shrink-0">
+                Retry
+              </Button>
+            }
+          >
+            {overviewError}
+          </Alert>
+        ) : null}
+
+        <AdminPanel
+          title="Plan catalog"
+          description="Published, public plans appear in the organization plan picker. Drafts and archived plans stay hidden."
+          icon={Package}
+          action={
+            plans.length ? (
+              <Badge tone="slate">
+                {plans.length} {plans.length === 1 ? 'plan' : 'plans'}
+              </Badge>
+            ) : null
+          }
+        >
+          {!overviewLoaded && overviewLoading ? (
+            <ListSkeleton rows={4} />
+          ) : !plans.length ? (
+            <EmptyState
+              icon={Package}
+              title="No plans yet"
+              description="Create your first draft plan, set its pricing, then publish it when it's ready for organizations."
+              action={
+                <Button icon={Plus} onClick={openCreatePlan}>
+                  Create plan
+                </Button>
+              }
+              className="py-10"
+            />
+          ) : (
+            <div className={cls('transition-opacity duration-200', overviewLoading && 'opacity-60')} aria-busy={overviewLoading}>
+              <div className="table-shell hidden lg:block">
+                <div className="overflow-x-auto">
+                  <table className="data-table min-w-[980px]">
+                    <thead>
+                      <tr>
+                        <th>Plan</th>
+                        <th className="text-right">Monthly</th>
+                        <th className="text-right">Annual</th>
+                        <th>Status</th>
+                        <th>Visibility</th>
+                        <th className="text-right">Subscribers</th>
+                        <th className="text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {plans.map((plan) => {
+                        const publishBusy = planBusyKey === `${plan.id}:publish`
+                        const unpublishBusy = planBusyKey === `${plan.id}:unpublish`
+                        const actionBusy = Boolean(planBusyKey)
+                        return (
+                          <tr key={plan.id}>
+                            <td>
+                              <div className="flex items-center gap-2">
+                                <span className="font-semibold text-heading">{plan.name}</span>
+                                {plan.is_featured ? (
+                                  <Badge tone="indigo">
+                                    <Sparkles size={11} aria-hidden="true" />
+                                    Featured
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              <div className="mt-0.5 text-xs text-muted">
+                                <span className="font-mono">{plan.code}</span>
+                                {plan.short_description ? ` · ${plan.short_description}` : ''}
+                              </div>
+                            </td>
+                            <td className="text-right font-medium tabular-nums text-heading">
+                              {planPriceLabel(plan.monthly_price, plan.currency)}
+                            </td>
+                            <td className="text-right font-medium tabular-nums text-heading">
+                              {planPriceLabel(plan.annual_price, plan.currency)}
+                            </td>
+                            <td>
+                              <StatusBadge status={plan.status} tone={PLAN_TONES[plan.status]} />
+                            </td>
+                            <td>
+                              {plan.status === 'published' && plan.is_public ? (
+                                <Badge tone="green" dot>
+                                  Public
+                                </Badge>
+                              ) : (
+                                <Badge tone="slate">Hidden</Badge>
+                              )}
+                            </td>
+                            <td className="text-right tabular-nums">{formatNumber(plan.subscriber_count ?? 0)}</td>
+                            <td>
+                              <div className="flex flex-wrap justify-end gap-1.5">
+                                {plan.status === 'published' ? (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    icon={EyeOff}
+                                    loading={unpublishBusy}
+                                    disabled={actionBusy && !unpublishBusy}
+                                    onClick={() => openPlanDialog(plan, 'unpublish')}
+                                  >
+                                    Unpublish
+                                  </Button>
+                                ) : plan.status === 'draft' ? (
+                                  <Button
+                                    size="sm"
+                                    icon={UploadCloud}
+                                    loading={publishBusy}
+                                    disabled={actionBusy && !publishBusy}
+                                    onClick={() => openPlanDialog(plan, 'publish')}
+                                  >
+                                    Publish
+                                  </Button>
+                                ) : null}
+                                {plan.status !== 'archived' ? (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    icon={Archive}
+                                    disabled={actionBusy}
+                                    onClick={() => openPlanDialog(plan, 'archive')}
+                                    className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                                  >
+                                    Archive
+                                  </Button>
+                                ) : (
+                                  <span className="text-xs text-muted">Read-only</span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <ul className="space-y-3 lg:hidden">
+                {plans.map((plan) => {
+                  const publishBusy = planBusyKey === `${plan.id}:publish`
+                  const unpublishBusy = planBusyKey === `${plan.id}:unpublish`
+                  const actionBusy = Boolean(planBusyKey)
+                  return (
+                    <li key={plan.id} className="rounded-xl border border-border bg-surface-2/40 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-heading">{plan.name}</span>
+                            {plan.is_featured ? (
+                              <Badge tone="indigo">
+                                <Sparkles size={11} aria-hidden="true" />
+                                Featured
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <div className="mt-0.5 text-xs text-muted">
+                            <span className="font-mono">{plan.code}</span>
+                            {plan.short_description ? ` · ${plan.short_description}` : ''}
+                          </div>
+                        </div>
+                        <StatusBadge status={plan.status} tone={PLAN_TONES[plan.status]} />
+                      </div>
+
+                      <dl className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3.5 text-sm sm:grid-cols-4">
+                        <div>
+                          <dt className="text-xs text-muted">Monthly</dt>
+                          <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                            {planPriceLabel(plan.monthly_price, plan.currency)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted">Annual</dt>
+                          <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                            {planPriceLabel(plan.annual_price, plan.currency)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted">Visibility</dt>
+                          <dd className="mt-0.5 font-medium text-heading">
+                            {plan.status === 'published' && plan.is_public ? 'Public' : 'Hidden'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted">Subscribers</dt>
+                          <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                            {formatNumber(plan.subscriber_count ?? 0)}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border pt-3.5">
+                        {plan.status === 'published' ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={EyeOff}
+                            loading={unpublishBusy}
+                            disabled={actionBusy && !unpublishBusy}
+                            onClick={() => openPlanDialog(plan, 'unpublish')}
+                          >
+                            Unpublish
+                          </Button>
+                        ) : plan.status === 'draft' ? (
+                          <Button
+                            size="sm"
+                            icon={UploadCloud}
+                            loading={publishBusy}
+                            disabled={actionBusy && !publishBusy}
+                            onClick={() => openPlanDialog(plan, 'publish')}
+                          >
+                            Publish
+                          </Button>
+                        ) : null}
+                        {plan.status !== 'archived' ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={Archive}
+                            disabled={actionBusy}
+                            onClick={() => openPlanDialog(plan, 'archive')}
+                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                          >
+                            Archive
+                          </Button>
+                        ) : (
+                          <span className="self-center text-xs text-muted">Archived plans are read-only.</span>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+        </AdminPanel>
+      </>
+    )
+  } else if (section === 'requests') {
+    /* ----------------------------- Requests ----------------------------- */
+
+    const statusLabel = REQUEST_STATUSES.find(([value]) => value === requestStatus)?.[1]
+    const hasFilter = Boolean(requestStatus)
+
+    content = (
+      <>
+        <PageHeader
+          eyebrow="Platform administration"
+          title="Subscription requests"
+          description="Review plan change requests from organizations and activate approved plans manually. No payments are processed here."
+        />
+
+        <AdminPanel
+          title="Manual subscription requests"
+          description="Pending requests need approval before they can be activated. Activation immediately replaces the organization's current plan."
+          icon={CreditCard}
+        >
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm tabular-nums text-muted">
+              {requestsLoaded ? (
+                <>
+                  <strong className="font-semibold text-heading">{formatNumber(requestsCount)}</strong>{' '}
+                  {requestsCount === 1 ? 'request' : 'requests'}
+                  {hasFilter ? ` · ${statusLabel}` : ''}
+                </>
+              ) : (
+                'Loading requests…'
+              )}
+            </p>
+            <div className="flex items-center gap-2">
+              <select
+                className="select w-full sm:w-48"
+                value={requestStatus}
+                onChange={(event) => setRequestStatus(event.target.value)}
+                aria-label="Filter requests by status"
+              >
+                {REQUEST_STATUSES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              {hasFilter ? (
+                <Button variant="ghost" size="sm" icon={RotateCcw} onClick={() => setRequestStatus('')}>
+                  Clear
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          {requestsError ? (
+            <Alert
+              tone="error"
+              className="mb-4"
+              onDismiss={() => setRequestsError('')}
+              action={
+                <Button size="sm" variant="secondary" icon={RefreshCw} onClick={refreshAll} className="shrink-0">
+                  Retry
+                </Button>
+              }
+            >
+              {requestsError}
+            </Alert>
+          ) : null}
+
+          {!requestsLoaded && requestsLoading ? (
+            <ListSkeleton rows={5} />
+          ) : !requests.length ? (
+            <EmptyState
+              icon={CreditCard}
+              title={hasFilter ? `No ${statusLabel.toLowerCase()} requests` : 'No subscription requests yet'}
+              description={
+                hasFilter
+                  ? 'No requests match this status. Try another status or clear the filter to see every request.'
+                  : 'When an organization requests a paid plan, it appears here for review and manual activation.'
+              }
+              action={
+                hasFilter ? (
+                  <Button variant="secondary" icon={RotateCcw} onClick={() => setRequestStatus('')}>
+                    Clear status filter
+                  </Button>
+                ) : null
+              }
+              className="py-10"
+            />
+          ) : (
+            <div
+              className={cls('transition-opacity duration-200', requestsLoading && 'opacity-60')}
+              aria-busy={requestsLoading}
+            >
+              <div className="table-shell hidden lg:block">
+                <div className="overflow-x-auto">
+                  <table className="data-table min-w-[1040px]">
+                    <thead>
+                      <tr>
+                        <th>Organization</th>
+                        <th>Plan</th>
+                        <th>Type</th>
+                        <th>Interval</th>
+                        <th>Requested by</th>
+                        <th>Requested at</th>
+                        <th>Status</th>
+                        <th className="text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {requests.map((row) => {
+                        const conflicts = Array.isArray(row.usage_conflicts) ? row.usage_conflicts : []
+                        const rowBusy = requestActionBusy && requestDialog?.request?.id === row.id
+                        const disabled = requestActionBusy && !rowBusy
+                        return (
+                          <tr key={row.id}>
+                            <td>
+                              <div className="flex items-center gap-3">
+                                <Avatar name={row.organization_name || 'Organization'} size="sm" />
+                                <span
+                                  className="max-w-[200px] truncate font-semibold text-heading"
+                                  title={row.organization_name || undefined}
+                                >
+                                  {row.organization_name || 'Organization'}
+                                </span>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge tone="indigo">{row.plan_name || 'Plan'}</Badge>
+                                {conflicts.length ? (
+                                  <Badge tone="amber">
+                                    <TriangleAlert size={11} aria-hidden="true" />
+                                    {conflicts.length} {conflicts.length === 1 ? 'conflict' : 'conflicts'}
+                                  </Badge>
+                                ) : null}
+                              </div>
+                            </td>
+                            <td>
+                              <Badge tone={REQUEST_TYPE_TONES[row.request_type] || 'slate'}>
+                                {humanize(row.request_type || 'request')}
+                              </Badge>
+                            </td>
+                            <td className="capitalize">{humanize(row.interval || 'monthly')}</td>
+                            <td className="max-w-[180px] truncate" title={row.requested_by || undefined}>
+                              {row.requested_by || '—'}
+                            </td>
+                            <td className="whitespace-nowrap tabular-nums">{formatDateTime(row.created_at)}</td>
+                            <td>
+                              <StatusBadge status={row.status} tone={REQUEST_STATUS_TONES[row.status]} />
+                            </td>
+                            <td>
+                              <div className="flex flex-wrap justify-end gap-1.5">
+                                {row.status === 'pending' ? (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      icon={Check}
+                                      disabled={disabled}
+                                      loading={rowBusy && requestDialog?.action === 'approve'}
+                                      onClick={() => openRequestDialog(row, 'approve')}
+                                    >
+                                      Approve
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      icon={X}
+                                      disabled={disabled}
+                                      onClick={() => openRequestDialog(row, 'reject')}
+                                      className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                                    >
+                                      Reject
+                                    </Button>
+                                  </>
+                                ) : row.status === 'approved' ? (
+                                  <Button
+                                    size="sm"
+                                    icon={Zap}
+                                    disabled={disabled}
+                                    loading={rowBusy && requestDialog?.action === 'activate'}
+                                    onClick={() => openRequestDialog(row, 'activate')}
+                                  >
+                                    Activate manually
+                                  </Button>
+                                ) : (
+                                  <span className="text-muted">—</span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <ul className="space-y-3 lg:hidden">
+                {requests.map((row) => {
+                  const conflicts = Array.isArray(row.usage_conflicts) ? row.usage_conflicts : []
+                  const rowBusy = requestActionBusy && requestDialog?.request?.id === row.id
+                  const disabled = requestActionBusy && !rowBusy
+                  return (
+                    <li key={row.id} className="rounded-xl border border-border bg-surface-2/40 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-start gap-3">
+                          <Avatar name={row.organization_name || 'Organization'} size="md" />
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-semibold text-heading">
+                              {row.organization_name || 'Organization'}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <Badge tone="indigo">{row.plan_name || 'Plan'}</Badge>
+                              <Badge tone={REQUEST_TYPE_TONES[row.request_type] || 'slate'}>
+                                {humanize(row.request_type || 'request')}
+                              </Badge>
+                            </div>
+                          </div>
+                        </div>
+                        <StatusBadge status={row.status} tone={REQUEST_STATUS_TONES[row.status]} />
+                      </div>
+
+                      {conflicts.length ? (
+                        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs leading-5 dark:border-amber-500/30 dark:bg-amber-500/10">
+                          <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
+                            <TriangleAlert size={13} aria-hidden="true" />
+                            {conflicts.length} usage {conflicts.length === 1 ? 'conflict' : 'conflicts'} with current plan
+                          </div>
+                          <ul className="mt-1 space-y-0.5 text-body">
+                            {conflicts.map((conflict, index) => (
+                              <li
+                                key={`${conflict.resource_code || 'resource'}-${index}`}
+                                className="flex flex-wrap items-baseline justify-between gap-x-3"
+                              >
+                                <span>{resourceLabel(conflict.resource_code)}</span>
+                                <span className="tabular-nums text-muted">
+                                  {resourceValue(conflict.used, conflict.unit)} used · limit{' '}
+                                  {resourceValue(conflict.limit, conflict.unit)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+
+                      <dl className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3.5 text-sm">
+                        <div>
+                          <dt className="text-xs text-muted">Interval</dt>
+                          <dd className="mt-0.5 font-medium capitalize text-heading">
+                            {humanize(row.interval || 'monthly')}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted">Requested at</dt>
+                          <dd className="mt-0.5 font-medium tabular-nums text-heading">
+                            {formatDateTime(row.created_at)}
+                          </dd>
+                        </div>
+                        <div className="col-span-2">
+                          <dt className="text-xs text-muted">Requested by</dt>
+                          <dd className="mt-0.5 truncate font-medium text-heading">{row.requested_by || '—'}</dd>
+                        </div>
+                      </dl>
+
+                      {row.status === 'pending' ? (
+                        <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border pt-3.5">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={X}
+                            disabled={disabled}
+                            onClick={() => openRequestDialog(row, 'reject')}
+                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                          >
+                            Reject
+                          </Button>
+                          <Button
+                            size="sm"
+                            icon={Check}
+                            disabled={disabled}
+                            loading={rowBusy && requestDialog?.action === 'approve'}
+                            onClick={() => openRequestDialog(row, 'approve')}
+                          >
+                            Approve
+                          </Button>
+                        </div>
+                      ) : row.status === 'approved' ? (
+                        <div className="mt-4 flex justify-end border-t border-border pt-3.5">
+                          <Button
+                            size="sm"
+                            icon={Zap}
+                            disabled={disabled}
+                            loading={rowBusy && requestDialog?.action === 'activate'}
+                            onClick={() => openRequestDialog(row, 'activate')}
+                          >
+                            Activate manually
+                          </Button>
+                        </div>
+                      ) : null}
+                    </li>
+                  )
+                })}
+              </ul>
+
+              {requestsCount > requests.length ? (
+                <p className="mt-4 border-t border-border pt-4 text-xs leading-5 text-muted">
+                  Showing the first {formatNumber(requests.length)} of {formatNumber(requestsCount)} requests. Filter by
+                  status to narrow the list.
+                </p>
+              ) : null}
+            </div>
+          )}
+        </AdminPanel>
+      </>
+    )
+  } else {
+    /* ----------------------------- Usage ----------------------------- */
+
+    const { rows, totals, maxStorage, query } = usageView
+
+    content = (
+      <>
+        <PageHeader
+          eyebrow="Platform administration"
+          title="Usage oversight"
+          description="Resource consumption for every organization on Collab. Figures are live and count active records only."
+        />
+
+        {overviewError ? (
+          <Alert
+            tone="error"
+            className="mb-4"
+            onDismiss={() => setOverviewError('')}
+            action={
+              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={refreshAll} className="shrink-0">
+                Retry
+              </Button>
+            }
+          >
+            {overviewError}
+          </Alert>
+        ) : null}
+
+        {!overviewLoaded && overviewLoading ? (
+          <DashboardSkeleton />
+        ) : (
+          <div className={cls('transition-opacity duration-200', overviewLoading && 'opacity-60')} aria-busy={overviewLoading}>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                label="Organizations"
+                value={formatNumber(rows.length)}
+                hint={query ? 'Matching your search' : 'Organizations with usage records'}
+                icon={Building2}
+                tone="indigo"
+              />
+              <StatCard
+                label="Employees"
+                value={formatNumber(totals.employees)}
+                hint="Active employee records"
+                icon={Users}
+                tone="blue"
+              />
+              <StatCard
+                label="Projects"
+                value={formatNumber(totals.projects)}
+                hint="Active, non-archived projects"
+                icon={FolderKanban}
+                tone="green"
+              />
+              <StatCard
+                label="Storage used"
+                value={formatBytes(totals.storage)}
+                hint="Documents, versions, and attachments"
+                icon={HardDrive}
+                tone="amber"
+              />
+            </div>
+
+            <AdminPanel
+              title="Organization resource consumption"
+              description="Compare usage across organizations. Storage totals include documents, versions, and attachments."
+              icon={Gauge}
+              className="mt-4"
+              action={
+                <SearchInput
+                  value={usageSearch}
+                  onChange={setUsageSearch}
+                  placeholder="Search organizations…"
+                  className="w-full sm:w-64"
+                  ariaLabel="Search usage by organization"
+                  onClear={() => setUsageSearch('')}
+                />
+              }
+            >
+              {!rows.length ? (
+                <EmptyState
+                  icon={Gauge}
+                  title={query ? 'No matching organizations' : 'No usage records'}
+                  description={
+                    query
+                      ? 'No organization name matches your search. Try a different term or clear the search.'
+                      : 'Usage appears here as organizations add employees, projects, and documents.'
+                  }
+                  action={
+                    query ? (
+                      <Button variant="secondary" icon={RotateCcw} onClick={() => setUsageSearch('')}>
+                        Clear search
+                      </Button>
+                    ) : null
+                  }
+                  className="py-10"
+                />
+              ) : (
+                <>
+                  <div className="table-shell hidden lg:block">
+                    <div className="overflow-x-auto">
+                      <table className="data-table min-w-[760px]">
+                        <thead>
+                          <tr>
+                            <th>Organization</th>
+                            <th className="text-right">Employees</th>
+                            <th className="text-right">Projects</th>
+                            <th className="w-[30%] text-right">Storage</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((row) => {
+                            const storage = Number(row.storage_bytes) || 0
+                            const width = Math.max((storage / maxStorage) * 100, storage > 0 ? 2 : 0)
+                            return (
+                              <tr key={row.organization_id}>
+                                <td>
+                                  <div className="flex items-center gap-3">
+                                    <Avatar name={row.organization_name || 'Organization'} size="sm" />
+                                    <span
+                                      className="max-w-[280px] truncate font-semibold text-heading"
+                                      title={row.organization_name || undefined}
+                                    >
+                                      {row.organization_name || 'Organization'}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="text-right font-medium tabular-nums text-heading">
+                                  {formatNumber(row.employees ?? 0)}
+                                </td>
+                                <td className="text-right font-medium tabular-nums text-heading">
+                                  {formatNumber(row.projects ?? 0)}
+                                </td>
+                                <td>
+                                  <div className="flex items-center justify-end gap-3">
+                                    <div className="h-1.5 w-full max-w-[140px] overflow-hidden rounded-full bg-surface-2">
+                                      <div
+                                        className="h-full rounded-full bg-indigo-500 transition-all duration-500"
+                                        style={{ width: `${width}%` }}
+                                      />
+                                    </div>
+                                    <span className="w-20 shrink-0 text-right font-medium tabular-nums text-heading">
+                                      {formatBytes(storage)}
+                                    </span>
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <ul className="space-y-3 lg:hidden">
+                    {rows.map((row) => {
+                      const storage = Number(row.storage_bytes) || 0
+                      const width = Math.max((storage / maxStorage) * 100, storage > 0 ? 2 : 0)
+                      return (
+                        <li key={row.organization_id} className="rounded-xl border border-border bg-surface-2/40 p-4">
+                          <div className="flex items-center gap-3">
+                            <Avatar name={row.organization_name || 'Organization'} size="md" />
+                            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-heading">
+                              {row.organization_name || 'Organization'}
+                            </span>
+                          </div>
+                          <dl className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3.5 text-sm">
+                            <div>
+                              <dt className="text-xs text-muted">Employees</dt>
+                              <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                                {formatNumber(row.employees ?? 0)}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt className="text-xs text-muted">Projects</dt>
+                              <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                                {formatNumber(row.projects ?? 0)}
+                              </dd>
+                            </div>
+                            <div className="col-span-2">
+                              <dt className="flex items-baseline justify-between text-xs text-muted">
+                                <span>Storage</span>
+                                <span className="font-semibold tabular-nums text-heading">{formatBytes(storage)}</span>
+                              </dt>
+                              <dd className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                                <div
+                                  className="h-full rounded-full bg-indigo-500"
+                                  style={{ width: `${width}%` }}
+                                />
+                              </dd>
+                            </div>
+                          </dl>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </>
+              )}
+            </AdminPanel>
+          </div>
+        )}
+      </>
+    )
+  }
+
+  /* ----------------------------- Return + overlays ----------------------------- */
+
+  const orgDialogBusy = orgActionBusy
+  const archiveBusy = Boolean(planDialog && planBusyKey === `${planDialog.plan?.id}:archive`)
+  const requestBusy = requestActionBusy
+  const requestAction = requestDialog?.action
+  const requestTarget = requestDialog?.request
+
+  return (
+    <div className="min-h-dvh bg-app-bg">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[272px] flex-col bg-sidebar lg:flex">{sidebarInner}</aside>
+
+      {navOpen ? (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+          <div
+            className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
+            onClick={() => setNavOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="animate-slide-in-left absolute inset-y-0 left-0 flex w-[min(300px,86vw)] flex-col bg-sidebar shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setNavOpen(false)}
+              className="absolute right-3 top-4 grid size-9 place-items-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white"
+              aria-label="Close navigation"
+            >
+              <X size={18} />
+            </button>
+            {sidebarInner}
+          </aside>
+        </div>
+      ) : null}
+
+      <main className="min-h-dvh lg:pl-[272px]">
+        {topbar}
+        <div className="page-shell">{content}</div>
+      </main>
+
+      <ConfirmDialog
+        open={Boolean(orgDialog)}
+        onClose={closeOrgDialog}
+        onConfirm={confirmOrgAction}
+        title={
+          orgDialog
+            ? `${orgDialog.action === 'suspend' ? 'Suspend' : 'Reactivate'} ${orgDialog.organization?.name || 'organization'}?`
+            : ''
+        }
+        description={
+          orgDialog
+            ? orgDialog.action === 'suspend'
+              ? 'Members of this organization will lose access to their workspace until a platform administrator reactivates the account. No data is deleted.'
+              : 'Members of this organization will be able to sign in and use their workspace again with their existing plan and data.'
+            : ''
+        }
+        confirmLabel={
+          orgDialog?.action === 'suspend'
+            ? orgDialogBusy
+              ? 'Suspending…'
+              : 'Suspend organization'
+            : orgDialogBusy
+              ? 'Reactivating…'
+              : 'Reactivate organization'
+        }
+        cancelLabel={orgDialog?.action === 'suspend' ? 'Keep active' : 'Cancel'}
+        tone={orgDialog?.action === 'suspend' ? 'danger' : 'primary'}
+        busy={orgDialogBusy}
+      >
+        {orgDialogError ? (
+          <Alert tone="error" className="mt-4" onDismiss={() => setOrgDialogError('')}>
+            {orgDialogError}
+          </Alert>
+        ) : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(planDialog)}
+        onClose={closePlanDialog}
+        onConfirm={() => planDialog && runPlanAction(planDialog.plan, planDialog.action)}
+        title={planDialog ? `Archive ${planDialog.plan?.name || 'plan'}?` : ''}
+        description={
+          planDialog
+            ? `Archived plans are hidden from organizations and become read-only. Existing subscriptions on ${planDialog.plan?.name || 'this plan'} are not changed.`
+            : ''
+        }
+        confirmLabel={archiveBusy ? 'Archiving…' : 'Archive plan'}
+        cancelLabel="Keep plan"
+        tone="danger"
+        busy={archiveBusy}
+      >
+        {planDialogError ? (
+          <Alert tone="error" className="mt-4" onDismiss={() => setPlanDialogError('')}>
+            {planDialogError}
+          </Alert>
+        ) : null}
+      </ConfirmDialog>
+
+      <Modal
+        open={createOpen}
+        onClose={closeCreatePlan}
+        title="Create a draft plan"
+        description="Draft plans stay hidden from organizations until you publish them."
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeCreatePlan} disabled={creatingPlan}>
+              Cancel
+            </Button>
+            <Button type="submit" form="create-plan-form" icon={Plus} loading={creatingPlan}>
+              {creatingPlan ? 'Creating…' : 'Create draft plan'}
+            </Button>
+          </>
+        }
+      >
+        <form id="create-plan-form" onSubmit={submitCreatePlan} noValidate className="space-y-4">
+          {planFormError ? (
+            <Alert tone="error" onDismiss={() => setPlanFormError('')}>
+              {planFormError}
+            </Alert>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Plan name" htmlFor="plan_name" error={planFormErrors.name} required>
+              <input
+                id="plan_name"
+                className="input"
+                type="text"
+                value={planForm.name}
+                onChange={(event) => updatePlanField('name', event.target.value)}
+                placeholder="Business Plus"
+                maxLength={100}
+                disabled={creatingPlan}
+                data-autofocus
+              />
+            </Field>
+            <Field
+              label="Plan code"
+              htmlFor="plan_code"
+              error={planFormErrors.code}
+              hint="Lowercase letters, numbers, and hyphens. Must be unique."
+              required
+            >
+              <input
+                id="plan_code"
+                className="input font-mono"
+                type="text"
+                value={planForm.code}
+                onChange={(event) => {
+                  setCodeTouched(true)
+                  updatePlanField('code', event.target.value)
+                }}
+                placeholder="business-plus"
+                maxLength={40}
+                disabled={creatingPlan}
+              />
+            </Field>
+          </div>
+
+          <Field
+            label="Short description"
+            htmlFor="plan_short_description"
+            error={planFormErrors.short_description}
+            hint="Shown on the plan card in the organization plan picker."
+          >
+            <input
+              id="plan_short_description"
+              className="input"
+              type="text"
+              value={planForm.short_description}
+              onChange={(event) => updatePlanField('short_description', event.target.value)}
+              placeholder="For growing teams that need more capacity."
+              maxLength={300}
+              disabled={creatingPlan}
+            />
+          </Field>
+
+          <Field
+            label="Description"
+            htmlFor="plan_description"
+            error={planFormErrors.description}
+            hint="Optional longer description shown on the plan details."
+          >
+            <textarea
+              id="plan_description"
+              className="textarea"
+              rows={3}
+              value={planForm.description}
+              onChange={(event) => updatePlanField('description', event.target.value)}
+              placeholder="Describe who this plan is for and what it includes."
+              maxLength={2000}
+              disabled={creatingPlan}
+            />
+          </Field>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Currency" htmlFor="plan_currency" error={planFormErrors.currency} required>
+              <input
+                id="plan_currency"
+                className="input uppercase tabular-nums"
+                type="text"
+                value={planForm.currency}
+                onChange={(event) =>
+                  updatePlanField('currency', event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3))
+                }
+                placeholder="USD"
+                maxLength={3}
+                disabled={creatingPlan}
+              />
+            </Field>
+            <Field label="Monthly price" htmlFor="plan_monthly_price" error={planFormErrors.monthly_price}>
+              <input
+                id="plan_monthly_price"
+                className="input tabular-nums"
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                value={planForm.monthly_price}
+                onChange={(event) => updatePlanField('monthly_price', event.target.value)}
+                placeholder="Leave blank for custom"
+                disabled={creatingPlan}
+              />
+            </Field>
+            <Field label="Annual price" htmlFor="plan_annual_price" error={planFormErrors.annual_price}>
+              <input
+                id="plan_annual_price"
+                className="input tabular-nums"
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                value={planForm.annual_price}
+                onChange={(event) => updatePlanField('annual_price', event.target.value)}
+                placeholder="Leave blank for custom"
+                disabled={creatingPlan}
+              />
+            </Field>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Trial days" htmlFor="plan_trial_days" error={planFormErrors.trial_days}>
+              <input
+                id="plan_trial_days"
+                className="input tabular-nums"
+                type="number"
+                min="0"
+                max="32767"
+                step="1"
+                inputMode="numeric"
+                value={planForm.trial_days}
+                onChange={(event) => updatePlanField('trial_days', event.target.value)}
+                disabled={creatingPlan}
+              />
+            </Field>
+            <Field
+              label="Display order"
+              htmlFor="plan_display_order"
+              error={planFormErrors.display_order}
+              hint="Lower numbers appear first."
+            >
+              <input
+                id="plan_display_order"
+                className="input tabular-nums"
+                type="number"
+                min="0"
+                max="32767"
+                step="1"
+                inputMode="numeric"
+                value={planForm.display_order}
+                onChange={(event) => updatePlanField('display_order', event.target.value)}
+                disabled={creatingPlan}
+              />
+            </Field>
+            <div className="flex flex-col justify-center pt-1 sm:pt-6">
+              <label
+                htmlFor="plan_featured"
+                className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-medium text-body"
+              >
+                <input
+                  id="plan_featured"
+                  type="checkbox"
+                  className="size-4 rounded border-border-strong accent-indigo-600"
+                  checked={planForm.is_featured}
+                  onChange={(event) => updatePlanField('is_featured', event.target.checked)}
+                  disabled={creatingPlan}
+                />
+                Feature this plan
+              </label>
+              <p className="mt-1 text-xs text-muted">Featured plans are highlighted in the picker.</p>
+            </div>
+          </div>
+
+          <Alert tone="info" title="Draft only">
+            This creates a draft plan with no limits or features. Configure them through the plan API before
+            publishing.
+          </Alert>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(requestDialog)}
+        onClose={closeRequestDialog}
+        title={requestDialogCopy.title}
+        description={requestDialogCopy.description}
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeRequestDialog} disabled={requestBusy}>
+              Cancel
+            </Button>
+            {requestAction === 'approve' ? (
+              <Button icon={CircleCheck} loading={requestBusy} onClick={submitRequestAction}>
+                {requestBusy ? 'Approving…' : 'Approve request'}
+              </Button>
+            ) : requestAction === 'reject' ? (
+              <Button variant="danger" icon={X} loading={requestBusy} onClick={submitRequestAction}>
+                {requestBusy ? 'Rejecting…' : 'Reject request'}
+              </Button>
+            ) : (
+              <Button icon={Zap} loading={requestBusy} onClick={submitRequestAction}>
+                {requestBusy ? 'Activating…' : 'Activate plan'}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {requestDialog && requestTarget ? (
+          <div className="space-y-4">
+            {requestActionError ? (
+              <Alert tone="error" onDismiss={() => setRequestActionError('')}>
+                {requestActionError}
+              </Alert>
+            ) : null}
+
+            <div className="rounded-xl border border-border bg-surface-2/50 p-4">
+              <dl className="space-y-2.5">
+                <DetailRow label="Organization">
+                  <span className="inline-flex items-center gap-2">
+                    <Avatar name={requestTarget.organization_name || 'Organization'} size="xs" />
+                    <span className="truncate">{requestTarget.organization_name || 'Organization'}</span>
+                  </span>
+                </DetailRow>
+                <DetailRow label="Plan">
+                  <Badge tone="indigo">{requestTarget.plan_name || 'Plan'}</Badge>
+                </DetailRow>
+                <DetailRow label="Request type">
+                  <Badge tone={REQUEST_TYPE_TONES[requestTarget.request_type] || 'slate'}>
+                    {humanize(requestTarget.request_type || 'request')}
+                  </Badge>
+                </DetailRow>
+                <DetailRow label="Interval">
+                  <span className="capitalize">{humanize(requestTarget.interval || 'monthly')}</span>
+                </DetailRow>
+                <DetailRow label="Requested by">
+                  <span className="break-all">{requestTarget.requested_by || '—'}</span>
+                </DetailRow>
+                <DetailRow label="Requested at">
+                  <span className="tabular-nums">{formatDateTime(requestTarget.created_at)}</span>
+                </DetailRow>
+              </dl>
+
+              {Array.isArray(requestTarget.usage_conflicts) && requestTarget.usage_conflicts.length ? (
+                <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                    <TriangleAlert size={13} aria-hidden="true" />
+                    Current usage exceeds the requested plan
+                  </div>
+                  <ul className="mt-1.5 space-y-1 text-xs leading-5 text-body">
+                    {requestTarget.usage_conflicts.map((conflict, index) => (
+                      <li
+                        key={`${conflict.resource_code || 'resource'}-${index}`}
+                        className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+                      >
+                        <span>{resourceLabel(conflict.resource_code)}</span>
+                        <span className="tabular-nums text-muted">
+                          <strong className="font-semibold text-heading">{resourceValue(conflict.used, conflict.unit)}</strong>{' '}
+                          used · limit {resourceValue(conflict.limit, conflict.unit)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+
+            {requestAction === 'activate' ? (
+              <>
+                <Field
+                  label="Activation reason"
+                  htmlFor="activation_reason"
+                  hint="Recorded in the subscription history for this organization."
+                  required
+                >
+                  <textarea
+                    id="activation_reason"
+                    className="textarea"
+                    rows={3}
+                    value={activation.reason}
+                    onChange={(event) => {
+                      setActivation((current) => ({ ...current, reason: event.target.value }))
+                      if (requestActionError) setRequestActionError('')
+                    }}
+                    placeholder="e.g. Payment confirmed by finance on invoice #1042"
+                    maxLength={500}
+                    disabled={requestBusy}
+                    data-autofocus
+                  />
+                </Field>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field
+                    label="Access ends (optional)"
+                    htmlFor="activation_ends_at"
+                    hint="Leave blank to default to 30 days for monthly or 365 days for annual plans."
+                  >
+                    <input
+                      id="activation_ends_at"
+                      type="datetime-local"
+                      className="input tabular-nums"
+                      min={toDateTimeLocal()}
+                      value={activation.ends_at}
+                      onChange={(event) => {
+                        setActivation((current) => ({ ...current, ends_at: event.target.value }))
+                        if (requestActionError) setRequestActionError('')
+                      }}
+                      disabled={requestBusy}
+                    />
+                  </Field>
+                  <Field
+                    label="Internal notes (optional)"
+                    htmlFor="activation_notes"
+                    hint="Only visible to platform administrators."
+                  >
+                    <input
+                      id="activation_notes"
+                      type="text"
+                      className="input"
+                      value={activation.notes}
+                      onChange={(event) => setActivation((current) => ({ ...current, notes: event.target.value }))}
+                      placeholder="Reference or handover notes"
+                      maxLength={500}
+                      disabled={requestBusy}
+                    />
+                  </Field>
+                </div>
+
+                <Alert tone="info" title="This is not a payment confirmation">
+                  Activating applies {requestTarget.plan_name || 'the plan'} immediately and replaces the organization's
+                  current active subscription. No charge is recorded in Collab.
+                </Alert>
+              </>
+            ) : (
+              <Field
+                label={requestAction === 'reject' ? 'Rejection note (optional)' : 'Approval note (optional)'}
+                htmlFor="request_note"
+                hint={
+                  requestAction === 'reject'
+                    ? 'Shared with the organization so they understand why the request was rejected.'
+                    : 'Recorded on the request for other platform administrators.'
+                }
+              >
+                <textarea
+                  id="request_note"
+                  className="textarea"
+                  rows={3}
+                  value={requestNote}
+                  onChange={(event) => setRequestNote(event.target.value)}
+                  placeholder={
+                    requestAction === 'reject'
+                      ? 'e.g. Requested limits are not available on your account yet.'
+                      : 'e.g. Verified against invoice #1042.'
+                  }
+                  maxLength={1000}
+                  disabled={requestBusy}
+                />
+              </Field>
+            )}
+          </div>
+        ) : null}
+      </Modal>
+    </div>
+  )
 }
 
-function Stat({ title, value, icon }) { return <article className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex justify-between text-xs text-slate-500"><span>{title}</span><span className="text-indigo-600">{icon}</span></div><strong className="mt-2 block text-2xl text-slate-900">{value}</strong></article> }
-function Panel({ title, children, action }) { return <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><header className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-sm font-bold text-slate-800">{title}</h2>{action}</header>{children}</section> }
-function Empty({ children }) { return <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500">{children}</p> }
-function Table({ headers, children }) { return <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-xs"><thead className="text-[10px] uppercase tracking-wide text-slate-400"><tr>{headers.map((header) => <th key={header} className="pb-2 pr-3">{header}</th>)}</tr></thead><tbody className="divide-y divide-slate-100 text-slate-600">{children}</tbody></table></div> }
-function Modal({ children, close }) { return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" onMouseDown={close}><section className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>{children}</section></div> }
-function Field({ label, value, onChange, required = false, type = 'text' }) { return <label className="block text-xs font-semibold text-slate-600">{label}<input type={type} value={value} onChange={(e) => onChange(e.target.value)} required={required} className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" /></label> }

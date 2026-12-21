@@ -7,8 +7,6 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronRight,
-  CircleCheck,
-  Clock3,
   GitBranch,
   GripVertical,
   ListChecks,
@@ -20,7 +18,6 @@ import {
   Square,
   Square as StopIcon,
   Timer,
-  Trash2,
   Users,
   X,
 } from 'lucide-react'
@@ -37,7 +34,6 @@ import {
   getList,
   humanize,
   todayISO,
-  toDateInput,
   unwrap,
 } from './lib/format'
 import {

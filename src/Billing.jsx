@@ -1,75 +1,2091 @@
-import { useCallback, useEffect, useState } from 'react'
-import { BadgeCheck, Building2, Check, HardDrive, RefreshCw, Users, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowRight,
+  BadgeCheck,
+  Building2,
+  CalendarClock,
+  Check,
+  ChevronRight,
+  CircleCheck,
+  CircleSlash,
+  Clock3,
+  Eye,
+  FolderKanban,
+  Gauge,
+  HardDrive,
+  History,
+  Layers,
+  Lock,
+  Package,
+  Receipt,
+  ReceiptText,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  Sparkles,
+  TriangleAlert,
+  UploadCloud,
+  Users,
+  X,
+  Zap,
+} from 'lucide-react'
 import api from './lib/api'
+import { useOrganization } from './context/OrganizationContext'
+import {
+  Alert,
+  Badge,
+  Button,
+  ConfirmDialog,
+  Drawer,
+  EmptyState,
+  Field,
+  FormActions,
+  IconButton,
+  Modal,
+  PageHeader,
+  ProgressBar,
+  Skeleton,
+  StatusBadge,
+  Tabs,
+  toast,
+} from './components/ui'
+import {
+  clampPercent,
+  cls,
+  errorMessage,
+  formatBytes,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  getList,
+  humanize,
+  unwrap,
+} from './lib/format'
 
-const rows = (data) => data?.results || data?.data || data || []
-const errorText = (error) => error.response?.data?.detail || Object.values(error.response?.data || {}).flat().join(' ') || 'Request failed.'
-const sections = [['overview', 'Overview'], ['plans', 'Plans'], ['usage', 'Usage'], ['profile', 'Billing profile'], ['history', 'History'], ['invoices', 'Invoices']]
+/* ------------------------------------------------------------------ */
+/* Constants & helpers                                                 */
+/* ------------------------------------------------------------------ */
 
-function Panel({ title, children, action }) { return <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"><header className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-bold text-slate-900">{title}</h2>{action}</header>{children}</section> }
-function Empty({ children }) { return <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500">{children}</div> }
+const TABS = [
+  { key: 'overview', label: 'Overview', icon: Gauge },
+  { key: 'plans', label: 'Plans', icon: Package },
+  { key: 'usage', label: 'Usage', icon: Layers },
+  { key: 'profile', label: 'Billing profile', icon: Building2 },
+  { key: 'history', label: 'History', icon: History },
+  { key: 'invoices', label: 'Invoices', icon: ReceiptText },
+]
+
+const SUBSCRIPTION_TONES = {
+  active: 'green',
+  trialing: 'sky',
+  pending_approval: 'amber',
+  pending_payment: 'amber',
+  past_due: 'rose',
+  unpaid: 'rose',
+  paused: 'slate',
+  cancelled: 'rose',
+  expired: 'rose',
+  incomplete: 'slate',
+}
+
+const INVOICE_TONES = {
+  draft: 'slate',
+  issued: 'sky',
+  paid: 'green',
+  void: 'slate',
+  uncollectible: 'rose',
+}
+
+const REQUEST_TONES = {
+  selection: 'indigo',
+  upgrade: 'blue',
+  downgrade: 'amber',
+}
+
+const EVENT_META = {
+  plan_requested: {
+    label: 'Plan requested',
+    icon: Send,
+    tile: 'bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300',
+  },
+  request_approved: {
+    label: 'Request approved',
+    icon: CircleCheck,
+    tile: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+  },
+  request_rejected: {
+    label: 'Request rejected',
+    icon: X,
+    tile: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
+  },
+  cancellation_requested: {
+    label: 'Cancellation requested',
+    icon: CircleSlash,
+    tile: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+  },
+  reactivated: {
+    label: 'Subscription reactivated',
+    icon: RotateCcw,
+    tile: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+  },
+  manually_activated: {
+    label: 'Manually activated',
+    icon: Zap,
+    tile: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+  },
+  replaced_by_manual_activation: {
+    label: 'Replaced by manual activation',
+    icon: RefreshCw,
+    tile: 'bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300',
+  },
+}
+
+const DEFAULT_EVENT_META = {
+  icon: History,
+  tile: 'bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300',
+}
+
+const eventMeta = (event) => {
+  const preset = EVENT_META[event]
+  if (preset) return preset
+  return { ...DEFAULT_EVENT_META, label: humanize(event, 'Subscription update') }
+}
+
+const RESOURCE_META = {
+  employees: {
+    label: 'Team members',
+    icon: Users,
+    tile: 'bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300',
+    description: 'Active employee records. Archived, resigned, and terminated profiles are not counted.',
+  },
+  projects: {
+    label: 'Projects',
+    icon: FolderKanban,
+    tile: 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300',
+    description: 'Projects that have not been archived.',
+  },
+  storage_bytes: {
+    label: 'Storage',
+    icon: HardDrive,
+    tile: 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300',
+    description: 'Documents, document versions, and message attachments.',
+  },
+  upload_size_bytes: {
+    label: 'Max upload size',
+    icon: UploadCloud,
+    tile: 'bg-teal-50 text-teal-600 dark:bg-teal-500/15 dark:text-teal-300',
+    description: 'The largest single file a member can upload.',
+  },
+}
+
+const DEFAULT_RESOURCE = {
+  icon: Layers,
+  tile: 'bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300',
+  description: '',
+}
+
+const resourceMeta = (code) => ({
+  ...DEFAULT_RESOURCE,
+  label: humanize(code, 'Resource'),
+  ...(RESOURCE_META[code] || {}),
+})
+
+const EMPTY_PROFILE = {
+  billing_name: '',
+  contact_name: '',
+  email: '',
+  address: '',
+  country: '',
+  tax_registration_number: '',
+  currency: '',
+}
+
+const PROFILE_LIMITS = {
+  billing_name: 180,
+  contact_name: 180,
+  tax_registration_number: 80,
+  address: 1000,
+}
+
+function normalizeProfile(value) {
+  const source = value && typeof value === 'object' ? value : {}
+  const next = {}
+  for (const key of Object.keys(EMPTY_PROFILE)) {
+    next[key] = source[key] == null ? '' : String(source[key])
+  }
+  return next
+}
+
+function validateProfile(values) {
+  const errors = {}
+  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) {
+    errors.email = 'Enter a valid email address, e.g. billing@company.com.'
+  }
+  if (values.country && !/^[A-Za-z]{2}$/.test(values.country)) {
+    errors.country = 'Use the 2-letter ISO country code, e.g. US.'
+  }
+  if (values.currency && !/^[A-Za-z]{3}$/.test(values.currency)) {
+    errors.currency = 'Use the 3-letter ISO currency code, e.g. USD.'
+  }
+  for (const [key, limit] of Object.entries(PROFILE_LIMITS)) {
+    if (values[key] && values[key].length > limit) {
+      errors[key] = `Keep this under ${formatNumber(limit)} characters.`
+    }
+  }
+  return errors
+}
+
+const isCapResource = (code) => code === 'upload_size_bytes'
+
+function formatResourceValue(value, unit) {
+  if (value == null || value === '') return '—'
+  const number = Number(value)
+  if (!Number.isFinite(number)) return String(value)
+  return unit === 'bytes' ? formatBytes(number) : formatNumber(number)
+}
+
+function usageTone(percent) {
+  if (percent == null) return 'indigo'
+  if (Number(percent) >= 90) return 'rose'
+  if (Number(percent) >= 75) return 'amber'
+  return 'indigo'
+}
+
+function planPrice(plan) {
+  const currency = plan?.currency || 'USD'
+  if (plan?.monthly_price == null || plan?.monthly_price === '') {
+    return {
+      main: 'Custom',
+      suffix: '',
+      hint: 'Tailored pricing — contact your platform administrator for a quote.',
+    }
+  }
+  const monthly = Number(plan.monthly_price)
+  if (!monthly) {
+    return { main: 'Free', suffix: '', hint: 'Free forever. No approval or payment is needed.' }
+  }
+  const annual = plan?.annual_price != null ? Number(plan.annual_price) : null
+  const annualHint = annual ? ` Or ${formatMoney(annual, currency)} per year billed annually.` : ''
+  return {
+    main: formatMoney(monthly, currency),
+    suffix: '/ month',
+    hint: `Billed monthly once a platform administrator activates the plan.${annualHint}`,
+  }
+}
+
+function featureRows(features) {
+  if (Array.isArray(features)) {
+    return features
+      .filter(Boolean)
+      .map((item, index) => ({
+        key: item.code || item.id || `${item.name || 'feature'}-${index}`,
+        label: item.name || humanize(item.code, 'Feature'),
+        description: item.description || '',
+        enabled: item.enabled !== false,
+      }))
+  }
+  return Object.entries(features || {}).map(([code, value]) => ({
+    key: code,
+    label: value?.name || humanize(code, 'Feature'),
+    description: value?.description || '',
+    enabled: Boolean(value?.enabled),
+  }))
+}
+
+/* ------------------------------------------------------------------ */
+/* Presentational building blocks                                      */
+/* ------------------------------------------------------------------ */
+
+function Panel({ title, description, icon: Icon, action, children, className = '', bodyClassName = '' }) {
+  return (
+    <section className={cls('surface flex min-w-0 flex-col p-5 sm:p-6', className)}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          {Icon ? (
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+              <Icon size={17} aria-hidden="true" />
+            </span>
+          ) : null}
+          <div className="min-w-0">
+            <h3 className="card-title">{title}</h3>
+            {description ? <p className="mt-1 text-xs leading-5 text-muted">{description}</p> : null}
+          </div>
+        </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
+      <div className={cls('min-w-0 flex-1', bodyClassName)}>{children}</div>
+    </section>
+  )
+}
+
+function SummaryRow({ label, value, wrap = false }) {
+  return (
+    <div className={cls('gap-4', wrap ? 'block' : 'flex items-baseline justify-between')}>
+      <dt className={cls('text-xs text-muted', wrap && 'mb-1')}>{label}</dt>
+      <dd
+        className={cls(
+          'text-sm font-medium text-heading',
+          wrap ? 'whitespace-pre-line break-words leading-6' : 'min-w-0 truncate text-right',
+          !value && 'font-normal text-muted',
+        )}
+        title={!wrap && value ? value : undefined}
+      >
+        {value || 'Not set'}
+      </dd>
+    </div>
+  )
+}
+
+function FeatureList({ rows, columns = 2, emptyText = 'No features configured.' }) {
+  if (!rows.length) return <p className="text-sm text-muted">{emptyText}</p>
+  return (
+    <ul className={cls('grid gap-x-6 gap-y-2.5', columns === 2 ? 'sm:grid-cols-2' : 'grid-cols-1')}>
+      {rows.map((row) => (
+        <li
+          key={row.key}
+          className={cls('flex items-start gap-2.5 text-sm leading-6', row.enabled ? 'text-body' : 'text-muted')}
+        >
+          {row.enabled ? (
+            <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+              <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+            </span>
+          ) : (
+            <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-surface-2 text-muted">
+              <X size={12} strokeWidth={2.5} aria-hidden="true" />
+            </span>
+          )}
+          <span className="min-w-0">
+            <span className={cls('block', row.enabled && 'font-medium text-heading')}>{row.label}</span>
+            {row.description ? <span className="mt-0.5 block text-xs leading-5 text-muted">{row.description}</span> : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function UsageMeter({ code, item }) {
+  const meta = resourceMeta(code)
+  const Icon = meta.icon
+
+  if (isCapResource(code)) {
+    return (
+      <li className="rounded-xl border border-border bg-surface-2/40 p-3.5">
+        <div className="flex items-start gap-3">
+          <span className={cls('grid size-9 shrink-0 place-items-center rounded-lg', meta.tile)}>
+            <Icon size={17} aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <span className="text-sm font-medium text-heading">{meta.label}</span>
+              <span className="text-sm font-semibold tabular-nums text-heading">
+                {item?.unlimited ? 'Unlimited' : formatResourceValue(item?.limit, item?.unit)}
+              </span>
+            </div>
+            <div className="mt-1 text-[11px] leading-5 text-muted">
+              {meta.description || 'Maximum size allowed for a single file.'}
+            </div>
+          </div>
+        </div>
+      </li>
+    )
+  }
+
+  const percent = item?.percent
+  const tone = usageTone(percent)
+  const limitText = item?.unlimited
+    ? '/ Unlimited'
+    : item?.limit != null
+      ? `/ ${formatResourceValue(item.limit, item.unit)}`
+      : ''
+
+  return (
+    <li className="rounded-xl border border-border bg-surface-2/40 p-3.5">
+      <div className="flex items-start gap-3">
+        <span className={cls('grid size-9 shrink-0 place-items-center rounded-lg', meta.tile)}>
+          <Icon size={17} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            <span className="text-sm font-medium text-heading">{meta.label}</span>
+            <span className="text-xs tabular-nums text-muted">
+              <strong className="font-semibold text-heading">{formatResourceValue(item?.used, item?.unit)}</strong>{' '}
+              {limitText}
+            </span>
+          </div>
+          {percent != null ? (
+            <>
+              <ProgressBar value={clampPercent(percent)} tone={tone} className="mt-2" label={`${meta.label} usage`} />
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] tabular-nums text-muted">
+                <span>{formatNumber(Math.round(Number(percent) * 10) / 10)}% used</span>
+                {Number(percent) >= 100 ? (
+                  <span className="font-semibold text-rose-600 dark:text-rose-400">Limit reached</span>
+                ) : Number(percent) >= 90 ? (
+                  <span className="font-semibold text-rose-600 dark:text-rose-400">Almost full</span>
+                ) : Number(percent) >= 75 ? (
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">Approaching limit</span>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <div className="mt-1.5 text-[11px] leading-5 text-muted">
+              {item?.unlimited ? 'Unlimited on your current plan' : 'No usage limit is set for this resource.'}
+            </div>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function UsageCard({ code, item }) {
+  const meta = resourceMeta(code)
+  const Icon = meta.icon
+
+  if (isCapResource(code)) {
+    return (
+      <article className="surface flex flex-col p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className={cls('grid size-10 shrink-0 place-items-center rounded-lg', meta.tile)}>
+              <Icon size={19} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-base font-semibold text-heading">{meta.label}</h3>
+              <p className="mt-0.5 text-xs leading-5 text-muted">{meta.description}</p>
+            </div>
+          </div>
+          <Badge tone="indigo">Per-file limit</Badge>
+        </div>
+        <div className="mt-5">
+          <div className="kpi-value break-words">
+            {item?.unlimited ? 'Unlimited' : formatResourceValue(item?.limit, item?.unit)}
+          </div>
+          <p className="mt-1 text-xs leading-5 text-muted">
+            {item?.unlimited ? 'Members can upload files of any size.' : 'Maximum size for a single uploaded file.'}
+          </p>
+        </div>
+        <p className="mt-4 border-t border-border pt-3.5 text-xs leading-5 text-muted">
+          This is a per-file cap rather than a running total, so there is no usage bar to track.
+        </p>
+      </article>
+    )
+  }
+
+  const percent = item?.percent
+  const tone = usageTone(percent)
+  const limit = Number(item?.limit)
+  const used = Number(item?.used)
+  const remaining = Number.isFinite(limit) && Number.isFinite(used) ? Math.max(0, limit - used) : null
+
+  return (
+    <article className="surface flex flex-col p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className={cls('grid size-10 shrink-0 place-items-center rounded-lg', meta.tile)}>
+            <Icon size={19} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-heading">{meta.label}</h3>
+            {meta.description ? <p className="mt-0.5 text-xs leading-5 text-muted">{meta.description}</p> : null}
+          </div>
+        </div>
+        {item?.unlimited ? <Badge tone="green">Unlimited</Badge> : null}
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+        <div className="kpi-value break-words">{formatResourceValue(item?.used, item?.unit)}</div>
+        <div className="pb-1 text-xs tabular-nums text-muted">
+          {item?.unlimited
+            ? 'No limit on your plan'
+            : item?.limit != null
+              ? `of ${formatResourceValue(item.limit, item.unit)} included`
+              : 'No limit set'}
+        </div>
+      </div>
+
+      {percent != null ? (
+        <div className="mt-4">
+          <ProgressBar
+            value={clampPercent(percent)}
+            tone={tone}
+            className="!h-2.5"
+            label={`${meta.label} usage`}
+          />
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+            <span className="font-semibold text-heading">
+              {formatNumber(Math.round(Number(percent) * 10) / 10)}% used
+            </span>
+            {Number(percent) >= 100 ? (
+              <Badge tone="rose">Limit reached</Badge>
+            ) : Number(percent) >= 90 ? (
+              <Badge tone="rose">Almost full</Badge>
+            ) : Number(percent) >= 75 ? (
+              <Badge tone="amber">Approaching limit</Badge>
+            ) : remaining != null ? (
+              <span className="text-muted">{formatResourceValue(remaining, item?.unit)} remaining</span>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <p className="mt-4 border-t border-border pt-3.5 text-xs leading-5 text-muted">
+          {item?.unlimited
+            ? 'Your plan does not cap this resource.'
+            : 'Your plan does not define a cap for this resource.'}
+        </p>
+      )}
+    </article>
+  )
+}
+
+function PlanCard({ plan, state, busy, onSelect }) {
+  const price = planPrice(plan)
+  const limits = plan.limits || []
+  const features = featureRows(plan.features || [])
+  const isCurrent = state === 'current'
+  const isPending = state === 'pending'
+  const isDowngradeBlocked = state === 'downgrade'
+  const isFree = plan.code === 'free'
+
+  let label = isFree ? 'Switch to Free' : `Request ${plan.name}`
+  let icon = isFree ? Zap : Send
+  if (isCurrent) {
+    label = 'Current plan'
+    icon = BadgeCheck
+  } else if (isPending) {
+    label = 'Awaiting approval'
+    icon = Clock3
+  } else if (isDowngradeBlocked) {
+    label = 'Contact admin to downgrade'
+    icon = Lock
+  }
+  const disabled = isCurrent || isPending || isDowngradeBlocked || busy
+
+  return (
+    <article
+      className={cls(
+        'surface relative flex min-w-0 flex-col p-5 transition sm:p-6',
+        isCurrent && 'border-indigo-400 ring-2 ring-indigo-500/15 dark:border-indigo-500/60',
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-lg font-semibold tracking-tight text-heading">{plan.name}</h3>
+            {plan.is_featured ? (
+              <Badge tone="indigo">
+                <Sparkles size={12} aria-hidden="true" />
+                Featured
+              </Badge>
+            ) : null}
+            {isCurrent ? (
+              <Badge tone="green" dot>
+                Current plan
+              </Badge>
+            ) : null}
+          </div>
+          {plan.short_description || plan.description ? (
+            <p className="mt-1.5 text-sm leading-6 text-muted">{plan.short_description || plan.description}</p>
+          ) : null}
+        </div>
+        {isCurrent ? (
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+            <BadgeCheck size={19} aria-hidden="true" />
+          </span>
+        ) : null}
+      </div>
+
+      <div className="mt-5 border-y border-border py-4">
+        <div className="flex flex-wrap items-baseline gap-x-1.5">
+          <span className="text-3xl font-bold tracking-tight tabular-nums text-heading">{price.main}</span>
+          {price.suffix ? <span className="text-sm font-medium text-muted">{price.suffix}</span> : null}
+        </div>
+        <p className="mt-1.5 text-xs leading-5 text-muted">{price.hint}</p>
+      </div>
+
+      <div className="mt-4">
+        <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Limits</div>
+        {limits.length ? (
+          <dl className="space-y-2">
+            {limits.map((limit) => (
+              <div
+                key={limit.id || limit.resource_code}
+                className="flex items-baseline justify-between gap-3 text-sm"
+              >
+                <dt className="min-w-0 truncate text-body">{resourceMeta(limit.resource_code).label}</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-heading">
+                  {limit.unlimited ? 'Unlimited' : formatResourceValue(limit.limit_value, limit.unit)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="text-xs text-muted">No limits listed for this plan.</p>
+        )}
+      </div>
+
+      <div className="mt-4">
+        <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Features</div>
+        <FeatureList rows={features} columns={1} emptyText="No features listed for this plan." />
+      </div>
+
+      <div className="mt-auto pt-5">
+        <Button
+          variant={isFree && !isCurrent ? 'secondary' : 'primary'}
+          icon={icon}
+          className="w-full"
+          disabled={disabled}
+          loading={busy}
+          onClick={() => onSelect(plan)}
+        >
+          {label}
+        </Button>
+        {isDowngradeBlocked ? (
+          <p className="mt-2 text-center text-[11px] leading-5 text-muted">
+            Ask a platform administrator to move a paid plan to Free.
+          </p>
+        ) : null}
+        {isPending && !isCurrent ? (
+          <p className="mt-2 text-center text-[11px] leading-5 text-muted">
+            Available after your pending request is reviewed.
+          </p>
+        ) : null}
+      </div>
+    </article>
+  )
+}
+
+function RequestPlanModal({ plan, interval, onIntervalChange, onClose, onConfirm, busy, error }) {
+  const open = Boolean(plan)
+  const currency = plan?.currency || 'USD'
+  const monthly = plan?.monthly_price != null && plan?.monthly_price !== '' ? Number(plan.monthly_price) : null
+  const annual = plan?.annual_price != null && plan?.annual_price !== '' ? Number(plan.annual_price) : null
+  const activeAmount = interval === 'annual' ? annual : monthly
+  const selectedPrice =
+    activeAmount == null
+      ? 'Custom'
+      : activeAmount === 0
+        ? 'Free'
+        : formatMoney(activeAmount, currency)
+
+  const options = [
+    { key: 'monthly', label: 'Monthly', amount: monthly, disabled: monthly == null },
+    { key: 'annual', label: 'Annual', amount: annual, disabled: annual == null },
+  ]
+
+  return (
+    <Modal
+      open={open}
+      onClose={busy ? undefined : onClose}
+      title={plan ? `Request the ${plan.name} plan` : 'Request a plan'}
+      description="Paid plans are activated manually by a platform administrator."
+      size="md"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button icon={Send} loading={busy} onClick={onConfirm}>
+            {busy ? 'Submitting…' : 'Submit request'}
+          </Button>
+        </>
+      }
+    >
+      {plan ? (
+        <div className="space-y-4">
+          {error ? <Alert tone="error">{error}</Alert> : null}
+
+          <div className="rounded-xl border border-border bg-surface-2/50 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-base font-semibold text-heading">{plan.name}</div>
+                <p className="mt-0.5 text-xs leading-5 text-muted">
+                  {plan.short_description || plan.description || 'Review the billing interval before submitting.'}
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <div className="text-xl font-bold tabular-nums text-heading">{selectedPrice}</div>
+                <div className="text-[11px] text-muted">
+                  {activeAmount == null ? 'pricing' : interval === 'annual' ? 'per year' : 'per month'}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4" role="radiogroup" aria-label="Billing interval">
+              <div className="mb-1.5 text-xs font-medium text-muted">Billing interval</div>
+              <div className="grid grid-cols-2 gap-2">
+                {options.map((option) => {
+                  const active = interval === option.key
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={busy || option.disabled}
+                      onClick={() => onIntervalChange(option.key)}
+                      className={cls(
+                        'rounded-lg border px-3 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-50',
+                        active
+                          ? 'border-primary bg-indigo-50/70 ring-2 ring-indigo-500/15 dark:bg-indigo-500/10'
+                          : 'border-border bg-surface hover:border-border-strong',
+                      )}
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className={cls('text-sm font-semibold', active ? 'text-primary' : 'text-heading')}>
+                          {option.label}
+                        </span>
+                        <span
+                          className={cls(
+                            'grid size-4 place-items-center rounded-full border',
+                            active ? 'border-primary bg-primary text-white' : 'border-border-strong text-transparent',
+                          )}
+                          aria-hidden="true"
+                        >
+                          <Check size={10} strokeWidth={3} />
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block text-xs tabular-nums text-muted">
+                        {option.amount == null
+                          ? 'Not offered'
+                          : option.amount === 0
+                            ? 'Free'
+                            : formatMoney(option.amount, currency)}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
+          <Alert tone="info" title="No payment is processed">
+            Submitting sends a request to a platform administrator. No card details are collected, no charge is made,
+            and your current plan stays active until the request is approved and activated.
+          </Alert>
+        </div>
+      ) : null}
+    </Modal>
+  )
+}
+
+function InvoiceDrawer({ invoice, onClose }) {
+  const items = invoice?.items || []
+  const currency = invoice?.currency || 'USD'
+  return (
+    <Drawer
+      open={Boolean(invoice)}
+      onClose={onClose}
+      title={invoice?.invoice_number || 'Invoice'}
+      description={invoice ? `Issued ${formatDate(invoice.issued_at)}` : ''}
+      width="max-w-xl"
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      {invoice ? (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <StatusBadge status={invoice.status} tone={INVOICE_TONES[invoice.status]} />
+            <div className="text-right">
+              <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">Total</div>
+              <div className="text-2xl font-bold tabular-nums text-heading">
+                {formatMoney(invoice.total, currency)}
+              </div>
+            </div>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-surface-2/40 p-4 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-xs text-muted">Issued</dt>
+              <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatDate(invoice.issued_at)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Due</dt>
+              <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatDate(invoice.due_at)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Paid</dt>
+              <dd className="mt-0.5 font-medium tabular-nums text-heading">
+                {invoice.paid_at ? formatDate(invoice.paid_at) : 'Not paid'}
+              </dd>
+            </div>
+          </dl>
+
+          <div>
+            <h4 className="mb-2 text-sm font-semibold text-heading">Line items</h4>
+            {items.length ? (
+              <div className="overflow-hidden rounded-xl border border-border">
+                <div className="overflow-x-auto">
+                  <table className="data-table min-w-[440px]">
+                    <thead>
+                      <tr>
+                        <th>Description</th>
+                        <th className="text-right">Qty</th>
+                        <th className="text-right">Unit price</th>
+                        <th className="text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((item, index) => (
+                        <tr key={`${item.description || 'item'}-${index}`}>
+                          <td className="font-medium text-heading">{item.description || 'Item'}</td>
+                          <td className="text-right tabular-nums">{formatNumber(item.quantity)}</td>
+                          <td className="text-right tabular-nums">{formatMoney(item.unit_price, currency)}</td>
+                          <td className="text-right font-semibold tabular-nums text-heading">
+                            {formatMoney(item.amount, currency)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-border bg-surface-2/40 p-4 text-sm text-muted">
+                No line items were recorded for this invoice.
+              </p>
+            )}
+          </div>
+
+          <dl className="ml-auto max-w-xs space-y-2 text-sm">
+            <div className="flex items-center justify-between gap-6">
+              <dt className="text-muted">Subtotal</dt>
+              <dd className="font-medium tabular-nums text-heading">{formatMoney(invoice.subtotal, currency)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-6">
+              <dt className="text-muted">Tax</dt>
+              <dd className="font-medium tabular-nums text-heading">{formatMoney(invoice.tax_total, currency)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-6 border-t border-border pt-2">
+              <dt className="font-semibold text-heading">Total</dt>
+              <dd className="text-base font-bold tabular-nums text-heading">{formatMoney(invoice.total, currency)}</dd>
+            </div>
+          </dl>
+
+          {invoice.notes ? (
+            <div>
+              <h4 className="mb-1.5 text-sm font-semibold text-heading">Notes</h4>
+              <p className="whitespace-pre-line rounded-xl border border-border bg-surface-2/40 p-4 text-sm leading-6 text-body">
+                {invoice.notes}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </Drawer>
+  )
+}
+
+function BillingSkeleton() {
+  return (
+    <div
+      className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,.7fr)]"
+      aria-busy="true"
+      aria-label="Loading billing information"
+    >
+      {[0, 1].map((column) => (
+        <div key={column} className="min-w-0 space-y-4">
+          {[0, 1].map((card) => (
+            <div key={card} className="surface p-5 sm:p-6">
+              <Skeleton className="h-5 w-36" />
+              <Skeleton className="mt-2 h-3.5 w-52" />
+              <Skeleton className="mt-5 h-8 w-44" />
+              <Skeleton className="mt-4 h-3.5 w-full" />
+              <Skeleton className="mt-2 h-3.5 w-4/5" />
+              <Skeleton className="mt-2 h-3.5 w-3/5" />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Main component                                                      */
+/* ------------------------------------------------------------------ */
 
 export default function Billing() {
+  const { current: organization } = useOrganization()
+  const organizationId = organization?.id ?? null
+
   const [section, setSection] = useState('overview')
-  const [current, setCurrent] = useState(null)
-  const [features, setFeatures] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const [error, setError] = useState('')
+
+  const [subscription, setSubscription] = useState(null)
+  const [entitlements, setEntitlements] = useState({})
   const [pending, setPending] = useState([])
   const [plans, setPlans] = useState([])
   const [usage, setUsage] = useState(null)
   const [history, setHistory] = useState([])
   const [invoices, setInvoices] = useState([])
-  const [profile, setProfile] = useState({})
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    setBusy(true); setError('')
-    const [subscriptionResult, planResult, usageResult, historyResult, profileResult, invoiceResult] = await Promise.allSettled([
-      api.get('/v1/subscriptions/current/'), api.get('/v1/subscriptions/available-plans/'), api.get('/v1/usage/overview/'),
-      api.get('/v1/subscriptions/history/'), api.get('/v1/billing/profile/'), api.get('/v1/billing/invoices/'),
+  const [profile, setProfile] = useState(EMPTY_PROFILE)
+  const [profileBaseline, setProfileBaseline] = useState(EMPTY_PROFILE)
+  const [profileErrors, setProfileErrors] = useState({})
+  const [profileUpdatedAt, setProfileUpdatedAt] = useState(null)
+  const [savingProfile, setSavingProfile] = useState(false)
+
+  const [requestPlan, setRequestPlan] = useState(null)
+  const [requestInterval, setRequestInterval] = useState('monthly')
+  const [requestError, setRequestError] = useState('')
+  const [requesting, setRequesting] = useState(false)
+  const [activatingId, setActivatingId] = useState(null)
+
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelling, setCancelling] = useState(false)
+  const [reactivating, setReactivating] = useState(false)
+
+  const [activeInvoiceId, setActiveInvoiceId] = useState(null)
+
+  const seqRef = useRef(0)
+  const orgIdRef = useRef(organizationId)
+
+  /* ----------------------------- Loader ----------------------------- */
+
+  const load = useCallback(async ({ silent = false } = {}) => {
+    const seq = (seqRef.current += 1)
+    if (!silent) setBusy(true)
+    setError('')
+
+    const results = await Promise.allSettled([
+      api.get('/v1/subscriptions/current/'),
+      api.get('/v1/subscriptions/available-plans/'),
+      api.get('/v1/usage/overview/'),
+      api.get('/v1/subscriptions/history/'),
+      api.get('/v1/billing/profile/'),
+      api.get('/v1/billing/invoices/'),
     ])
-    const failed = [subscriptionResult, planResult, usageResult, historyResult, profileResult, invoiceResult].find((result) => result.status === 'rejected')
-    if (failed) setError(errorText(failed.reason))
-    if (subscriptionResult.status === 'fulfilled') { const value = subscriptionResult.value.data; setCurrent(value.subscription); setFeatures(value.entitlements || {}); setPending(value.pending_requests || []) }
-    if (planResult.status === 'fulfilled') setPlans(rows(planResult.value.data))
-    if (usageResult.status === 'fulfilled') setUsage(usageResult.value.data)
-    if (historyResult.status === 'fulfilled') setHistory(rows(historyResult.value.data))
-    if (profileResult.status === 'fulfilled') setProfile(profileResult.value.data)
-    if (invoiceResult.status === 'fulfilled') setInvoices(rows(invoiceResult.value.data))
+    if (seqRef.current !== seq) return
+
+    const [subRes, planRes, usageRes, historyRes, profileRes, invoiceRes] = results
+    const failed = results.find((result) => result.status === 'rejected')
+    if (failed) {
+      setError(errorMessage(failed.reason, 'Unable to load billing information. Check your permissions and try again.'))
+    }
+
+    if (subRes.status === 'fulfilled') {
+      const value = unwrap(subRes.value.data) || {}
+      setSubscription(value.subscription || null)
+      setEntitlements(value.entitlements && typeof value.entitlements === 'object' ? value.entitlements : {})
+      setPending(Array.isArray(value.pending_requests) ? value.pending_requests : [])
+    }
+    if (planRes.status === 'fulfilled') setPlans(getList(planRes.value.data))
+    if (usageRes.status === 'fulfilled') {
+      const value = unwrap(usageRes.value.data)
+      setUsage(value && typeof value === 'object' ? value : null)
+    }
+    if (historyRes.status === 'fulfilled') setHistory(getList(historyRes.value.data))
+    if (profileRes.status === 'fulfilled') {
+      const value = unwrap(profileRes.value.data) || {}
+      const next = normalizeProfile(value)
+      setProfile(next)
+      setProfileBaseline(next)
+      setProfileUpdatedAt(value.updated_at || null)
+      setProfileErrors({})
+    }
+    if (invoiceRes.status === 'fulfilled') setInvoices(getList(invoiceRes.value.data))
+
+    setLoaded(true)
+    setLoading(false)
     setBusy(false)
   }, [])
-  useEffect(() => { load() }, [load])
 
-  const choosePlan = async (plan) => {
-    if (plan.code !== 'free' && !window.confirm(`Request ${plan.name}? A paid plan remains pending until a platform administrator manually approves and activates it. No payment will be processed.`)) return
-    setBusy(true); setError(''); setNotice('')
-    try { const { data } = await api.post('/v1/subscriptions/select-plan/', { plan: plan.id, interval: 'monthly' }); setNotice(data.status === 'active' ? 'Free plan activated.' : 'Request submitted. This is not a payment confirmation.'); await load() }
-    catch (err) { setError(errorText(err)) } finally { setBusy(false) }
-  }
-  const cancel = async () => {
-    if (!window.confirm('Schedule this subscription to cancel at the end of its current period? Your current access stays active until then.')) return
-    try { await api.post('/v1/subscriptions/cancel/', { at_period_end: true, reason: 'Cancelled by organization administrator' }); setNotice('Cancellation scheduled.'); await load() } catch (err) { setError(errorText(err)) }
-  }
-  const reactivate = async () => { try { await api.post('/v1/subscriptions/reactivate/'); setNotice('Subscription reactivated.'); await load() } catch (err) { setError(errorText(err)) } }
-  const saveProfile = async (event) => { event.preventDefault(); try { const { data } = await api.patch('/v1/billing/profile/', profile); setProfile(data); setNotice('Billing profile saved.') } catch (err) { setError(errorText(err)) } }
+  useEffect(() => {
+    load()
+  }, [load])
 
-  return <main className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-9">
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><div className="text-[10px] font-bold uppercase tracking-[.18em] text-indigo-600">Organization settings</div><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Billing & subscription</h1><p className="mt-1 text-sm text-slate-500">Manage plan access and monitor organization usage.</p></div><button onClick={load} disabled={busy} className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Refresh</button></div>
-    {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}{notice && <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</div>}
-    <div className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200">{sections.map(([key, name]) => <button key={key} onClick={() => setSection(key)} className={`shrink-0 border-b-2 px-3 py-2.5 text-xs font-semibold ${section === key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{name}</button>)}</div>
-    {section === 'overview' && <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,.7fr)]"><Panel title="Current subscription">{current ? <><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-2xl font-bold text-slate-900">{current.plan_name}</div><div className="mt-1 text-xs capitalize text-slate-500">{current.status.replaceAll('_', ' ')} · {current.interval}</div></div><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold capitalize text-emerald-700">{current.status}</span></div><dl className="mt-5 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3"><Info label="Started" value={new Date(current.starts_at).toLocaleDateString()} /><Info label="Renewal" value={current.renewal_at ? new Date(current.renewal_at).toLocaleDateString() : 'No renewal date'} /><Info label="Trial ends" value={current.trial_ends_at ? new Date(current.trial_ends_at).toLocaleDateString() : 'Not on trial'} /></dl>{current.cancel_at_period_end ? <button onClick={reactivate} className="mt-5 rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700">Reactivate subscription</button> : <button onClick={cancel} className="mt-5 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600">Cancel at renewal</button>}</> : <Empty>No active plan is assigned. Contact an organization administrator.</Empty>}</Panel><Panel title="Pending plan requests">{pending.length ? pending.map((row) => <div key={row.id} className="mb-2 rounded-lg border border-amber-200 bg-amber-50 p-3"><div className="text-xs font-bold text-amber-900">{row.plan}</div><div className="mt-1 text-[10px] text-amber-700">{row.request_type} · {row.status.replaceAll('_', ' ')} · No payment has been processed</div>{row.usage_conflicts?.length > 0 && <div className="mt-2 text-[10px] text-amber-800">Limit conflicts: {row.usage_conflicts.map((item) => `${item.resource_code} ${item.used}/${item.limit}`).join(', ')}</div>}</div>) : <Empty>No pending requests.</Empty>}</Panel><Panel title="Plan features"><FeatureList features={features} /></Panel><Panel title="Resource use"><UsageList resources={usage?.resources || {}} /></Panel></div>}
-    {section === 'plans' && <><div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">Paid plans create a pending administrative request. No card or payment processing is configured.</div><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{plans.map((plan) => <article key={plan.id} className={`rounded-xl border bg-white p-5 shadow-sm ${current?.plan === plan.id ? 'border-indigo-400 ring-1 ring-indigo-100' : 'border-slate-200'}`}><div className="flex items-start justify-between"><div><h2 className="text-lg font-bold text-slate-900">{plan.name}</h2><p className="mt-1 text-xs text-slate-500">{plan.short_description}</p></div>{current?.plan === plan.id && <BadgeCheck className="text-indigo-600" size={19} />}</div><div className="my-4 text-2xl font-bold text-slate-900">{plan.monthly_price == null ? 'Contact sales' : plan.monthly_price === '0.00' ? 'Free' : `${plan.currency} ${plan.monthly_price}`}<span className="ml-1 text-xs font-normal text-slate-400">{plan.monthly_price != null && Number(plan.monthly_price) ? '/ month' : ''}</span></div><div className="mb-4 space-y-2 text-xs text-slate-600">{(plan.limits || []).map((limit) => <div key={limit.resource_code} className="flex justify-between"><span className="capitalize">{limit.resource_code.replaceAll('_', ' ')}</span><strong>{limit.unlimited ? 'Unlimited' : limit.unit === 'bytes' ? `${(limit.limit_value / 1024 ** 3).toFixed(limit.limit_value < 1024 ** 3 ? 2 : 0)} GB` : limit.limit_value}</strong></div>)}</div><FeatureList features={Object.fromEntries((plan.features || []).map((feature) => [feature.code, { enabled: feature.enabled }]))} compact /><button disabled={busy || current?.plan === plan.id || pending.length > 0} onClick={() => choosePlan(plan)} className={`mt-5 w-full rounded-lg px-3 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${plan.code === 'free' ? 'border border-slate-200 text-slate-700' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}>{current?.plan === plan.id ? 'Current plan' : plan.code === 'free' ? 'Select Free' : 'Request plan'}</button></article>)}</div></>}
-    {section === 'usage' && <div className="grid gap-4 sm:grid-cols-2">{Object.entries(usage?.resources || {}).map(([code, item]) => <Panel key={code} title={code.replaceAll('_', ' ')}><div className="flex items-end justify-between"><strong className="text-2xl text-slate-900">{formatValue(item.used, item.unit)}</strong><span className="text-xs text-slate-400">{item.unlimited ? 'Unlimited' : `of ${formatValue(item.limit, item.unit)}`}</span></div>{item.percent != null && <QuotaBar percent={item.percent} className={item.percent >= 90 ? 'fill-rose-500' : item.percent >= 75 ? 'fill-amber-500' : 'fill-indigo-500'} />}{item.percent != null && <div className="mt-1 text-right text-[10px] text-slate-400">{item.percent}% used</div>}</Panel>)}</div>}
-    {section === 'profile' && <Panel title="Billing profile"><form onSubmit={saveProfile} className="grid gap-4 sm:grid-cols-2"><Input label="Billing organization" value={profile.billing_name || ''} onChange={(value) => setProfile({ ...profile, billing_name: value })} /><Input label="Billing contact" value={profile.contact_name || ''} onChange={(value) => setProfile({ ...profile, contact_name: value })} /><Input label="Billing email" type="email" value={profile.email || ''} onChange={(value) => setProfile({ ...profile, email: value })} /><Input label="Country code" value={profile.country || ''} onChange={(value) => setProfile({ ...profile, country: value.toUpperCase().slice(0, 2) })} /><Input label="Tax registration number" value={profile.tax_registration_number || ''} onChange={(value) => setProfile({ ...profile, tax_registration_number: value })} /><Input label="Currency" value={profile.currency || ''} onChange={(value) => setProfile({ ...profile, currency: value.toUpperCase().slice(0, 3) })} /><label className="flex flex-col gap-1 text-xs font-semibold text-slate-600 sm:col-span-2">Billing address<textarea value={profile.address || ''} onChange={(e) => setProfile({ ...profile, address: e.target.value })} rows="3" className="rounded-lg border border-slate-200 p-3 text-sm font-normal" /></label><button className="w-fit rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white">Save billing profile</button></form></Panel>}
-    {section === 'history' && <Panel title="Subscription history">{history.length ? <div className="divide-y divide-slate-100">{history.map((row) => <div key={row.id} className="flex flex-wrap items-start justify-between gap-2 py-3"><div><div className="text-xs font-semibold text-slate-800">{row.event.replaceAll('_', ' ')}</div>{row.note && <p className="mt-1 text-xs text-slate-500">{row.note}</p>}</div><time className="text-[10px] text-slate-400">{new Date(row.created_at).toLocaleString()}</time></div>)}</div> : <Empty>No subscription history is available.</Empty>}</Panel>}
-    {section === 'invoices' && <Panel title="Invoice records">{invoices.length ? <div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-xs"><thead className="text-[10px] uppercase text-slate-400"><tr><th className="pb-2">Invoice</th><th className="pb-2">Date</th><th className="pb-2">Status</th><th className="pb-2">Total</th></tr></thead><tbody className="divide-y divide-slate-100">{invoices.map((invoice) => <tr key={invoice.id}><td className="py-3 font-semibold">{invoice.invoice_number}</td><td>{invoice.issued_at ? new Date(invoice.issued_at).toLocaleDateString() : '—'}</td><td className="capitalize">{invoice.status}</td><td>{invoice.currency} {invoice.total}</td></tr>)}</tbody></table></div> : <Empty>No invoices have been issued. Subscription requests do not create or imply payments.</Empty>}</Panel>}
-  </main>
+  /* Reload from scratch when the active organization changes. */
+  useEffect(() => {
+    if (orgIdRef.current === organizationId) return
+    orgIdRef.current = organizationId
+    setSection('overview')
+    setLoaded(false)
+    setLoading(true)
+    setError('')
+    setSubscription(null)
+    setEntitlements({})
+    setPending([])
+    setPlans([])
+    setUsage(null)
+    setHistory([])
+    setInvoices([])
+    setProfile(EMPTY_PROFILE)
+    setProfileBaseline(EMPTY_PROFILE)
+    setProfileErrors({})
+    setProfileUpdatedAt(null)
+    setRequestPlan(null)
+    setRequestError('')
+    setCancelOpen(false)
+    setActiveInvoiceId(null)
+    load()
+  }, [organizationId, load])
+
+  /* ----------------------------- Derived data ----------------------------- */
+
+  const currentPlanId = subscription?.plan ? String(subscription.plan) : null
+
+  const currentPlan = useMemo(
+    () => (currentPlanId ? plans.find((plan) => String(plan.id) === currentPlanId) || null : null),
+    [plans, currentPlanId],
+  )
+
+  const currentIsFree = !subscription || subscription.plan_code === 'free' || currentPlan?.code === 'free'
+  const hasPending = pending.length > 0
+
+  const sortedPlans = useMemo(
+    () =>
+      [...plans].sort(
+        (a, b) =>
+          (Number(a.display_order) || 0) - (Number(b.display_order) || 0) ||
+          String(a.name || '').localeCompare(String(b.name || '')),
+      ),
+    [plans],
+  )
+
+  const resourceEntries = useMemo(() => {
+    const resources = usage?.resources && typeof usage.resources === 'object' ? usage.resources : {}
+    return Object.entries(resources).map(([code, item]) => ({ code, item: item || {} }))
+  }, [usage])
+
+  const featureRowsList = useMemo(() => featureRows(entitlements), [entitlements])
+
+  const dirty = useMemo(() => JSON.stringify(profile) !== JSON.stringify(profileBaseline), [profile, profileBaseline])
+
+  const profileHasDetails = useMemo(
+    () => Object.values(profileBaseline).some((value) => String(value || '').trim()),
+    [profileBaseline],
+  )
+
+  const activeInvoice = useMemo(
+    () =>
+      activeInvoiceId ? invoices.find((invoice) => String(invoice.id) === String(activeInvoiceId)) || null : null,
+    [invoices, activeInvoiceId],
+  )
+
+  const planState = (plan) => {
+    if (currentPlanId && String(plan.id) === currentPlanId) return 'current'
+    if (hasPending) return 'pending'
+    if (plan.code === 'free' && subscription && !currentIsFree) return 'downgrade'
+    return 'available'
+  }
+
+  /* ----------------------------- Handlers ----------------------------- */
+
+  const handleSelectPlan = async (plan) => {
+    const state = planState(plan)
+    if (state !== 'available' || requesting || activatingId) return
+
+    if (plan.code === 'free') {
+      setActivatingId(plan.id)
+      try {
+        const { data } = await api.post('/v1/subscriptions/select-plan/', { plan: plan.id, interval: 'monthly' })
+        const result = unwrap(data) || {}
+        if (result.status === 'active') {
+          toast.success('Free plan activated.')
+        } else {
+          toast.info('Request submitted — awaiting manual approval. No payment was processed.')
+        }
+        await load({ silent: true })
+      } catch (err) {
+        toast.error(errorMessage(err, 'The Free plan could not be activated.'))
+      } finally {
+        setActivatingId(null)
+      }
+      return
+    }
+
+    const annualAllowed = plan.annual_price != null && plan.annual_price !== ''
+    setRequestError('')
+    setRequestInterval(subscription?.interval === 'annual' && annualAllowed ? 'annual' : 'monthly')
+    setRequestPlan(plan)
+  }
+
+  const closeRequestModal = () => {
+    if (requesting) return
+    setRequestPlan(null)
+    setRequestError('')
+  }
+
+  const submitPlanRequest = async () => {
+    if (!requestPlan || requesting) return
+    setRequesting(true)
+    setRequestError('')
+    try {
+      const { data } = await api.post('/v1/subscriptions/select-plan/', {
+        plan: requestPlan.id,
+        interval: requestInterval,
+      })
+      const result = unwrap(data) || {}
+      const conflicts = Array.isArray(result.usage_conflicts) ? result.usage_conflicts : []
+      if (result.status === 'active') {
+        toast.success(`${requestPlan.name} plan activated.`)
+      } else if (conflicts.length) {
+        toast.info(
+          'Request submitted — awaiting manual approval. Some current usage exceeds the requested plan limits.',
+        )
+      } else {
+        toast.success('Request submitted — awaiting manual approval. No payment was processed.')
+      }
+      setRequestPlan(null)
+      setSection('overview')
+      await load({ silent: true })
+    } catch (err) {
+      setRequestError(errorMessage(err, 'The plan request could not be submitted.'))
+    } finally {
+      setRequesting(false)
+    }
+  }
+
+  const openCancelDialog = () => {
+    setCancelReason('')
+    setCancelOpen(true)
+  }
+
+  const closeCancelDialog = () => {
+    if (cancelling) return
+    setCancelOpen(false)
+  }
+
+  const confirmCancel = async () => {
+    if (cancelling) return
+    setCancelling(true)
+    try {
+      await api.post('/v1/subscriptions/cancel/', {
+        at_period_end: true,
+        reason: cancelReason.trim() || 'Cancelled by organization administrator',
+      })
+      toast.success('Cancellation scheduled for the end of the current period.')
+      setCancelOpen(false)
+      await load({ silent: true })
+    } catch (err) {
+      toast.error(errorMessage(err, 'The subscription could not be scheduled for cancellation.'))
+    } finally {
+      setCancelling(false)
+    }
+  }
+
+  const reactivateSubscription = async () => {
+    if (reactivating) return
+    setReactivating(true)
+    try {
+      await api.post('/v1/subscriptions/reactivate/')
+      toast.success('Subscription reactivated. It will renew as usual.')
+      await load({ silent: true })
+    } catch (err) {
+      toast.error(errorMessage(err, 'The subscription could not be reactivated.'))
+    } finally {
+      setReactivating(false)
+    }
+  }
+
+  const updateProfileField = (key, value) => {
+    setProfile((current) => ({ ...current, [key]: value }))
+    setProfileErrors((current) => {
+      if (!current[key]) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+  }
+
+  const resetProfile = () => {
+    if (savingProfile) return
+    setProfile(profileBaseline)
+    setProfileErrors({})
+  }
+
+  const saveProfile = async (event) => {
+    event.preventDefault()
+    if (savingProfile || !dirty) return
+
+    const payload = {}
+    for (const key of Object.keys(EMPTY_PROFILE)) {
+      const value = String(profile[key] ?? '').trim()
+      if (key === 'currency' && !value) continue
+      payload[key] = value
+    }
+
+    const errors = validateProfile(payload)
+    if (Object.keys(errors).length) {
+      setProfileErrors(errors)
+      toast.error('Check the highlighted billing details and try again.')
+      return
+    }
+
+    setSavingProfile(true)
+    setProfileErrors({})
+    try {
+      const { data } = await api.patch('/v1/billing/profile/', payload)
+      const value = unwrap(data) || {}
+      const next = normalizeProfile(value)
+      setProfile(next)
+      setProfileBaseline(next)
+      if (value.updated_at) setProfileUpdatedAt(value.updated_at)
+      toast.success('Billing profile saved.')
+    } catch (err) {
+      toast.error(errorMessage(err, 'The billing profile could not be saved.'))
+      const body = err?.response?.data
+      if (body && typeof body === 'object' && !Array.isArray(body)) {
+        const mapped = {}
+        for (const key of Object.keys(EMPTY_PROFILE)) {
+          const value = body[key]
+          if (Array.isArray(value) && value.length) mapped[key] = String(value[0])
+          else if (typeof value === 'string' && value) mapped[key] = value
+        }
+        if (Object.keys(mapped).length) setProfileErrors(mapped)
+      }
+    } finally {
+      setSavingProfile(false)
+    }
+  }
+
+  /* ----------------------------- Render ----------------------------- */
+
+  const tabItems = TABS.map((item) => {
+    if (item.key === 'history' && history.length) return { ...item, count: history.length }
+    if (item.key === 'invoices' && invoices.length) return { ...item, count: invoices.length }
+    return item
+  })
+
+  let body = null
+
+  if (section === 'overview') {
+    const status = subscription?.status || ''
+    const planName = subscription?.plan_name || currentPlan?.name || 'Current plan'
+    const cancelScheduled = Boolean(subscription?.cancel_at_period_end)
+    const periodEnd = subscription ? formatDate(subscription.ends_at || subscription.renewal_at) : '—'
+
+    body = (
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,.7fr)]">
+        <div className="min-w-0 space-y-4">
+          <Panel
+            title="Current plan"
+            description="The plan and entitlements currently applied to this organization."
+            icon={Sparkles}
+            action={subscription ? <StatusBadge status={status} tone={SUBSCRIPTION_TONES[status]} /> : null}
+          >
+            {subscription ? (
+              <>
+                <div className="flex min-w-0 items-start gap-3.5">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+                    {currentIsFree ? <Zap size={22} aria-hidden="true" /> : <Sparkles size={22} aria-hidden="true" />}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-2xl font-bold tracking-tight text-heading">{planName}</h2>
+                    <p className="mt-1 text-sm leading-6 text-muted">
+                      {currentPlan?.short_description ||
+                        currentPlan?.description ||
+                        (currentIsFree
+                          ? 'Core workspace features at no cost.'
+                          : 'Paid plan activated for this organization.')}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <Badge tone="indigo">{humanize(subscription.interval || 'monthly')} billing</Badge>
+                      {subscription.plan_code ? <Badge tone="slate">{humanize(subscription.plan_code)}</Badge> : null}
+                      {subscription.activation_reason ? (
+                        <Badge tone="slate">{subscription.activation_reason}</Badge>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+
+                {cancelScheduled ? (
+                  <Alert
+                    tone="warning"
+                    title="Scheduled to cancel"
+                    className="mt-5"
+                    action={
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={RotateCcw}
+                        loading={reactivating}
+                        disabled={reactivating}
+                        onClick={reactivateSubscription}
+                        className="shrink-0"
+                      >
+                        Reactivate
+                      </Button>
+                    }
+                  >
+                    Your plan stays active until {periodEnd} and will not renew after that.
+                  </Alert>
+                ) : null}
+
+                <dl className="mt-5 grid gap-4 border-t border-border pt-4 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-muted">Started</dt>
+                    <dd className="mt-1 text-sm font-semibold tabular-nums text-heading">
+                      {formatDate(subscription.starts_at)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">{cancelScheduled ? 'Access ends' : 'Renewal'}</dt>
+                    <dd className="mt-1 text-sm font-semibold tabular-nums text-heading">
+                      {cancelScheduled
+                        ? periodEnd
+                        : subscription.renewal_at
+                          ? formatDate(subscription.renewal_at)
+                          : 'No renewal date'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Trial ends</dt>
+                    <dd className="mt-1 text-sm font-semibold tabular-nums text-heading">
+                      {subscription.trial_ends_at ? formatDate(subscription.trial_ends_at) : 'Not on trial'}
+                    </dd>
+                  </div>
+                </dl>
+
+                {!cancelScheduled ? (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                    <p className="text-xs leading-5 text-muted">
+                      Cancelling keeps your access until the end of the current billing period.
+                    </p>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={CircleSlash}
+                      onClick={openCancelDialog}
+                      className="shrink-0 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                    >
+                      Cancel at renewal
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <EmptyState
+                icon={Package}
+                title="No active plan"
+                description="Your organization doesn't have an active plan assigned yet. Choose a plan to unlock workspace features."
+                action={
+                  <Button icon={ArrowRight} onClick={() => setSection('plans')}>
+                    Browse plans
+                  </Button>
+                }
+                className="py-8"
+              />
+            )}
+          </Panel>
+
+          <Panel
+            title="Plan features"
+            description={
+              subscription ? `What's included with the ${planName} plan.` : 'Features appear once a plan is active.'
+            }
+            icon={Layers}
+          >
+            {featureRowsList.length ? (
+              <FeatureList rows={featureRowsList} columns={2} />
+            ) : (
+              <p className="rounded-xl border border-dashed border-border bg-surface-2/40 px-4 py-5 text-sm leading-6 text-muted">
+                {subscription
+                  ? 'No feature entitlements are configured for this plan yet.'
+                  : 'No plan is active, so no features are enabled yet.'}
+              </p>
+            )}
+          </Panel>
+        </div>
+
+        <div className="min-w-0 space-y-4">
+          <Panel
+            title="Pending requests"
+            description="Plan changes waiting for a platform administrator."
+            icon={Clock3}
+            action={
+              hasPending ? (
+                <Badge tone="amber" dot>
+                  {pending.length} pending
+                </Badge>
+              ) : null
+            }
+          >
+            {hasPending ? (
+              <ul className="space-y-3">
+                {pending.map((request) => {
+                  const conflicts = Array.isArray(request.usage_conflicts) ? request.usage_conflicts : []
+                  return (
+                    <li
+                      key={request.id}
+                      className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-500/30 dark:bg-amber-500/10"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                            <Send size={15} aria-hidden="true" />
+                          </span>
+                          <div className="truncate text-sm font-semibold text-heading">
+                            {request.plan || 'Plan request'}
+                          </div>
+                        </div>
+                        <StatusBadge status={request.status || 'pending'} tone="amber" />
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <Badge tone={REQUEST_TONES[request.request_type] || 'slate'}>
+                          {humanize(request.request_type || 'request')}
+                        </Badge>
+                        <span className="text-[11px] text-muted">No payment has been processed</span>
+                      </div>
+                      {conflicts.length ? (
+                        <div className="mt-3 rounded-lg border border-amber-200/80 bg-surface/70 p-3 dark:border-amber-500/25">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                            <TriangleAlert size={13} aria-hidden="true" />
+                            Current usage exceeds the requested plan
+                          </div>
+                          <ul className="mt-1.5 space-y-1 text-xs leading-5 text-body">
+                            {conflicts.map((conflict, index) => (
+                              <li
+                                key={`${conflict.resource_code || 'resource'}-${index}`}
+                                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+                              >
+                                <span>{resourceMeta(conflict.resource_code).label}</span>
+                                <span className="tabular-nums text-muted">
+                                  <strong className="font-semibold text-heading">
+                                    {formatResourceValue(conflict.used, conflict.unit)}
+                                  </strong>{' '}
+                                  used · limit {formatResourceValue(conflict.limit, conflict.unit)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <div className="flex items-start gap-3 rounded-xl border border-dashed border-border bg-surface-2/40 p-4">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
+                  <CircleCheck size={17} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-heading">Nothing pending</div>
+                  <p className="mt-0.5 text-xs leading-5 text-muted">
+                    Plan requests appear here until a platform administrator reviews them.
+                  </p>
+                </div>
+              </div>
+            )}
+          </Panel>
+
+          <Panel
+            title="Resource use"
+            description={
+              usage?.subscription_status
+                ? `Live usage on the ${humanize(usage.subscription_status)} plan.`
+                : 'Live usage against your plan limits.'
+            }
+            icon={Gauge}
+            action={
+              <Button size="sm" variant="ghost" iconRight={ChevronRight} onClick={() => setSection('usage')}>
+                View all
+              </Button>
+            }
+          >
+            {resourceEntries.length ? (
+              <ul className="space-y-2.5">
+                {resourceEntries.map(({ code, item }) => (
+                  <UsageMeter key={code} code={code} item={item} />
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-xl border border-dashed border-border bg-surface-2/40 px-4 py-5 text-sm leading-6 text-muted">
+                Usage data is not available yet. Refresh to try again.
+              </p>
+            )}
+          </Panel>
+
+          <Panel
+            title="Billing details"
+            description="Used on invoices and billing records."
+            icon={Building2}
+            action={
+              <Button size="sm" variant="ghost" iconRight={ChevronRight} onClick={() => setSection('profile')}>
+                {profileHasDetails ? 'Edit' : 'Add details'}
+              </Button>
+            }
+          >
+            {profileHasDetails ? (
+              <dl className="space-y-2.5">
+                <SummaryRow label="Billing name" value={profileBaseline.billing_name} />
+                <SummaryRow label="Contact" value={profileBaseline.contact_name} />
+                <SummaryRow label="Email" value={profileBaseline.email} />
+                <SummaryRow label="Country" value={profileBaseline.country} />
+                <SummaryRow label="Currency" value={profileBaseline.currency} />
+                {profileBaseline.tax_registration_number ? (
+                  <SummaryRow label="Tax ID" value={profileBaseline.tax_registration_number} />
+                ) : null}
+              </dl>
+            ) : (
+              <div className="rounded-xl border border-dashed border-border bg-surface-2/40 p-4 text-sm leading-6 text-muted">
+                No billing details have been added yet. Add an organization name, contact, and address so records are
+                ready when needed.
+              </div>
+            )}
+          </Panel>
+        </div>
+      </div>
+    )
+  } else if (section === 'plans') {
+    body = (
+      <div>
+        <Alert tone="info" title="Plans are activated manually" className="mb-4">
+          Paid plans create a pending request for a platform administrator. No card is collected and no payment is
+          processed in Collab.
+        </Alert>
+        {hasPending ? (
+          <Alert tone="warning" title="You already have a pending request" className="mb-4">
+            A new plan can be requested once your current request has been reviewed. You can check its status on the
+            Overview tab.
+          </Alert>
+        ) : null}
+
+        {sortedPlans.length ? (
+          <div className="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {sortedPlans.map((plan) => (
+              <PlanCard
+                key={plan.id}
+                plan={plan}
+                state={planState(plan)}
+                busy={activatingId === plan.id}
+                onSelect={handleSelectPlan}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="surface">
+            <EmptyState
+              icon={Package}
+              title="No plans are available"
+              description="No public plans are published yet. Contact your platform administrator to have a plan assigned to your organization."
+            />
+          </div>
+        )}
+      </div>
+    )
+  } else if (section === 'usage') {
+    body = (
+      <div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm leading-6 text-muted">
+            Usage is calculated live from workspace records
+            {usage?.subscription_status ? (
+              <>
+                {' '}
+                on your <span className="font-semibold text-heading">{humanize(usage.subscription_status)}</span> plan
+              </>
+            ) : null}
+            .
+          </p>
+          {hasPending ? (
+            <Badge tone="amber" dot>
+              Plan change pending
+            </Badge>
+          ) : null}
+        </div>
+
+        {resourceEntries.length ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {resourceEntries.map(({ code, item }) => (
+              <UsageCard key={code} code={code} item={item} />
+            ))}
+          </div>
+        ) : (
+          <div className="surface">
+            <EmptyState
+              icon={Gauge}
+              title="No usage data yet"
+              description="Usage appears once a plan with resource limits is active for this organization."
+            />
+          </div>
+        )}
+
+        <p className="mt-4 text-xs leading-5 text-muted">
+          Usage counts active records only: archived, resigned, and terminated employees and archived projects are
+          excluded. Storage includes documents, document versions, and message attachments. Max upload size is a
+          per-file cap, not a running total.
+        </p>
+      </div>
+    )
+  } else if (section === 'profile') {
+    body = (
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Panel
+          title="Billing profile"
+          description="These details appear on invoices and billing records for this organization."
+          icon={Building2}
+        >
+          <form onSubmit={saveProfile} noValidate>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Billing organization"
+                htmlFor="billing_name"
+                error={profileErrors.billing_name}
+                className="sm:col-span-2"
+              >
+                <input
+                  id="billing_name"
+                  className="input"
+                  type="text"
+                  autoComplete="organization"
+                  value={profile.billing_name}
+                  onChange={(event) => updateProfileField('billing_name', event.target.value)}
+                  placeholder="Acme Inc."
+                  disabled={savingProfile}
+                />
+              </Field>
+
+              <Field label="Billing contact" htmlFor="contact_name" error={profileErrors.contact_name}>
+                <input
+                  id="contact_name"
+                  className="input"
+                  type="text"
+                  autoComplete="name"
+                  value={profile.contact_name}
+                  onChange={(event) => updateProfileField('contact_name', event.target.value)}
+                  placeholder="Jane Cooper"
+                  disabled={savingProfile}
+                />
+              </Field>
+
+              <Field
+                label="Billing email"
+                htmlFor="email"
+                error={profileErrors.email}
+                hint="Invoices and billing notices are addressed here."
+              >
+                <input
+                  id="email"
+                  className="input"
+                  type="email"
+                  autoComplete="email"
+                  value={profile.email}
+                  onChange={(event) => updateProfileField('email', event.target.value)}
+                  placeholder="billing@acme.com"
+                  disabled={savingProfile}
+                />
+              </Field>
+
+              <Field
+                label="Country code"
+                htmlFor="country"
+                error={profileErrors.country}
+                hint="2-letter ISO code, e.g. US."
+              >
+                <input
+                  id="country"
+                  className="input uppercase tabular-nums"
+                  type="text"
+                  autoComplete="country"
+                  maxLength={2}
+                  value={profile.country}
+                  onChange={(event) =>
+                    updateProfileField('country', event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2))
+                  }
+                  placeholder="US"
+                  disabled={savingProfile}
+                />
+              </Field>
+
+              <Field
+                label="Currency"
+                htmlFor="currency"
+                error={profileErrors.currency}
+                hint="3-letter ISO code, e.g. USD."
+              >
+                <input
+                  id="currency"
+                  className="input uppercase tabular-nums"
+                  type="text"
+                  maxLength={3}
+                  value={profile.currency}
+                  onChange={(event) =>
+                    updateProfileField(
+                      'currency',
+                      event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3),
+                    )
+                  }
+                  placeholder="USD"
+                  disabled={savingProfile}
+                />
+              </Field>
+
+              <Field
+                label="Tax registration number"
+                htmlFor="tax_registration_number"
+                error={profileErrors.tax_registration_number}
+                className="sm:col-span-2"
+              >
+                <input
+                  id="tax_registration_number"
+                  className="input"
+                  type="text"
+                  value={profile.tax_registration_number}
+                  onChange={(event) => updateProfileField('tax_registration_number', event.target.value)}
+                  placeholder="Optional"
+                  disabled={savingProfile}
+                />
+              </Field>
+
+              <Field label="Billing address" htmlFor="address" error={profileErrors.address} className="sm:col-span-2">
+                <textarea
+                  id="address"
+                  className="textarea"
+                  rows={3}
+                  value={profile.address}
+                  onChange={(event) => updateProfileField('address', event.target.value)}
+                  placeholder="Street, city, state, postal code"
+                  disabled={savingProfile}
+                />
+              </Field>
+            </div>
+
+            {dirty ? (
+              <FormActions
+                onCancel={resetProfile}
+                cancelLabel="Discard changes"
+                submitLabel="Save changes"
+                busy={savingProfile}
+              />
+            ) : (
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+                  <CircleCheck size={14} className="text-success" aria-hidden="true" />
+                  {profileUpdatedAt
+                    ? `All changes saved · Last updated ${formatDateTime(profileUpdatedAt)}`
+                    : 'All changes saved'}
+                </span>
+              </div>
+            )}
+          </form>
+        </Panel>
+
+        <div className="min-w-0 space-y-4">
+          <Panel
+            title="Billing summary"
+            description="How your organization will appear on billing records."
+            icon={Receipt}
+          >
+            <dl className="space-y-2.5">
+              <SummaryRow
+                label="Billing name"
+                value={profile.billing_name || profileBaseline.billing_name || organization?.name || ''}
+              />
+              <SummaryRow label="Contact" value={profile.contact_name || profileBaseline.contact_name} />
+              <SummaryRow label="Email" value={profile.email || profileBaseline.email} />
+              <SummaryRow label="Country" value={profile.country || profileBaseline.country} />
+              <SummaryRow label="Currency" value={profile.currency || profileBaseline.currency} />
+              <SummaryRow
+                label="Tax registration"
+                value={profile.tax_registration_number || profileBaseline.tax_registration_number}
+              />
+              <div className="border-t border-border pt-2.5">
+                <SummaryRow
+                  label="Billing address"
+                  value={profile.address || profileBaseline.address || ''}
+                  wrap
+                />
+              </div>
+            </dl>
+            {dirty ? (
+              <p className="mt-4 flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                <TriangleAlert size={13} className="shrink-0" aria-hidden="true" />
+                You have unsaved changes. The summary updates after you save.
+              </p>
+            ) : null}
+          </Panel>
+
+          <Alert tone="info" title="No payment processing is configured">
+            Plan requests are reviewed and activated manually by a platform administrator. Collab does not store card
+            details or charge organizations directly.
+          </Alert>
+        </div>
+      </div>
+    )
+  } else if (section === 'history') {
+    body = (
+      <Panel
+        title="Subscription history"
+        description="Plan requests, approvals, cancellations, and activations recorded for this organization."
+        icon={History}
+      >
+        {history.length ? (
+          <ol>
+            {history.map((row, index) => {
+              const meta = eventMeta(row.event)
+              const Icon = meta.icon
+              const newPlan = row.new_value && typeof row.new_value === 'object' ? row.new_value.plan : null
+              const previousPlan =
+                row.previous_value && typeof row.previous_value === 'object' ? row.previous_value.plan : null
+              return (
+                <li key={row.id ?? index} className="relative flex gap-3.5 pb-5 last:pb-0">
+                  {index < history.length - 1 ? (
+                    <span
+                      className="absolute bottom-0 left-[17px] top-9 w-px bg-border"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span
+                    className={cls(
+                      'relative z-10 grid size-9 shrink-0 place-items-center rounded-full ring-4 ring-surface',
+                      meta.tile,
+                    )}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1 pt-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-heading">{meta.label}</span>
+                        {newPlan ? <Badge tone="indigo">{humanize(newPlan)} plan</Badge> : null}
+                        {previousPlan && previousPlan !== newPlan ? (
+                          <Badge tone="slate">from {humanize(previousPlan)}</Badge>
+                        ) : null}
+                      </div>
+                      <time
+                        className="inline-flex items-center gap-1.5 text-xs tabular-nums text-muted"
+                        dateTime={row.created_at || undefined}
+                      >
+                        <CalendarClock size={12} aria-hidden="true" />
+                        {formatDateTime(row.created_at)}
+                      </time>
+                    </div>
+                    {row.note ? <p className="mt-1.5 text-sm leading-6 text-body">{row.note}</p> : null}
+                    {row.actor__email ? (
+                      <div className="mt-1.5 text-xs text-muted">
+                        By <span className="font-medium text-body">{row.actor__email}</span>
+                      </div>
+                    ) : null}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        ) : (
+          <EmptyState
+            icon={History}
+            title="No history yet"
+            description="Plan requests, approvals, cancellations, and activations will appear here as they happen."
+            className="py-8"
+          />
+        )}
+      </Panel>
+    )
+  } else if (section === 'invoices') {
+    body = (
+      <Panel
+        title="Invoices"
+        description="Invoices issued to this organization. Subscription requests do not create or imply payments."
+        icon={ReceiptText}
+        action={
+          invoices.length ? (
+            <Badge tone="slate">
+              {invoices.length} {invoices.length === 1 ? 'invoice' : 'invoices'}
+            </Badge>
+          ) : null
+        }
+      >
+        {invoices.length ? (
+          <>
+            <div className="table-shell hidden md:block">
+              <div className="overflow-x-auto">
+                <table className="data-table min-w-[720px]">
+                  <thead>
+                    <tr>
+                      <th>Invoice</th>
+                      <th>Issued</th>
+                      <th>Due</th>
+                      <th>Status</th>
+                      <th className="text-right">Total</th>
+                      <th className="w-12">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invoices.map((invoice) => (
+                      <tr key={invoice.id} className="cursor-pointer" onClick={() => setActiveInvoiceId(invoice.id)}>
+                        <td>
+                          <button
+                            type="button"
+                            className="text-left font-semibold text-heading transition hover:text-primary"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setActiveInvoiceId(invoice.id)
+                            }}
+                          >
+                            {invoice.invoice_number || 'Invoice'}
+                          </button>
+                        </td>
+                        <td className="tabular-nums">{formatDate(invoice.issued_at)}</td>
+                        <td className="tabular-nums">{formatDate(invoice.due_at)}</td>
+                        <td>
+                          <StatusBadge status={invoice.status} tone={INVOICE_TONES[invoice.status]} />
+                        </td>
+                        <td className="text-right font-semibold tabular-nums text-heading">
+                          {formatMoney(invoice.total, invoice.currency)}
+                        </td>
+                        <td className="text-right">
+                          <IconButton
+                            icon={Eye}
+                            label={`View invoice ${invoice.invoice_number || ''}`.trim()}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setActiveInvoiceId(invoice.id)
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <ul className="space-y-3 md:hidden">
+              {invoices.map((invoice) => (
+                <li key={invoice.id}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveInvoiceId(invoice.id)}
+                    className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface-2/40 p-4 text-left transition hover:border-border-strong hover:bg-surface-2"
+                  >
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+                      <ReceiptText size={18} aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-heading">
+                          {invoice.invoice_number || 'Invoice'}
+                        </span>
+                        <StatusBadge status={invoice.status} tone={INVOICE_TONES[invoice.status]} />
+                      </span>
+                      <span className="mt-1 block text-xs tabular-nums text-muted">
+                        Issued {formatDate(invoice.issued_at)}
+                        {invoice.due_at ? ` · Due ${formatDate(invoice.due_at)}` : ''}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block text-sm font-bold tabular-nums text-heading">
+                        {formatMoney(invoice.total, invoice.currency)}
+                      </span>
+                      <ChevronRight size={16} className="ml-auto mt-1 text-muted" aria-hidden="true" />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <EmptyState
+            icon={ReceiptText}
+            title="No invoices yet"
+            description="No invoices have been issued. Subscription requests are reviewed manually and do not create or imply payments."
+            className="py-8"
+          />
+        )}
+      </Panel>
+    )
+  }
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="Organization settings"
+        title="Billing & subscription"
+        description="Manage your organization's plan, monitor resource usage, and keep billing details up to date. Plan changes are reviewed and activated manually by a platform administrator."
+        actions={
+          <Button variant="secondary" icon={RefreshCw} loading={busy} disabled={busy || loading} onClick={() => load()}>
+            Refresh
+          </Button>
+        }
+      />
+
+      <Tabs items={tabItems} value={section} onChange={setSection} className="mb-5" ariaLabel="Billing sections" />
+
+      {error ? (
+        <Alert
+          tone="error"
+          className="mb-4"
+          onDismiss={() => setError('')}
+          action={
+            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => load()} className="shrink-0">
+              Retry
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      ) : null}
+
+      {!loaded && loading ? (
+        <BillingSkeleton />
+      ) : (
+        <div className={cls('transition-opacity duration-200', busy && loaded ? 'opacity-60' : '')} aria-busy={busy}>
+          {body}
+        </div>
+      )}
+
+      <RequestPlanModal
+        plan={requestPlan}
+        interval={requestInterval}
+        onIntervalChange={setRequestInterval}
+        onClose={closeRequestModal}
+        onConfirm={submitPlanRequest}
+        busy={requesting}
+        error={requestError}
+      />
+
+      <ConfirmDialog
+        open={cancelOpen}
+        onClose={closeCancelDialog}
+        onConfirm={confirmCancel}
+        title="Cancel at renewal?"
+        description={
+          subscription
+            ? `Your ${subscription.plan_name || 'current'} plan stays active until ${formatDate(
+                subscription.ends_at || subscription.renewal_at,
+              )}. After that, the subscription will not renew.`
+            : ''
+        }
+        confirmLabel="Schedule cancellation"
+        cancelLabel="Keep plan"
+        tone="danger"
+        busy={cancelling}
+      >
+        <div className="mt-4">
+          <Field
+            label="Reason (optional)"
+            htmlFor="cancel_reason"
+            hint="Shared with platform administrators to help them process the request."
+          >
+            <textarea
+              id="cancel_reason"
+              className="textarea"
+              rows={3}
+              value={cancelReason}
+              onChange={(event) => setCancelReason(event.target.value)}
+              placeholder="e.g. Project completed"
+              maxLength={500}
+              disabled={cancelling}
+            />
+          </Field>
+        </div>
+      </ConfirmDialog>
+
+      <InvoiceDrawer invoice={activeInvoice} onClose={() => setActiveInvoiceId(null)} />
+    </div>
+  )
 }
 
-function Info({ label, value }) { return <div><dt className="text-[10px] uppercase tracking-wide text-slate-400">{label}</dt><dd className="mt-1 text-xs font-semibold text-slate-700">{value}</dd></div> }
-function Input({ label, value, onChange, type = 'text' }) { return <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">{label}<input type={type} value={value} onChange={(e) => onChange(e.target.value)} className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-normal text-slate-800 outline-none focus:border-indigo-400" /></label> }
-function FeatureList({ features, compact = false }) { const entries = Object.entries(features || {}); return entries.length ? <div className={`grid ${compact ? 'grid-cols-1 gap-1.5' : 'grid-cols-1 gap-2 sm:grid-cols-2'}`}>{entries.map(([code, value]) => <div key={code} className={`flex items-center gap-2 text-xs ${value?.enabled ? 'text-slate-600' : 'text-slate-400'}`}>{value?.enabled ? <Check className="shrink-0 text-emerald-600" size={13} /> : <X className="shrink-0" size={13} />}<span className="capitalize">{code.replaceAll('.', ' ').replaceAll('_', ' ')}</span></div>)}</div> : <p className="text-xs text-slate-400">No features configured.</p> }
-function UsageList({ resources }) { const entries = Object.entries(resources); return entries.length ? <div className="space-y-3">{entries.map(([code, row]) => <div key={code} className="flex items-center gap-3"><span className="text-indigo-600">{code.includes('storage') ? <HardDrive size={16} /> : code === 'employees' ? <Users size={16} /> : <Building2 size={16} />}</span><div className="min-w-0 flex-1"><div className="flex justify-between text-xs"><span className="capitalize text-slate-600">{code.replaceAll('_', ' ')}</span><strong className="text-slate-700">{formatValue(row.used, row.unit)}{row.unlimited ? ' / ∞' : ` / ${formatValue(row.limit, row.unit)}`}</strong></div>{row.percent != null && <QuotaBar percent={row.percent} className="fill-indigo-500" compact />}</div></div>)}</div> : <Empty>Usage data is not available.</Empty> }
-function QuotaBar({ percent, className, compact = false }) { return <svg aria-label={`${percent}% used`} role="img" viewBox="0 0 100 4" preserveAspectRatio="none" className={`${compact ? 'mt-1 h-1.5' : 'mt-3 h-2'} w-full overflow-hidden rounded-full bg-slate-100`}><rect x="0" y="0" width={Math.min(Number(percent), 100)} height="4" className={className} /></svg> }
-function formatValue(value, unit) { if (value == null) return '—'; if (unit === 'bytes') return `${(Number(value) / 1024 ** 3).toFixed(2)} GB`; return Number(value).toLocaleString() }

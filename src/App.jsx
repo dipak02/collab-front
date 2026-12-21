@@ -257,6 +257,14 @@ function AuthPage({ register = false }) {
 
   const passwordValue = watch('password') || ''
 
+  const passwordStrength = useMemo(() => {
+    let score = 0
+    if (passwordValue.length >= 10) score += 1
+    if (/[A-Z]/.test(passwordValue) && /[a-z]/.test(passwordValue)) score += 1
+    if (/\d/.test(passwordValue) || /[^A-Za-z0-9]/.test(passwordValue)) score += 1
+    return score
+  }, [passwordValue])
+
   if (!authLoading && user && !registered) return <Navigate to={from} replace />
 
   const submit = async (values) => {
@@ -284,14 +292,6 @@ function AuthPage({ register = false }) {
       setBusy(false)
     }
   }
-
-  const passwordStrength = useMemo(() => {
-    let score = 0
-    if (passwordValue.length >= 10) score += 1
-    if (/[A-Z]/.test(passwordValue) && /[a-z]/.test(passwordValue)) score += 1
-    if (/\d/.test(passwordValue) || /[^A-Za-z0-9]/.test(passwordValue)) score += 1
-    return score
-  }, [passwordValue])
 
   if (registered) {
     return (

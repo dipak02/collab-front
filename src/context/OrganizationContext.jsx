@@ -11,7 +11,6 @@ export function OrganizationProvider({ children }) {
   const [current, setCurrent] = useState(null)
   const [loading, setLoading] = useState(false)
   const [loadedFor, setLoadedFor] = useState(null)
-  const userId = user?.id ?? null
 
   const refresh = useCallback(async (preferredId) => {
     if (!user) {
