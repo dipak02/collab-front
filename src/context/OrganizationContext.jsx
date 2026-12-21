@@ -20,6 +20,19 @@ export function OrganizationProvider({ children }) {
       setLoadedFor(null)
       return []
     }
+    if (user.is_superuser) {
+      setOrganizations([])
+      setCurrent(null)
+      setCurrentOrganization(null)
+      try {
+        localStorage.removeItem('currentOrganizationId')
+      } catch {
+        /* storage unavailable */
+      }
+      setLoadedFor(user.id)
+      setLoading(false)
+      return []
+    }
     setLoading(true)
     try {
       const { data } = await api.get('/organizations/')

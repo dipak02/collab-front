@@ -402,6 +402,7 @@ function EmployeeFormModal({ onClose, onCreated }) {
   const [departments, setDepartments] = useState([])
   const [employees, setEmployees] = useState([])
   const [form, setForm] = useState({
+    account_type: 'employee',
     email: '',
     first_name: '',
     last_name: '',
@@ -437,7 +438,7 @@ function EmployeeFormModal({ onClose, onCreated }) {
       setError('Enter the registered email address of the employee.')
       return
     }
-    if (!form.job_title.trim()) {
+    if (form.account_type === 'employee' && !form.job_title.trim()) {
       setError('Enter a job title.')
       return
     }
@@ -447,7 +448,7 @@ function EmployeeFormModal({ onClose, onCreated }) {
         '/v1/employees/',
         compact({ ...form, email: form.email.trim().toLowerCase(), job_title: form.job_title.trim() }),
       )
-      toast.success('Employee added to the organization.')
+      toast.success(form.account_type === 'client' ? 'Client account added to the organization.' : 'Employee added to the organization.')
       onCreated()
     } catch (err) {
       setError(errorMessage(err, 'Could not add this employee.'))
@@ -460,14 +461,20 @@ function EmployeeFormModal({ onClose, onCreated }) {
     <Modal
       open
       onClose={busy ? undefined : onClose}
-      title="Add employee"
-      description="Create an employee profile for a registered Collab user. They need an existing account with this email."
+      title={form.account_type === 'client' ? 'Create client account' : 'Add employee'}
+      description="Create an employee or client account in this organization. New accounts receive a temporary password by email and must change it at first sign in."
       size="lg"
     >
       <ErrorAlert message={error} onDismiss={() => setError('')} />
       <form onSubmit={submit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Registered user email" htmlFor="emp-email" required className="sm:col-span-2">
+          <Field label="Account type" htmlFor="emp-account-type" required className="sm:col-span-2">
+            <select id="emp-account-type" className="select" value={form.account_type} onChange={set('account_type')}>
+              <option value="employee">Employee</option>
+              <option value="client">Client</option>
+            </select>
+          </Field>
+          <Field label="Email address" htmlFor="emp-email" required className="sm:col-span-2">
             <input id="emp-email" type="email" className="input" placeholder="teammate@company.com" value={form.email} onChange={set('email')} autoComplete="off" />
           </Field>
           <Field label="First name" htmlFor="emp-first">
@@ -476,6 +483,7 @@ function EmployeeFormModal({ onClose, onCreated }) {
           <Field label="Last name" htmlFor="emp-last">
             <input id="emp-last" className="input" placeholder="Lovelace" value={form.last_name} onChange={set('last_name')} />
           </Field>
+          {form.account_type === 'employee' ? <>
           <Field label="Job title" htmlFor="emp-title" required>
             <input id="emp-title" className="input" placeholder="Product Designer" value={form.job_title} onChange={set('job_title')} />
           </Field>
@@ -522,8 +530,9 @@ function EmployeeFormModal({ onClose, onCreated }) {
           <Field label="Work location" htmlFor="emp-loc" className="sm:col-span-2">
             <input id="emp-loc" className="input" placeholder="City or office" value={form.work_location} onChange={set('work_location')} />
           </Field>
+          </> : <p className="sm:col-span-2 text-sm text-muted">Client accounts receive organization access without an employee profile.</p>}
         </div>
-        <FormActions onCancel={onClose} busy={busy} submitLabel="Add employee" />
+        <FormActions onCancel={onClose} busy={busy} submitLabel={form.account_type === 'client' ? 'Create client account' : 'Add employee'} />
       </form>
     </Modal>
   )

@@ -62,7 +62,7 @@ import Projects from './Projects'
 import Documents from './Documents'
 import Analytics from './Analytics'
 import Billing from './Billing'
-import PlatformAdmin, { PlatformAdminLogin } from './PlatformAdmin'
+import PlatformAdmin from './PlatformAdmin'
 
 /* ------------------------------------------------------------------ */
 /* Schemas                                                             */
@@ -77,6 +77,7 @@ const registerSchema = z
   .object({
     first_name: z.string().trim().min(1, 'First name is required'),
     last_name: z.string().trim().min(1, 'Last name is required'),
+    organization_name: z.string().trim().min(2, 'Organization name is required'),
     email: z.string().min(1, 'Enter your email address').email('Enter a valid email address'),
     password: z.string().min(10, 'Use at least 10 characters'),
     password_confirm: z.string().min(1, 'Confirm your password'),
@@ -197,8 +198,8 @@ function AuthLayout({ children, footer }) {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,rgba(79,70,229,0.10),transparent_65%)]" aria-hidden="true" />
         <header className="relative flex items-center justify-between px-5 py-5 lg:hidden">
           <Logo to="/login" />
-          <Link to="/platform-admin/login" className="text-xs font-semibold text-muted transition hover:text-primary">
-            Platform admin
+          <Link to="/login" className="text-xs font-semibold text-muted transition hover:text-primary">
+            Sign in
           </Link>
         </header>
         <main className="relative flex flex-1 items-center justify-center px-4 py-6 sm:px-8 lg:px-12">
@@ -211,8 +212,8 @@ function AuthLayout({ children, footer }) {
               <span className="text-border-strong">·</span>
               <span>Secure session authentication</span>
               <span className="hidden text-border-strong sm:inline">·</span>
-              <Link to="/platform-admin/login" className="hidden font-medium text-muted transition hover:text-primary sm:inline">
-                Platform admin
+              <Link to="/login" className="hidden font-medium text-muted transition hover:text-primary sm:inline">
+                Sign in
               </Link>
             </span>
           )}
@@ -251,7 +252,7 @@ function AuthPage({ register = false }) {
     resolver: zodResolver(schema),
     mode: 'onTouched',
     defaultValues: register
-      ? { first_name: '', last_name: '', email: '', password: '', password_confirm: '', accept_terms: false }
+      ? { first_name: '', last_name: '', organization_name: '', email: '', password: '', password_confirm: '', accept_terms: false }
       : { email: '', password: '' },
   })
 
@@ -265,7 +266,7 @@ function AuthPage({ register = false }) {
     return score
   }, [passwordValue])
 
-  if (!authLoading && user && !registered) return <Navigate to={from} replace />
+  if (!authLoading && user && !registered) return <Navigate to={user.is_superuser ? '/super-admin/dashboard' : from} replace />
 
   const submit = async (values) => {
     setError('')
@@ -275,6 +276,7 @@ function AuthPage({ register = false }) {
         await signup({
           first_name: values.first_name,
           last_name: values.last_name,
+          organization_name: values.organization_name,
           email: values.email,
           password: values.password,
           password_confirm: values.password_confirm,
@@ -288,7 +290,10 @@ function AuthPage({ register = false }) {
           return
         }
         toast.success(`Welcome back, ${profile?.first_name || 'there'}!`)
-        navigate(from, { replace: true })
+        const target = profile?.is_superuser
+          ? (typeof from === 'string' && from.startsWith('/super-admin') ? from : '/super-admin/dashboard')
+          : from
+        navigate(target, { replace: true })
       }
     } catch (err) {
       setError(errorMessage(err, register ? 'Unable to create your account. Please try again.' : 'Unable to sign in. Check your details and try again.'))
@@ -306,7 +311,7 @@ function AuthPage({ register = false }) {
           </span>
           <h1 className="mt-5 text-2xl font-bold tracking-tight text-heading">Your account is ready</h1>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">
-            We&apos;ve created your Collab account. Sign in to create or join your first workspace.
+            Your business owner account and organization are ready. Sign in to open your workspace.
           </p>
           <Link to="/login" className="btn btn-primary btn-lg mt-6 w-full">
             Continue to sign in <ArrowRight size={17} aria-hidden="true" />
@@ -353,6 +358,10 @@ function AuthPage({ register = false }) {
               </Field>
             </div>
           ) : null}
+
+          {register ? <Field label="Organization name" htmlFor="organization_name" error={errors.organization_name} required>
+            <input id="organization_name" className="input" autoComplete="organization" placeholder="Acme Studio" {...bind('organization_name')} />
+          </Field> : null}
 
           <Field label="Work email" htmlFor="email" error={errors.email} required>
             <input id="email" type="email" className="input" autoComplete="email" placeholder="you@company.com" {...bind('email')} />
@@ -687,7 +696,7 @@ function ResetPassword() {
 /* Route guard                                                         */
 /* ------------------------------------------------------------------ */
 
-function Protected({ children, redirect = '/login' }) {
+function Protected({ children, redirect = '/login', requireSuperuser = false, denySuperuser = false }) {
   const { user, loading } = useAuth()
   const location = useLocation()
   if (loading) {
@@ -705,6 +714,8 @@ function Protected({ children, redirect = '/login' }) {
     )
   }
   if (!user) return <Navigate to={redirect} replace state={{ from: location.pathname + location.search }} />
+  if (requireSuperuser && !user.is_superuser) return <Navigate to="/app" replace />
+  if (denySuperuser && user.is_superuser) return <Navigate to="/super-admin/dashboard" replace />
   return children
 }
 
@@ -1247,19 +1258,21 @@ function Root() {
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/force-change-password" element={<ForceChangePasswordPage />} />
-            <Route path="/platform-admin/login" element={<PlatformAdminLogin />} />
+            <Route path="/super-admin/login" element={<Navigate to="/login" replace />} />
+            <Route path="/platform-admin/login" element={<Navigate to="/login" replace />} />
             <Route
-              path="/platform-admin/:section?"
+              path="/super-admin/:section?"
               element={
-                <Protected redirect="/platform-admin/login">
+                <Protected redirect="/login" requireSuperuser>
                   <PlatformAdmin />
                 </Protected>
               }
             />
+            <Route path="/platform-admin/:section?" element={<Navigate to="/super-admin/dashboard" replace />} />
             <Route
               path="/app/:section?"
               element={
-                <Protected>
+                <Protected denySuperuser>
                   <AppShell />
                 </Protected>
               }

@@ -74,11 +74,24 @@ import {
 /* ------------------------------------------------------------------ */
 
 const SECTIONS = [
-  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, description: 'Platform overview' },
-  { key: 'organizations', label: 'Organizations', icon: Building2, description: 'Accounts and access' },
-  { key: 'plans', label: 'Plans', icon: Package, description: 'Catalog and pricing' },
-  { key: 'requests', label: 'Requests', icon: CreditCard, description: 'Manual approvals' },
-  { key: 'usage', label: 'Usage', icon: Gauge, description: 'Resource oversight' },
+  { group: 'OVERVIEW', key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, description: 'Platform overview' },
+  { group: 'PLATFORM MANAGEMENT', key: 'organizations', label: 'Organizations', icon: Building2, description: 'Accounts and access' },
+  { group: 'PLATFORM MANAGEMENT', key: 'users', label: 'User Management', icon: Users, description: 'Platform accounts' },
+  { group: 'PLATFORM MANAGEMENT', key: 'staff', label: 'Admin Staff & Roles', icon: ShieldCheck, description: 'Platform access assignments' },
+  { group: 'SAAS & BILLING', key: 'plans', label: 'Subscription Plans', icon: Package, description: 'Catalog and pricing' },
+  { group: 'SAAS & BILLING', key: 'subscriptions', label: 'Subscriptions', icon: CreditCard, description: 'Subscription records' },
+  { group: 'SAAS & BILLING', key: 'billing', label: 'Billing & Invoices', icon: CreditCard, description: 'Invoice records' },
+  { group: 'MONITORING & ANALYTICS', key: 'analytics', label: 'Platform Analytics', icon: Layers, description: 'Platform trends' },
+  { group: 'MONITORING & ANALYTICS', key: 'usage', label: 'Usage & Storage', icon: Gauge, description: 'Resource oversight' },
+  { group: 'MONITORING & ANALYTICS', key: 'system-health', label: 'System Health', icon: CircleCheck, description: 'Verified service checks' },
+  { group: 'CUSTOMER OPERATIONS', key: 'support', label: 'Support & Tickets', icon: Send, description: 'Support requests' },
+  { group: 'CUSTOMER OPERATIONS', key: 'announcements', label: 'Announcements', icon: Sparkles, description: 'Organization communications' },
+  { group: 'CUSTOMER OPERATIONS', key: 'integrations', label: 'Integrations', icon: Zap, description: 'Configured providers' },
+  { group: 'SECURITY & CONFIGURATION', key: 'security', label: 'Security Monitoring', icon: Lock, description: 'Recorded security events' },
+  { group: 'SECURITY & CONFIGURATION', key: 'audit-logs', label: 'Audit Logs', icon: Layers, description: 'Platform actions' },
+  { group: 'SECURITY & CONFIGURATION', key: 'settings', label: 'Platform Settings', icon: ShieldCheck, description: 'Global settings' },
+  { group: 'SECURITY & CONFIGURATION', key: 'maintenance', label: 'Maintenance & Backups', icon: RotateCcw, description: 'Operations status' },
+  { group: 'ACCOUNT', key: 'profile', label: 'My Profile', icon: Users, description: 'Super Admin profile' },
 ]
 
 const ORG_TONES = { active: 'green', suspended: 'rose', deactivated: 'slate' }
@@ -109,6 +122,121 @@ const RESOURCE_LABELS = {
 }
 
 const PAGE_SIZE = 25
+
+function PlatformUsers({ canCreate }) {
+  const [rows, setRows] = useState([])
+  const [count, setCount] = useState(0)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', organization_name: '' })
+  const [creating, setCreating] = useState(false)
+  const [success, setSuccess] = useState('')
+  const load = () => {
+    setLoading(true)
+    api.get('/v1/platform-admin/users/', { params: { q: query, status } }).then(({ data }) => {
+      const result = data?.results || []
+      setRows(result); setCount(data?.count ?? result.length); setError('')
+    }).catch(err => setError(adminError(err, 'Could not load platform accounts.'))).finally(() => setLoading(false))
+  }
+  useEffect(() => { load() }, [query, status])
+  const userAction = async (row, action) => {
+    if (['deactivate','suspend'].includes(action) && !window.confirm(`${humanize(action)} ${row.email}?`)) return
+    setError('')
+    try { await api.post(`/v1/platform-admin/users/${row.id}/${action}/`); toast.success(`User ${humanize(action).toLowerCase()} completed.`); load() }
+    catch (err) { setError(adminError(err, 'Could not update this account.')) }
+  }
+  const create = async (event) => {
+    event.preventDefault(); setCreating(true); setError(''); setSuccess('')
+    try {
+      await api.post('/v1/platform-admin/users/', form)
+      setForm({ first_name: '', last_name: '', email: '', organization_name: '' })
+      setSuccess('Business owner and organization created. Temporary sign-in details were emailed to the owner.')
+      load()
+    } catch (err) { setError(adminError(err, 'Could not create this account.')) }
+    finally { setCreating(false) }
+  }
+  return <>
+    <PageHeader eyebrow="Platform administration" title="User accounts" description="Review global Collab accounts. A user can belong to more than one organization." />
+    {error ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
+    {success ? <Alert tone="success" className="mb-4">{success}</Alert> : null}
+    {canCreate ? <AdminPanel title="Create a business owner" description="Create the owner account and its organization together. A secure temporary password is emailed and must be changed at first sign in." icon={Plus} className="mb-4">
+      <form onSubmit={create} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Field label="First name" required><input className="input w-full" required maxLength={150} value={form.first_name} onChange={e => setForm({...form, first_name:e.target.value})}/></Field>
+        <Field label="Last name" required><input className="input w-full" required maxLength={150} value={form.last_name} onChange={e => setForm({...form, last_name:e.target.value})}/></Field>
+        <Field label="Email address" required><input className="input w-full" required type="email" value={form.email} onChange={e => setForm({...form, email:e.target.value})}/></Field>
+        <Field label="Organization name" required><input className="input w-full" required maxLength={160} value={form.organization_name} onChange={e => setForm({...form, organization_name:e.target.value})}/></Field>
+        <div className="flex items-end"><Button type="submit" icon={Plus} loading={creating} className="w-full">Create account</Button></div>
+      </form>
+    </AdminPanel> : null}
+    <AdminPanel title="All platform users" description={`${formatNumber(count)} global accounts`} icon={Users} action={<div className="flex flex-col gap-2 sm:flex-row"><SearchInput value={query} onChange={setQuery} placeholder="Search name, email, or ID" ariaLabel="Search platform users"/><select className="select" value={status} onChange={e=>setStatus(e.target.value)} aria-label="Filter user status"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option></select></div>}>
+      {loading ? <ListSkeleton rows={5}/> : !rows.length ? <EmptyState icon={Users} title="No accounts found" description="No user accounts match this search."/> : <div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm"><thead><tr className="border-b border-border text-xs uppercase tracking-wide text-muted"><th className="px-3 py-3">User</th><th className="px-3 py-3">Account type</th><th className="px-3 py-3">Organization</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">Created</th><th className="px-3 py-3">Last login</th><th className="px-3 py-3">Actions</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} className="border-b border-border/70"><td className="px-3 py-3"><div className="font-semibold text-heading">{[row.first_name,row.last_name].filter(Boolean).join(' ') || 'Unnamed user'}</div><div className="text-xs text-muted">{row.email}</div></td><td className="px-3 py-3">{row.account_type || (row.is_superuser ? 'Super Admin' : 'User')}</td><td className="px-3 py-3">{row.organizations?.join(', ') || '—'}</td><td className="px-3 py-3"><StatusBadge status={row.account_status === 'suspended' ? 'suspended' : row.is_active ? 'active' : 'deactivated'}/></td><td className="px-3 py-3 text-muted">{formatDateTime(row.date_joined)}</td><td className="px-3 py-3 text-muted">{row.last_login ? formatDateTime(row.last_login) : 'Never'}</td><td className="px-3 py-3"><div className="flex flex-wrap gap-1"><Button size="sm" variant="ghost" onClick={()=>userAction(row,'reset-password')}>Reset</Button><Button size="sm" variant="ghost" onClick={()=>userAction(row,'revoke-sessions')}>Revoke sessions</Button>{!row.is_superuser?<Button size="sm" variant="ghost" onClick={()=>userAction(row,row.is_active?'deactivate':'activate')}>{row.is_active?'Deactivate':'Activate'}</Button>:null}</div></td></tr>)}</tbody></table></div>}
+    </AdminPanel>
+  </>
+}
+
+function PlatformRemoteTable({ title, description, endpoint, columns }) {
+  const [rows, setRows] = useState([])
+  const [count, setCount] = useState(0)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    setLoading(true)
+    api.get(endpoint, { params: { page, page_size: PAGE_SIZE } }).then(({ data }) => {
+      if (!live) return
+      setRows(data?.results || []); setCount(data?.count || 0); setError('')
+    }).catch(err => { if (live) setError(adminError(err, `Could not load ${title.toLowerCase()}.`)) }).finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [endpoint, page, title])
+  return <>
+    <PageHeader eyebrow="Platform administration" title={title} description={description}/>
+    {error ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
+    <AdminPanel title={title} description={`${formatNumber(count)} records`} icon={Layers}>
+      {loading ? <ListSkeleton rows={5}/> : !rows.length ? <EmptyState icon={Layers} title={`No ${title.toLowerCase()} yet`} description="There are no matching records in the platform database."/> : <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead><tr className="border-b border-border text-xs uppercase tracking-wide text-muted">{columns.map(([key,label]) => <th className="px-3 py-3" key={key}>{label}</th>)}</tr></thead><tbody>{rows.map((row,index) => <tr key={row.id || index} className="border-b border-border/70">{columns.map(([key]) => <td key={key} className="px-3 py-3 text-body">{key === 'created_at' || key.endsWith('_at') ? (row[key] ? formatDateTime(row[key]) : '—') : key === 'total' ? `${row.currency || ''} ${row[key] ?? '—'}` : String(row[key] ?? '—')}</td>)}</tr>)}</tbody></table></div>}
+      {count > PAGE_SIZE ? <div className="mt-4 flex items-center justify-between border-t border-border pt-3"><span className="text-xs text-muted">Page {page} · {formatNumber(count)} records</span><div className="flex gap-2"><Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous</Button><Button size="sm" variant="secondary" disabled={page * PAGE_SIZE >= count} onClick={() => setPage(value => value + 1)}>Next</Button></div></div> : null}
+    </AdminPanel>
+  </>
+}
+
+function PlatformHealthPage() {
+  const [health, setHealth] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => { api.get('/v1/platform-admin/health/').then(({data}) => setHealth(data)).catch(err => setError(adminError(err, 'Health checks could not be loaded.'))) }, [])
+  return <><PageHeader eyebrow="Platform administration" title="System health" description="Service states come from live database, Redis, and file-storage checks. Unconfigured monitors are identified explicitly."/>{error ? <Alert tone="error">{error}</Alert> : null}<AdminPanel title="Verified infrastructure checks" description={health?.checked_at ? `Checked ${formatDateTime(health.checked_at)}` : 'Checking services…'} icon={CircleCheck}>{!health ? <ListSkeleton rows={4}/> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Object.entries(health.checks || {}).map(([name,check]) => <div key={name} className="rounded-xl border border-border p-4"><div className="font-semibold text-heading">{humanize(name)}</div><div className="mt-2"><StatusBadge status={check.status}/></div>{check.detail ? <p className="mt-2 text-xs leading-5 text-muted">{check.detail}</p> : null}</div>)}</div>}</AdminPanel></>
+}
+
+function PlatformAnnouncementPage() {
+  const [rows, setRows] = useState([])
+  const [organizations, setOrganizations] = useState([])
+  const [form, setForm] = useState({title:'',body:'',target:'all',target_plan_code:'',organization_ids:[],scheduled_at:''})
+  const [loading,setLoading]=useState(true)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  const load=()=>{setLoading(true);api.get('/v1/platform-admin/announcements/').then(({data})=>setRows(data?.results||[])).catch(err=>setError(adminError(err,'Could not load announcements.'))).finally(()=>setLoading(false))}
+  useEffect(()=>{load();api.get('/v1/platform-admin/organizations/',{params:{page_size:100}}).then(({data})=>setOrganizations(data?.results||[])).catch(()=>{})},[])
+  const create=async event=>{event.preventDefault();setBusy(true);setError('');try{const payload={...form,publish:true,scheduled_at:form.scheduled_at?new Date(form.scheduled_at).toISOString():null};await api.post('/v1/platform-admin/announcements/',payload);setForm({title:'',body:'',target:'all',target_plan_code:'',organization_ids:[],scheduled_at:''});toast.success(payload.scheduled_at?'Announcement scheduled. Schedule the publish-due command to deliver it automatically.':'Announcement published through organization notifications.');load()}catch(err){setError(adminError(err,'Could not save announcement.'))}finally{setBusy(false)}}
+  return <><PageHeader eyebrow="Platform administration" title="Announcements" description="Publish or schedule notices through organization notifications."/>{error?<Alert tone="error" className="mb-4">{error}</Alert>:null}<AdminPanel title="Create announcement" description="Target all organizations, one plan, or selected organizations." icon={Sparkles} className="mb-4"><form onSubmit={create} className="space-y-3"><Field label="Title" required><input className="input w-full" required maxLength={180} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></Field><Field label="Message" required><textarea className="textarea w-full" required rows={4} value={form.body} onChange={e=>setForm({...form,body:e.target.value})}/></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Audience"><select className="select w-full" value={form.target} onChange={e=>setForm({...form,target:e.target.value})}><option value="all">All active organizations</option><option value="plan">Subscription plan</option><option value="selected">Selected organizations</option></select></Field>{form.target==='plan'?<Field label="Plan code" required><input className="input w-full" required value={form.target_plan_code} onChange={e=>setForm({...form,target_plan_code:e.target.value})}/></Field>:null}{form.target==='selected'?<Field label="Organizations" required><select multiple className="select min-h-32 w-full" value={form.organization_ids} onChange={e=>setForm({...form,organization_ids:Array.from(e.target.selectedOptions,option=>option.value)})}>{organizations.map(org=><option key={org.id} value={org.id}>{org.name}</option>)}</select></Field>:null}<Field label="Schedule (optional)"><input className="input w-full" type="datetime-local" value={form.scheduled_at} onChange={e=>setForm({...form,scheduled_at:e.target.value})}/></Field></div><Button type="submit" icon={Send} loading={busy}>{form.scheduled_at?'Schedule':'Publish'}</Button></form></AdminPanel><AdminPanel title="Announcements" description="Delivery and read counts use actual notification records." icon={Layers}>{loading?<ListSkeleton/>:rows.length?<ul className="divide-y divide-border">{rows.map(row=><li key={row.id} className="py-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-heading">{row.title}</strong><StatusBadge status={row.status}/></div><p className="mt-1 text-sm text-body">{row.body}</p><p className="mt-2 text-xs text-muted">Delivered {formatNumber(row.delivered)} · Read {formatNumber(row.read)} · {row.target==='all'?'All organizations':row.target==='plan'?`Plan: ${row.target_plan_code}`:`${row.organizations?.length||0} selected organizations`}</p></li>)}</ul>:<EmptyState icon={Sparkles} title="No announcements" description="Announcements will appear here."/>}</AdminPanel></>
+}
+
+function PlatformSupportPage() {
+  const [rows,setRows]=useState([])
+  const [loading,setLoading]=useState(true)
+  const [error,setError]=useState('')
+  const [drafts,setDrafts]=useState({})
+  const [busy,setBusy]=useState('')
+  const load=()=>{setLoading(true);api.get('/v1/platform-admin/support/tickets/').then(({data})=>setRows(data?.results||[])).catch(err=>setError(adminError(err,'Could not load support tickets.'))).finally(()=>setLoading(false))}
+  useEffect(()=>{load()},[])
+  const patch=async(id,payload)=>{setBusy(id);setError('');try{await api.patch(`/v1/platform-admin/support/tickets/${id}/`,payload);load()}catch(err){setError(adminError(err,'Could not update ticket.'))}finally{setBusy('')}}
+  const reply=async(ticket,isInternal)=>{const body=drafts[ticket.id]?.body||'';if(!body.trim())return;setBusy(ticket.id);setError('');try{await api.post(`/v1/platform-admin/support/tickets/${ticket.id}/`,{body,is_internal:isInternal});setDrafts({...drafts,[ticket.id]:{...drafts[ticket.id],body:''}});load()}catch(err){setError(adminError(err,'Could not add message.'))}finally{setBusy('')}}
+  return <><PageHeader eyebrow="Customer operations" title="Support & tickets" description="Review real support records, update their status and priority, and send replies or internal notes."/>{error?<Alert tone="error" className="mb-4">{error}</Alert>:null}{loading?<ListSkeleton rows={5}/>:rows.length?<div className="space-y-3">{rows.map(ticket=><AdminPanel key={ticket.id} title={ticket.subject} description={`${ticket.organization_name} · ${ticket.submitted_by} · ${formatDateTime(ticket.created_at)}`} icon={Send}><p className="whitespace-pre-wrap text-sm leading-6 text-body">{ticket.description}</p><div className="mt-4 grid gap-3 sm:grid-cols-2"><Field label="Status"><select className="select w-full" value={ticket.status} disabled={busy===ticket.id} onChange={e=>patch(ticket.id,{status:e.target.value})}>{[['open','Open'],['in_progress','In progress'],['waiting_customer','Waiting for customer'],['escalated','Escalated'],['resolved','Resolved'],['closed','Closed']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></Field><Field label="Priority"><select className="select w-full" value={ticket.priority} disabled={busy===ticket.id} onChange={e=>patch(ticket.id,{priority:e.target.value})}>{['low','medium','high','urgent'].map(value=><option key={value} value={value}>{humanize(value)}</option>)}</select></Field></div>{ticket.messages?.length?<div className="mt-4 space-y-2 border-t border-border pt-3">{ticket.messages.map(message=><div key={message.id} className="rounded-lg bg-surface-2 p-3"><div className="flex justify-between text-xs text-muted"><span>{message.author}{message.is_internal?' · Internal note':''}</span><span>{formatDateTime(message.created_at)}</span></div><p className="mt-1 whitespace-pre-wrap text-sm text-body">{message.body}</p></div>)}</div>:null}<div className="mt-4 border-t border-border pt-3"><textarea className="textarea w-full" rows={3} placeholder="Reply or internal note" value={drafts[ticket.id]?.body||''} onChange={e=>setDrafts({...drafts,[ticket.id]:{...drafts[ticket.id],body:e.target.value}})}/><div className="mt-2 flex justify-end gap-2"><Button size="sm" variant="secondary" disabled={busy===ticket.id} onClick={()=>reply(ticket,true)}>Internal note</Button><Button size="sm" icon={Send} loading={busy===ticket.id} onClick={()=>reply(ticket,false)}>Send reply</Button></div></div></AdminPanel>)}</div>:<EmptyState icon={Send} title="No support tickets" description="Tickets submitted by organizations will appear here."/>}</>
+}
+
+function PlatformUnavailablePage({ title, description, detail }) {
+  return <><PageHeader eyebrow="Platform administration" title={title} description={description}/><Alert tone="info">{detail}</Alert></>
+}
 
 const PLAN_BAR_TONES = [
   'bg-indigo-500',
@@ -364,9 +492,10 @@ function AdminBrand() {
 }
 
 function AdminNav({ section, onNavigate, pendingCount }) {
+  const groups = [...new Set(SECTIONS.map(item => item.group))]
   return (
     <nav className="space-y-1" aria-label="Platform admin sections">
-      {SECTIONS.map((item) => {
+      {groups.map(group => <div key={group} className="pt-3 first:pt-0"><div className="px-3 pb-1.5 text-[10px] font-bold tracking-[0.14em] text-slate-500">{group}</div>{SECTIONS.filter(item => item.group === group).map((item) => {
         const Icon = item.icon
         const active = item.key === section
         const badge = item.key === 'requests' && pendingCount > 0 ? pendingCount : null
@@ -392,7 +521,7 @@ function AdminNav({ section, onNavigate, pendingCount }) {
             ) : null}
           </button>
         )
-      })}
+      })}</div>)}
     </nav>
   )
 }
@@ -444,9 +573,9 @@ export function PlatformAdminLogin() {
       }
       const from = location.state?.from
       const target =
-        typeof from === 'string' && from.startsWith('/platform-admin') && !from.startsWith('/platform-admin/login')
+        typeof from === 'string' && from.startsWith('/super-admin') && !from.startsWith('/super-admin/login')
           ? from
-          : '/platform-admin/dashboard'
+          : '/super-admin/dashboard'
       navigate(target, { replace: true })
     } catch (err) {
       setError(adminError(err, 'Sign in failed. Check your email and password and try again.'))
@@ -708,12 +837,12 @@ export default function PlatformAdmin() {
 
   const goTo = (key) => {
     setNavOpen(false)
-    navigate(`/platform-admin/${key}`)
+    navigate(`/super-admin/${key}`)
   }
 
   const signOut = async () => {
     await logout()
-    navigate('/platform-admin/login', { replace: true })
+    navigate('/super-admin/login', { replace: true })
   }
 
   /* ----------------------------- Effects ----------------------------- */
@@ -1140,13 +1269,6 @@ export default function PlatformAdmin() {
         <div className="mt-6 px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
           Workspace
         </div>
-        <Link
-          to="/app"
-          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-100"
-        >
-          <ArrowUpRight size={17} aria-hidden="true" />
-          Back to workspace
-        </Link>
       </div>
       <div className="border-t border-white/10 p-4">
         <div className="flex items-center gap-3">
@@ -1293,6 +1415,13 @@ export default function PlatformAdmin() {
                 tone={pendingStat > 0 ? 'amber' : 'slate'}
                 onClick={() => goTo('requests')}
               />
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard label="Registered users" value={formatNumber(dashboard?.users?.total ?? 0)} hint={`${formatNumber(dashboard?.users?.active ?? 0)} active accounts`} icon={Users} tone="blue" onClick={() => goTo('users')} />
+              <StatCard label="Employees" value={formatNumber(dashboard?.employees?.total ?? 0)} hint={`${formatNumber(dashboard?.employees?.active ?? 0)} active memberships`} icon={Users} tone="green" />
+              <StatCard label="Platform storage" value={formatBytes(dashboard?.storage_bytes ?? 0)} hint="Measured across organizations" icon={HardDrive} tone="amber" onClick={() => goTo('usage')} />
+              <StatCard label="Recurring revenue" value={dashboard?.revenue?.available ? formatMoney(dashboard.revenue.mrr) : 'Unavailable'} hint={dashboard?.revenue?.reason || 'No verified payment records'} icon={CreditCard} tone="slate" onClick={() => goTo('billing')} />
             </div>
 
             <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,.85fr)]">
@@ -1689,6 +1818,33 @@ export default function PlatformAdmin() {
         </AdminPanel>
       </>
     )
+  } else if (section === 'users') {
+    content = <PlatformUsers canCreate={Boolean(user?.is_superuser)} />
+  } else if (section === 'subscriptions') {
+    content = <PlatformRemoteTable title="Subscriptions" description="Current and historical organization subscription records. No payment status is inferred from subscription status." endpoint="/v1/platform-admin/subscriptions/" columns={[["organization_name","Organization"],["plan_name","Plan"],["status","Status"],["interval","Interval"],["renewal_at","Renewal"],["trial_ends_at","Trial ends"]]} />
+  } else if (section === 'billing') {
+    content = <PlatformRemoteTable title="Billing & invoices" description="Actual invoice records from the billing module. Invoice status is shown without inventing payment events." endpoint="/v1/platform-admin/invoices/" columns={[["invoice_number","Invoice"],["organization_name","Organization"],["status","Status"],["total","Total"],["issued_at","Issued"],["due_at","Due"]]} />
+  } else if (section === 'audit-logs' || section === 'security') {
+    content = <><PlatformRemoteTable title={section === 'security' ? 'Security monitoring' : 'Platform audit logs'} description={section === 'security' ? 'Recorded platform actions. Failed-login and suspicious-activity events are unavailable because the project has no security-event store.' : 'Sensitive platform actions recorded with actor, resource, timestamp, and safe metadata.'} endpoint="/v1/platform-admin/audit-logs/" columns={[["action","Action"],["actor","Actor"],["resource_type","Resource"],["resource_id","Resource ID"],["created_at","Timestamp"]]} />{section === 'security' ? <Alert tone="info" className="mt-4">Failed login attempts, lockouts, and API anomalies are not currently captured as queryable security events.</Alert> : null}</>
+  } else if (section === 'system-health') {
+    content = <PlatformHealthPage />
+  } else if (section === 'announcements') {
+    content = <PlatformAnnouncementPage />
+  } else if (section === 'analytics') {
+    const trends = dashboard?.trends || {}
+    content = <><PageHeader eyebrow="Platform administration" title="Platform analytics" description="Registration and subscription trends are aggregated from database records. Revenue remains unavailable without verified payment records."/><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard label="Organizations" value={formatNumber(dashboard?.organizations?.total || 0)} icon={Building2} tone="indigo"/><StatCard label="Users" value={formatNumber(dashboard?.users?.total || 0)} icon={Users} tone="blue"/><StatCard label="Employees" value={formatNumber(dashboard?.employees?.total || 0)} icon={Users} tone="green"/><StatCard label="Storage" value={formatBytes(dashboard?.storage_bytes || 0)} icon={HardDrive} tone="amber"/></div><div className="mt-4 grid gap-4 xl:grid-cols-2">{[['organizations','Organization registrations'],['users','User registrations'],['subscriptions','Subscription growth'],['storage','Recorded storage consumption']].map(([key,title])=><AdminPanel key={key} title={title} description="Monthly totals from available records." icon={Layers}>{trends[key]?.length?<div className="space-y-2">{trends[key].map(row=><div key={String(row.month)} className="flex justify-between gap-3 border-b border-border py-2 text-sm"><span className="text-body">{formatDateTime(row.month)}</span><strong className="text-heading">{formatNumber(row.total)}</strong></div>)}</div>:<EmptyState icon={Layers} title="No trend records" description="No records are available for this period."/>}</AdminPanel>)}</div><Alert tone="info" className="mt-4">Retention, active-user cohorts, and trial conversion are unavailable because the current database does not record the required historical events.</Alert></>
+  } else if (section === 'support') {
+    content = <PlatformSupportPage />
+  } else if (section === 'staff') {
+    content = <PlatformUnavailablePage title="Admin staff & roles" description="Platform role assignments are stored in the existing platform RBAC models." detail="Staff role assignment management is not exposed yet. Platform APIs now require is_superuser=True, so assigned staff roles cannot grant Super Admin access." />
+  } else if (section === 'integrations') {
+    content = <PlatformUnavailablePage title="Integrations" description="Provider configuration and connection status." detail="No payment, SMS, error-monitoring, or external analytics providers are configured. Email and Redis are checked under System Health; no successful provider connection is assumed here." />
+  } else if (section === 'settings') {
+    content = <PlatformUnavailablePage title="Platform settings" description="Global platform configuration." detail="Global settings are environment-driven in this project. They cannot be safely changed through a persistent admin settings API yet." />
+  } else if (section === 'maintenance') {
+    content = <PlatformUnavailablePage title="Maintenance & backups" description="Verified maintenance and backup operations." detail="No backup, restore, or maintenance scheduler is configured. No operation is reported as successful without an underlying service." />
+  } else if (section === 'profile') {
+    content = <><PageHeader eyebrow="Account" title="My Profile" description="Authenticated Super Admin account details."/><AdminPanel title={user?.email || 'Super Admin'} description="Django superuser account" icon={ShieldCheck}><dl className="grid gap-3 sm:grid-cols-2"><div><dt className="text-xs text-muted">Name</dt><dd className="mt-1 text-sm font-medium text-heading">{[user?.first_name,user?.last_name].filter(Boolean).join(' ') || '—'}</dd></div><div><dt className="text-xs text-muted">Email</dt><dd className="mt-1 text-sm font-medium text-heading">{user?.email}</dd></div><div><dt className="text-xs text-muted">Super Admin access</dt><dd className="mt-1 text-sm font-medium text-heading">{user?.is_superuser ? 'Enabled' : 'Not authorized'}</dd></div></dl></AdminPanel></>
   } else if (section === 'plans') {
     /* ----------------------------- Plans ----------------------------- */
 
