@@ -24,6 +24,7 @@ import {
   SmilePlus,
   Trash2,
   Users,
+  UserPlus,
   Wifi,
   WifiOff,
   X,
@@ -642,6 +643,7 @@ function MessageItem({
 export default function Communication() {
   const { user } = useAuth()
   const { current } = useOrganization()
+  const canManageWorkspace = ['owner', 'admin'].includes(current?.role_slug)
 
   /* Workspace state */
   const [workspaces, setWorkspaces] = useState([])
@@ -721,6 +723,15 @@ export default function Communication() {
   const [dmGroupDescription, setDmGroupDescription] = useState('')
   const [dmSaving, setDmSaving] = useState(false)
   const [dmError, setDmError] = useState('')
+  const [addEmployeesOpen, setAddEmployeesOpen] = useState(false)
+  const [organizationEmployees, setOrganizationEmployees] = useState([])
+  const [workspaceMemberIds, setWorkspaceMemberIds] = useState(new Set())
+  const [workspaceEmployeeSelection, setWorkspaceEmployeeSelection] = useState([])
+  const [addEmployeesLoading, setAddEmployeesLoading] = useState(false)
+  const [addEmployeesSaving, setAddEmployeesSaving] = useState(false)
+  const [addEmployeesError, setAddEmployeesError] = useState('')
+  const [memberToAdd, setMemberToAdd] = useState('')
+  const [memberAddBusy, setMemberAddBusy] = useState(false)
 
   /* Misc actions */
   const [confirmDelete, setConfirmDelete] = useState(null)
@@ -2129,6 +2140,39 @@ export default function Communication() {
       })
   }
 
+  const openAddEmployees = async () => {
+    if (!workspaceId || !canManageWorkspace) return
+    setAddEmployeesOpen(true)
+    setAddEmployeesLoading(true)
+    setAddEmployeesError('')
+    setWorkspaceEmployeeSelection([])
+    try {
+      const [employeeResponse, memberResponse] = await Promise.all([
+        api.get('/v1/employees/', { params: { page_size: 500 } }),
+        api.get(`/v1/workspaces/${workspaceId}/members/`),
+      ])
+      setOrganizationEmployees(getList(employeeResponse.data))
+      setWorkspaceMemberIds(new Set(getList(memberResponse.data).map(memberUserId).map(String)))
+    } catch (err) {
+      setAddEmployeesError(errorMessage(err, 'Organization employees could not be loaded.'))
+    } finally { setAddEmployeesLoading(false) }
+  }
+
+  const addEmployeesToWorkspace = async (event) => {
+    event.preventDefault()
+    if (!workspaceEmployeeSelection.length) return
+    setAddEmployeesSaving(true)
+    setAddEmployeesError('')
+    try {
+      await api.post(`/v1/workspaces/${workspaceId}/members/`, { user_ids: workspaceEmployeeSelection })
+      toast.success('Employees added to the workspace.')
+      setAddEmployeesOpen(false)
+      await loadDestinations({ silent: true })
+    } catch (err) {
+      setAddEmployeesError(errorMessage(err, 'Employees could not be added to this workspace.'))
+    } finally { setAddEmployeesSaving(false) }
+  }
+
   const toggleDmMember = (userId) => {
     setDmError('')
     if (dmTab === 'direct') {
@@ -2197,6 +2241,21 @@ export default function Communication() {
   const openMembers = () => {
     setMembersOpen(true)
     loadPresence()
+    api.get(`/v1/workspaces/${workspaceId}/members/`).then(({ data }) => setDmMembers(getList(data))).catch(() => setDmMembers([]))
+  }
+
+  const addDestinationMember = async () => {
+    if (!activeDest || !memberToAdd) return
+    setMemberAddBusy(true)
+    try {
+      const route = activeDest.kind === 'channel' ? `/v1/channels/${activeDest.id}/members/` : `/v1/conversations/${activeDest.id}/members/`
+      await api.post(route, { user_ids: [String(memberToAdd)] })
+      toast.success('Employee added to the conversation.')
+      setMemberToAdd('')
+      await loadActiveMembers(activeDest.kind, activeDest.id)
+    } catch (err) {
+      toast.error(errorMessage(err, 'Employee could not be added to this conversation.'))
+    } finally { setMemberAddBusy(false) }
   }
 
   /* ----------------------------- Sidebar ----------------------------- */
@@ -2206,6 +2265,16 @@ export default function Communication() {
       <div className="border-b border-border p-3">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Workspace</span>
+          <button
+            type="button"
+            onClick={openAddEmployees}
+            className="btn-icon size-7"
+            aria-label="Add employees to workspace"
+            title="Add employees to workspace"
+            disabled={!canManageWorkspace || !workspaceId}
+          >
+            <UserPlus size={15} aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={openWorkspaceModal}
@@ -2930,6 +2999,16 @@ export default function Communication() {
             className="py-8"
           />
         )}
+        {canManageWorkspace && activeDest && (activeDest.kind === 'conversation' || activeDest.channel_type === 'private') && dmMembers.length ? <div className="mt-5 border-t border-border pt-4">
+          <p className="mb-2 text-xs font-semibold text-heading">Add an employee</p>
+          <div className="flex gap-2">
+            <select className="select min-w-0 flex-1" value={memberToAdd} onChange={event => setMemberToAdd(event.target.value)} aria-label="Employee to add">
+              <option value="">Choose a workspace member</option>
+              {dmMembers.filter(member => !activeMembers.some(activeMember => sameId(memberUserId(activeMember), memberUserId(member)))).map(member => <option key={member.id} value={memberUserId(member)}>{member.name || member.email}</option>)}
+            </select>
+            <Button size="sm" loading={memberAddBusy} disabled={!memberToAdd} onClick={addDestinationMember}>Add</Button>
+          </div>
+        </div> : null}
       </Drawer>
 
       {/* Saved messages drawer */}
@@ -3159,6 +3238,33 @@ export default function Communication() {
             busy={channelSaving}
             submitLabel="Create channel"
           />
+        </form>
+      </Modal>
+
+      {/* New message modal */}
+      <Modal
+        open={addEmployeesOpen}
+        onClose={addEmployeesSaving ? undefined : () => setAddEmployeesOpen(false)}
+        title="Add employees to workspace"
+        description="Select active employees in this organization. They can then join public channels, be added to private channels, and message workspace members."
+        size="md"
+      >
+        <form onSubmit={addEmployeesToWorkspace}>
+          <ErrorAlert message={addEmployeesError} onDismiss={() => setAddEmployeesError('')} />
+          {addEmployeesLoading ? <div className="py-6 text-sm text-muted">Loading employees…</div> : <div className="max-h-72 space-y-1 overflow-y-auto rounded-xl border border-border p-2">
+            {organizationEmployees.filter(employee => employee.user_id && !workspaceMemberIds.has(String(employee.user_id))).map(employee => {
+              const selected = workspaceEmployeeSelection.includes(employee.user_id)
+              return <label key={employee.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 hover:bg-surface-2">
+                <input type="checkbox" checked={selected} onChange={() => setWorkspaceEmployeeSelection(currentSelection => selected ? currentSelection.filter(id => id !== employee.user_id) : [...currentSelection, employee.user_id])} />
+                <span className="min-w-0"><span className="block truncate text-sm font-medium text-heading">{employee.display_name || [employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.work_email}</span><span className="block truncate text-xs text-muted">{employee.work_email}</span></span>
+              </label>
+            })}
+            {!organizationEmployees.filter(employee => employee.user_id && !workspaceMemberIds.has(String(employee.user_id))).length ? <p className="p-3 text-sm text-muted">All active employees are already in this workspace.</p> : null}
+          </div>}
+          <div className="mt-6 flex flex-col-reverse gap-2 border-t border-border pt-5 sm:flex-row sm:justify-end">
+            <Button variant="secondary" type="button" onClick={() => setAddEmployeesOpen(false)} disabled={addEmployeesSaving}>Cancel</Button>
+            <Button type="submit" loading={addEmployeesSaving} disabled={!workspaceEmployeeSelection.length || addEmployeesLoading}>Add selected employees</Button>
+          </div>
         </form>
       </Modal>
 
