@@ -621,7 +621,7 @@ export function PlatformAdminLogin() {
             <ShieldCheck size={14} aria-hidden="true" /> Restricted console
           </span>
           <h2 className="mt-5 text-[34px] font-bold leading-[1.15] tracking-tight text-white xl:text-[42px]">
-            Operate the platform behind every workspace.
+            Operate every organization on the platform.
           </h2>
           <p className="mt-4 text-[15px] leading-7 text-slate-300">
             Review organizations, manage the plan catalog, and activate approved subscriptions manually — with full
@@ -750,12 +750,6 @@ export function PlatformAdminLogin() {
               </div>
             </div>
 
-            <p className="mt-5 text-center text-xs text-muted">
-              Looking for your workspace?{' '}
-              <Link to="/login" className="font-semibold text-primary hover:underline">
-                Sign in to Collab
-              </Link>
-            </p>
           </div>
         </main>
       </div>
@@ -1266,9 +1260,6 @@ export default function PlatformAdmin() {
       <div className="flex-1 overflow-y-auto px-3 py-4">
         <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Console</div>
         <AdminNav section={section} onNavigate={goTo} pendingCount={pendingCount} />
-        <div className="mt-6 px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-          Workspace
-        </div>
       </div>
       <div className="border-t border-white/10 p-4">
         <div className="flex items-center gap-3">
@@ -1638,7 +1629,7 @@ export default function PlatformAdmin() {
               description={
                 orgFiltersActive
                   ? 'Try a different search term, status, or plan — or clear the filters to see every organization.'
-                  : 'Organizations appear here as soon as teams create their workspaces.'
+                  : 'Organizations appear here as soon as business owners create their accounts.'
               }
               action={
                 orgFiltersActive ? (
@@ -2676,8 +2667,8 @@ export default function PlatformAdmin() {
         description={
           orgDialog
             ? orgDialog.action === 'suspend'
-              ? 'Members of this organization will lose access to their workspace until a platform administrator reactivates the account. No data is deleted.'
-              : 'Members of this organization will be able to sign in and use their workspace again with their existing plan and data.'
+              ? 'Members of this organization will lose access until a platform administrator reactivates the organization. No data is deleted.'
+              : 'Members of this organization will be able to sign in again with their existing plan and data.'
             : ''
         }
         confirmLabel={

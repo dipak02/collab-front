@@ -37,7 +37,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { OrganizationProvider, useOrganization } from './context/OrganizationContext'
-import api, { getAccessToken } from './lib/api'
+import api, { getAccessToken, setAccessToken } from './lib/api'
 import { cls, displayName, errorMessage } from './lib/format'
 import {
   Alert,
@@ -480,11 +480,13 @@ function ForceChangePasswordPage() {
     setError('')
     setBusy(true)
     try {
-      await api.post('/auth/force-change-password/', { new_password: password, confirm_password: confirm })
+      const { data: changeResult } = await api.post('/auth/force-change-password/', { new_password: password, confirm_password: confirm })
+      const access = changeResult?.data?.access
+      if (access) setAccessToken(access)
       const { data } = await api.get('/auth/me/')
       setUser(data)
-      toast.success('Password updated. Your workspace is ready.')
-      navigate('/app', { replace: true })
+      toast.success('Password updated. Your account is ready.')
+      navigate(data?.is_superuser ? '/super-admin/dashboard' : '/app', { replace: true })
     } catch (err) {
       setError(errorMessage(err, 'Unable to update your password.'))
     } finally { setBusy(false) }

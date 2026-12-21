@@ -23,9 +23,14 @@ export function AuthProvider({ children }) {
   }, [])
 
   const login = async (credentials) => {
-    const { data } = await api.post('/auth/login/', credentials)
-    setAccessToken(data.data.access)
-    if (data.data.password_change_required) return { password_change_required: true }
+    const { data: response } = await api.post('/auth/login/', credentials)
+    const payload = response?.data && typeof response.data === 'object' ? response.data : response
+    if (!payload?.access) throw new Error('The sign-in response did not include an access token.')
+    setAccessToken(payload.access)
+    if (payload.password_change_required) {
+      setUser(null)
+      return { password_change_required: true }
+    }
     const profile = await api.get('/auth/me/')
     setUser(profile.data)
     return profile.data
