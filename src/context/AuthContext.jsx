@@ -3,6 +3,16 @@ import api, { refreshAccessToken, setAccessToken } from '../lib/api'
 
 const AuthContext = createContext(null)
 
+function isPasswordChangeOnlyToken(token) {
+  try {
+    const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')))
+    return payload.password_change_only === true
+  } catch {
+    return false
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -24,10 +34,13 @@ export function AuthProvider({ children }) {
 
   const login = async (credentials) => {
     const { data: response } = await api.post('/auth/login/', credentials)
-    const payload = response?.data && typeof response.data === 'object' ? response.data : response
+    let payload = response
+    for (let depth = 0; depth < 4 && payload && typeof payload === 'object' && !payload.access; depth += 1) {
+      payload = payload.data
+    }
     if (!payload?.access) throw new Error('The sign-in response did not include an access token.')
     setAccessToken(payload.access)
-    if (payload.password_change_required) {
+    if (payload.password_change_required || isPasswordChangeOnlyToken(payload.access)) {
       setUser(null)
       return { password_change_required: true }
     }

@@ -27,6 +27,7 @@ import {
   Network,
   Plus,
   ShieldCheck,
+  Send,
   Sparkles,
   Users,
   UsersRound,
@@ -38,7 +39,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { OrganizationProvider, useOrganization } from './context/OrganizationContext'
 import api, { getAccessToken, setAccessToken } from './lib/api'
-import { cls, displayName, errorMessage } from './lib/format'
+import { cls, displayName, errorMessage, humanize } from './lib/format'
 import {
   Alert,
   Avatar,
@@ -721,6 +722,124 @@ function Protected({ children, redirect = '/login', requireSuperuser = false, de
   return children
 }
 
+function organizationPortalPath(role, section) {
+  const page = section && section !== 'overview' ? section : 'dashboard'
+  if (role === 'client') return `/client/${page}`
+  if (role === 'owner' || role === 'admin') return `/business/${page}`
+  return `/employee/${page}`
+}
+
+function NoOrganizationAccess() {
+  return <div className="grid min-h-dvh place-items-center bg-app-bg p-6"><div className="surface max-w-lg p-7 text-center"><h1 className="text-xl font-semibold text-heading">No active organization access</h1><p className="mt-2 text-sm leading-6 text-muted">Ask an organization owner to invite or reactivate your account.</p><Link to="/login" className="btn btn-primary mt-5">Return to sign in</Link></div></div>
+}
+
+function RolePortalRedirect() {
+  const { user, loading } = useAuth()
+  const { current, ready } = useOrganization()
+  const { section } = useParams()
+  if (loading || (user && !user.is_superuser && !ready)) return <WorkspaceLoading />
+  if (!user) return <Navigate to="/login" replace />
+  if (user.is_superuser) return <Navigate to="/super-admin/dashboard" replace />
+  if (!current) return <NoOrganizationAccess />
+  return <Navigate to={organizationPortalPath(current.role_slug, section)} replace />
+}
+
+function OrganizationRoleProtected({ portal, children }) {
+  const { user, loading } = useAuth()
+  const { current, ready } = useOrganization()
+  const location = useLocation()
+  if (loading || (user && !user.is_superuser && !ready)) return <WorkspaceLoading />
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
+  if (user.is_superuser) return <Navigate to="/super-admin/dashboard" replace />
+  if (!current) return <NoOrganizationAccess />
+  const role = current.role_slug
+  const allowed = portal === 'client'
+    ? role === 'client'
+    : portal === 'business'
+      ? role === 'owner' || role === 'admin'
+      : role !== 'client' && role !== 'owner' && role !== 'admin'
+  if (!allowed) return <Navigate to={organizationPortalPath(role, 'dashboard')} replace />
+  return children
+}
+
+function ClientLayout() {
+  const { user, logout } = useAuth()
+  const { current } = useOrganization()
+  const { section = 'dashboard' } = useParams()
+  const navigate = useNavigate()
+  const [projects, setProjects] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [drafts, setDrafts] = useState({})
+  const [commentBusy, setCommentBusy] = useState('')
+  const clientSections = new Set(['dashboard', 'projects', 'tasks', 'milestones', 'profile'])
+  if (!clientSections.has(section)) return <Navigate to="/client/dashboard" replace />
+  useEffect(() => {
+    let live = true
+    setLoading(true)
+    api.get('/v1/client/projects/')
+      .then(({ data }) => { if (live) { setProjects(Array.isArray(data) ? data : data?.results || []); setError('') } })
+      .catch((err) => { if (live) setError(errorMessage(err, 'Shared client projects could not be loaded.')) })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [current?.id])
+  const nav = [
+    ['dashboard', 'Dashboard'], ['projects', 'Projects'], ['tasks', 'Shared tasks'], ['milestones', 'Milestones'], ['profile', 'My profile'],
+  ]
+  const shownProjects = section === 'tasks'
+    ? projects.filter(project => project.tasks?.length)
+    : section === 'milestones'
+      ? projects.filter(project => project.milestones?.length)
+      : projects
+  const sendComment = async (project, task) => {
+    const body = String(drafts[task.id] || '').trim()
+    if (!body) return
+    setCommentBusy(task.id)
+    try {
+      await api.post(`/v1/client/projects/${project.id}/comments/`, { task_id: task.id, body })
+      setDrafts(current => ({ ...current, [task.id]: '' }))
+    } catch (err) { setError(errorMessage(err, 'Comment could not be sent.')) }
+    finally { setCommentBusy('') }
+  }
+  const downloadClientDocument = async (project, document) => {
+    try {
+      const { data } = await api.get(`/v1/client/projects/${project.id}/documents/${document.id}/`, { responseType: 'blob' })
+      const url = URL.createObjectURL(data)
+      const anchor = window.document.createElement('a')
+      anchor.href = url
+      anchor.download = document.original_filename || document.title
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch (err) { setError(errorMessage(err, 'Shared document could not be downloaded.')) }
+  }
+  const uploadClientDocument = async (project, file) => {
+    if (!file) return
+    const form = new FormData()
+    form.append('file', file)
+    try {
+      await api.post(`/v1/client/projects/${project.id}/upload/`, form)
+      const { data } = await api.get('/v1/client/projects/')
+      setProjects(Array.isArray(data) ? data : data?.results || [])
+    } catch (err) { setError(errorMessage(err, 'File could not be uploaded.')) }
+  }
+  const signOut = async () => { await logout(); navigate('/login', { replace: true }) }
+  return <div className="min-h-dvh bg-app-bg lg:flex">
+    <aside className="border-b border-border bg-sidebar text-slate-200 lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:border-0">
+      <div className="px-5 py-5 text-lg font-bold text-white">Client portal</div>
+      <nav className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col" aria-label="Client navigation">
+        {nav.map(([key, label]) => <Link key={key} to={key === 'dashboard' ? '/client/dashboard' : `/client/${key}`} className={cls('whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium',section===key?'bg-sidebar-active text-white':'text-slate-300 hover:bg-sidebar-hover')} aria-current={section===key?'page':undefined}>{label}</Link>)}
+      </nav>
+      <div className="hidden px-5 py-4 text-xs text-slate-400 lg:block">{current?.name || 'Client account'}</div>
+      <Button variant="ghost" size="sm" onClick={signOut} className="mx-4 mb-4 text-slate-200 hover:bg-sidebar-hover hover:text-white">Sign out</Button>
+    </aside>
+    <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:ml-64 lg:px-10">
+      <PageHeader eyebrow={current?.name || 'Client portal'} title={section === 'dashboard' ? `Welcome, ${user?.first_name || 'there'}` : humanize(section)} description="Only projects and resources explicitly shared with your client account appear here." />
+      {error ? <ErrorAlert message={error} /> : null}
+      {section === 'profile' ? <div className="surface max-w-2xl p-5"><div className="font-semibold text-heading">{[user?.first_name,user?.last_name].filter(Boolean).join(' ') || user?.email}</div><div className="mt-1 text-sm text-muted">{user?.email}</div></div> : loading ? <WorkspaceLoading /> : !shownProjects.length ? <div className="surface p-8 text-center"><h2 className="text-lg font-semibold text-heading">No shared {section === 'tasks' ? 'tasks' : section === 'milestones' ? 'milestones' : 'projects'} yet</h2><p className="mt-2 text-sm text-muted">An organization member must explicitly share project access with your account.</p></div> : <div className="grid gap-4 lg:grid-cols-2">{shownProjects.map(project => <article key={project.id} className="surface p-5"><div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold text-heading">{project.name}</h2><StatusBadge status={project.status} /></div>{project.can_view_details && project.description ? <p className="mt-3 text-sm leading-6 text-muted">{project.description}</p> : null}{project.can_view_details ? <p className="mt-3 text-xs text-muted">Deadline: {project.deadline || 'Not set'}</p> : null}{project.tasks?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><ul className="mt-2 space-y-3">{project.tasks.map(task => <li key={task.id} className="rounded-lg border border-border p-3"><div className="flex items-center justify-between gap-3 text-sm"><span className="text-body">{task.title}</span><span className="text-xs text-muted">{task.status__name} · {task.due_date || 'No due date'}</span></div>{project.can_comment ? <div className="mt-2 flex gap-2"><input className="input min-w-0 flex-1" aria-label={`Comment on ${task.title}`} value={drafts[task.id] || ''} onChange={event => setDrafts(current => ({ ...current, [task.id]: event.target.value }))} placeholder="Write a comment"/><Button size="sm" icon={Send} loading={commentBusy===task.id} disabled={!String(drafts[task.id]||'').trim()} onClick={() => sendComment(project,task)}>Send</Button></div> : null}</li>)}</ul></div> : null}{project.documents?.length || project.can_upload ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared documents</h3>{project.documents?.map(doc=><button key={doc.id} type="button" className="mt-2 block text-left text-sm text-primary hover:underline" onClick={() => downloadClientDocument(project, doc)}>{doc.title}</button>)}{project.can_upload ? <label className="mt-3 block text-xs text-muted">Upload a project file<input type="file" className="mt-2 block" onChange={event => uploadClientDocument(project, event.target.files?.[0])}/></label> : null}</div> : null}{project.milestones?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared milestones</h3>{project.milestones.map(milestone=><p key={milestone.id} className="mt-2 text-sm text-body">{milestone.name} · {milestone.status} · {milestone.deadline || 'No deadline'}</p>)}</div> : null}</article>)}</div>}
+    </main>
+  </div>
+}
+
 /* ------------------------------------------------------------------ */
 /* App shell                                                           */
 /* ------------------------------------------------------------------ */
@@ -775,6 +894,11 @@ const WORKFORCE_SECTIONS = new Set([
   'availability',
 ])
 
+const EMPLOYEE_NAV_GROUPS = [
+  { label: 'My work', items: NAV_GROUPS[0].items.filter((item) => ['overview', 'projects', 'documents', 'communication'].includes(item.key)) },
+  { label: 'My time', items: NAV_GROUPS[2].items.filter((item) => ['attendance', 'leave', 'availability'].includes(item.key)) },
+]
+
 function slugify(value) {
   return value
     .toLowerCase()
@@ -784,10 +908,12 @@ function slugify(value) {
     .slice(0, 60)
 }
 
-function Sidebar({ section, onNavigate, onClose, onCreate }) {
+function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }) {
   const { user, logout } = useAuth()
   const { organizations, current, switchOrganization } = useOrganization()
   const navigate = useNavigate()
+  const basePath = portal === 'employee' ? '/employee' : '/business'
+  const navGroups = portal === 'employee' ? EMPLOYEE_NAV_GROUPS : NAV_GROUPS
 
   const signOut = async () => {
     try {
@@ -800,13 +926,8 @@ function Sidebar({ section, onNavigate, onClose, onCreate }) {
   return (
     <div className="flex h-full flex-col bg-sidebar text-slate-300">
       <div className="flex items-center justify-between px-5 pb-1 pt-5">
-        <Link to="/app" onClick={onNavigate} className="inline-flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-lg bg-sidebar-active text-indigo-200">
-            <Building2 size={19} aria-hidden="true" />
-          </span>
-          <span className="text-lg font-bold tracking-tight text-white">
-            Collab<span className="text-indigo-400">.</span>
-          </span>
+        <Link to={basePath} onClick={onNavigate} className="inline-flex items-center rounded-lg bg-white px-3 py-2">
+          <img src="/logo.png" alt="Collab" className="h-10 w-auto object-contain" />
         </Link>
         {onClose ? (
           <button
@@ -845,17 +966,17 @@ function Sidebar({ section, onNavigate, onClose, onCreate }) {
           </select>
           <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
         </div>
-        <button
+        {portal === 'business' ? <button
           type="button"
           onClick={onCreate}
           className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-white/15 px-3 py-2 text-[13px] font-medium text-slate-300 transition hover:border-indigo-400/60 hover:bg-sidebar-hover hover:text-white"
         >
           <Plus size={15} aria-hidden="true" /> New workspace
-        </button>
+        </button> : null}
       </div>
 
       <nav className="hide-scrollbar mt-4 flex-1 space-y-5 overflow-y-auto px-4 pb-4" aria-label="Main navigation">
-        {NAV_GROUPS.map((group) => (
+        {navGroups.map((group) => (
           <div key={group.label}>
             <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{group.label}</div>
             <div className="space-y-0.5">
@@ -865,7 +986,7 @@ function Sidebar({ section, onNavigate, onClose, onCreate }) {
                 return (
                   <Link
                     key={item.key}
-                    to={item.key === 'overview' ? '/app' : `/app/${item.key}`}
+                    to={item.key === 'overview' ? basePath : `${basePath}/${item.key}`}
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
                     className={cls(
@@ -1039,12 +1160,13 @@ function SectionNotFound() {
   )
 }
 
-function AppShell() {
+function AppShell({ portal = 'business' }) {
   const { user } = useAuth()
   const { organizations, current, ready, refresh } = useOrganization()
   const navigate = useNavigate()
   const location = useLocation()
-  const { section = 'overview' } = useParams()
+  const { section: requestedSection } = useParams()
+  const section = requestedSection === 'dashboard' ? 'overview' : requestedSection || 'overview'
   const { theme, toggle: toggleTheme } = useTheme()
 
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -1055,6 +1177,8 @@ function AppShell() {
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
   const nameRef = useRef(null)
+  const basePath = portal === 'employee' ? '/employee' : '/business'
+  const employeeSections = new Set(EMPLOYEE_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)))
 
   const meta = SECTION_META[section] || { label: 'Not found', group: 'Workspace' }
 
@@ -1112,7 +1236,7 @@ function AppShell() {
       const picked = Array.isArray(items) ? items.find((org) => String(org.id) === String(created?.id)) : null
       setCreateOpen(false)
       toast.success(picked ? `Workspace “${picked.name}” is ready.` : 'Workspace created.')
-      navigate('/app')
+      navigate(basePath)
     } catch (err) {
       setCreateError(errorMessage(err, 'Unable to create workspace. Please try again.'))
     } finally {
@@ -1123,6 +1247,7 @@ function AppShell() {
   const renderSection = () => {
     if (!ready) return <WorkspaceLoading />
     if (!current) return <WorkspaceSetup organizations={organizations} user={user} onCreate={openCreate} />
+    if (portal === 'employee' && !employeeSections.has(section)) return <SectionNotFound />
     if (section === 'communication') return <Communication />
     if (section === 'projects') return <Projects />
     if (section === 'documents') return <Documents />
@@ -1136,7 +1261,7 @@ function AppShell() {
     <div className="min-h-dvh bg-app-bg">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[272px] lg:block">
-        <Sidebar section={section} onCreate={openCreate} />
+        <Sidebar section={section} onCreate={openCreate} portal={portal} />
       </aside>
 
       {/* Mobile navigation drawer */}
@@ -1145,7 +1270,7 @@ function AppShell() {
             <div className="fixed inset-0 z-[65] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
               <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} aria-hidden="true" />
               <aside className="animate-slide-in-left absolute inset-y-0 left-0 w-[288px] max-w-[86vw] shadow-2xl">
-                <Sidebar section={section} onNavigate={() => setMobileOpen(false)} onClose={() => setMobileOpen(false)} onCreate={openCreate} />
+                <Sidebar section={section} onNavigate={() => setMobileOpen(false)} onClose={() => setMobileOpen(false)} onCreate={openCreate} portal={portal} />
               </aside>
             </div>,
             document.body,
@@ -1271,14 +1396,10 @@ function Root() {
               }
             />
             <Route path="/platform-admin/:section?" element={<Navigate to="/super-admin/dashboard" replace />} />
-            <Route
-              path="/app/:section?"
-              element={
-                <Protected denySuperuser>
-                  <AppShell />
-                </Protected>
-              }
-            />
+            <Route path="/app/:section?" element={<RolePortalRedirect />} />
+            <Route path="/business/:section?" element={<OrganizationRoleProtected portal="business"><AppShell portal="business" /></OrganizationRoleProtected>} />
+            <Route path="/employee/:section?" element={<OrganizationRoleProtected portal="employee"><AppShell portal="employee" /></OrganizationRoleProtected>} />
+            <Route path="/client/:section?" element={<OrganizationRoleProtected portal="client"><ClientLayout /></OrganizationRoleProtected>} />
             <Route path="*" element={<Navigate to="/app" replace />} />
           </Routes>
           <Toaster />

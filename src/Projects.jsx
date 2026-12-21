@@ -27,7 +27,9 @@ import {
   X,
 } from 'lucide-react'
 import api from './lib/api'
+import { useOrganization } from './context/OrganizationContext'
 import TaskWorkspace from './TaskWorkspace'
+import ProjectClientSharing from './ProjectClientSharing'
 import {
   cls,
   compact,
@@ -1521,6 +1523,9 @@ function ActivityTab({ activities }) {
 /* ------------------------------------------------------------------ */
 
 export default function Projects() {
+  const { current } = useOrganization()
+  const canManageProjects = ['owner', 'admin', 'project-manager'].includes(current?.role_slug)
+  const canViewFinancials = ['owner', 'admin', 'project-manager'].includes(current?.role_slug)
   const [params, setParams] = useSearchParams()
   const selectedId = params.get('id')
 
@@ -1831,9 +1836,7 @@ export default function Projects() {
               <Button variant="secondary" icon={RefreshCw} loading={loading && !dashboard} onClick={() => load()}>
                 Refresh
               </Button>
-              <Button icon={Plus} onClick={openCreate}>
-                New project
-              </Button>
+              {canManageProjects ? <Button icon={Plus} onClick={openCreate}>New project</Button> : null}
             </>
           }
         />
@@ -1959,11 +1962,11 @@ export default function Projects() {
                   icon={FolderKanban}
                   title="No projects yet"
                   description="Create a project to start organizing milestones, budgets, and tasks."
-                  action={
+                  action={canManageProjects ? (
                     <Button icon={Plus} onClick={openCreate}>
                       Create your first project
                     </Button>
-                  }
+                  ) : null}
                 />
               </div>
             )}
@@ -1984,9 +1987,9 @@ export default function Projects() {
     ? [
         { key: 'overview', label: 'Overview', icon: LayoutDashboard },
         { key: 'milestones', label: 'Milestones', icon: Flag, count: detail.milestones?.total ?? 0 },
-        { key: 'budget', label: 'Budget', icon: Wallet },
-        { key: 'expenses', label: 'Expenses', icon: Receipt },
+        ...(canViewFinancials ? [{ key: 'budget', label: 'Budget', icon: Wallet }, { key: 'expenses', label: 'Expenses', icon: Receipt }] : []),
         { key: 'activity', label: 'Activity', icon: Activity },
+        ...(canManageProjects ? [{ key: 'client-access', label: 'Client access', icon: Users }] : []),
         { key: 'kanban', label: 'Kanban', icon: SquareKanban },
         { key: 'list', label: 'List', icon: List },
         { key: 'gantt', label: 'Gantt', icon: ChartGantt },
@@ -2135,6 +2138,7 @@ export default function Projects() {
             {tab === 'budget' ? <BudgetTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}
             {tab === 'expenses' ? <ExpensesTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}
             {tab === 'activity' ? <ActivityTab activities={detail.activities} /> : null}
+            {tab === 'client-access' && canManageProjects ? <ProjectClientSharing projectId={project.id} /> : null}
             {TASK_VIEWS[tab] ? <TaskWorkspace projectId={project.id} view={TASK_VIEWS[tab]} onChanged={onTabChanged} /> : null}
           </div>
         </>
