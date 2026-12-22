@@ -58,8 +58,10 @@ import {
   toast,
   useTheme,
 } from './components/ui'
+import EmployeeHeader, { EMPLOYEE_GRADIENT } from './components/EmployeeHeader'
 /* Heavy feature modules are code-split and fetched only when first needed. */
 const Workforce = lazyWithPreload(() => import('./Workforce'))
+const EmployeeDashboard = lazyWithPreload(() => import('./EmployeeDashboard'))
 const Communication = lazyWithPreload(() => import('./Communication'))
 const Projects = lazyWithPreload(() => import('./Projects'))
 const Documents = lazyWithPreload(() => import('./Documents'))
@@ -953,8 +955,9 @@ const WORKFORCE_SECTIONS = new Set([
 ])
 
 /* Start fetching a section's chunk as soon as the user shows intent to open it. */
-function preloadSection(section) {
-  if (WORKFORCE_SECTIONS.has(section)) Workforce.preload()
+function preloadSection(section, portal = 'business') {
+  if (portal === 'employee' && section === 'overview') EmployeeDashboard.preload()
+  else if (WORKFORCE_SECTIONS.has(section)) Workforce.preload()
   else SECTION_PRELOADERS[section]?.preload()
 }
 
@@ -1052,8 +1055,8 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
                     key={item.key}
                     to={item.key === 'overview' ? basePath : `${basePath}/${item.key}`}
                     onClick={onNavigate}
-                    onMouseEnter={() => preloadSection(item.key)}
-                    onFocus={() => preloadSection(item.key)}
+                    onMouseEnter={() => preloadSection(item.key, portal)}
+                    onFocus={() => preloadSection(item.key, portal)}
                     aria-current={active ? 'page' : undefined}
                     className={cls(
                       'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition',
@@ -1236,6 +1239,17 @@ function SectionNotFound() {
   )
 }
 
+function EmployeeSectionShell({ section, children }) {
+  return (
+    <div className="employee-portal min-h-dvh w-full">
+      <div className="relative w-full p-5 sm:p-7 md:p-9" style={{ background: EMPLOYEE_GRADIENT }}>
+        <EmployeeHeader section={section} />
+      </div>
+      {children}
+    </div>
+  )
+}
+
 function AppShell({ portal = 'business' }) {
   const { user } = useAuth()
   const { organizations, current, ready, refresh } = useOrganization()
@@ -1254,6 +1268,7 @@ function AppShell({ portal = 'business' }) {
   const [createError, setCreateError] = useState('')
   const nameRef = useRef(null)
   const basePath = portal === 'employee' ? '/employee' : '/business'
+  const isEmployeePortal = portal === 'employee'
   const employeeSections = new Set(EMPLOYEE_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)))
 
   const meta = SECTION_META[section] || { label: 'Not found', group: 'Workspace' }
@@ -1330,6 +1345,7 @@ function AppShell({ portal = 'business' }) {
       if (section === 'documents') return <Documents />
       if (section === 'analytics') return <Analytics />
       if (section === 'billing') return <Billing />
+      if (portal === 'employee' && section === 'overview') return <EmployeeDashboard user={user} section={section} />
       if (WORKFORCE_SECTIONS.has(section)) return <Workforce section={section} user={user} />
       return <SectionNotFound />
     }
@@ -1337,63 +1353,75 @@ function AppShell({ portal = 'business' }) {
   }
 
   return (
-    <div className="min-h-dvh bg-app-bg">
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[272px] lg:block">
-        <Sidebar section={section} onCreate={openCreate} portal={portal} />
-      </aside>
+    <div className={cls('min-h-dvh', isEmployeePortal ? 'bg-[#e8eaf0] dark:bg-app-bg' : 'bg-app-bg')}>
+      {!isEmployeePortal ? (
+        <>
+          {/* Desktop sidebar */}
+          <aside className="fixed inset-y-0 left-0 z-40 hidden w-[272px] lg:block">
+            <Sidebar section={section} onCreate={openCreate} portal={portal} />
+          </aside>
 
-      {/* Mobile navigation drawer */}
-      {mobileOpen
-        ? createPortal(
-            <div className="fixed inset-0 z-[65] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-              <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} aria-hidden="true" />
-              <aside className="animate-slide-in-left absolute inset-y-0 left-0 w-[288px] max-w-[86vw] shadow-2xl">
-                <Sidebar section={section} onNavigate={() => setMobileOpen(false)} onClose={() => setMobileOpen(false)} onCreate={openCreate} portal={portal} />
-              </aside>
-            </div>,
-            document.body,
-          )
-        : null}
+          {/* Mobile navigation drawer */}
+          {mobileOpen
+            ? createPortal(
+                <div className="fixed inset-0 z-[65] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+                  <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} aria-hidden="true" />
+                  <aside className="animate-slide-in-left absolute inset-y-0 left-0 w-[288px] max-w-[86vw] shadow-2xl">
+                    <Sidebar section={section} onNavigate={() => setMobileOpen(false)} onClose={() => setMobileOpen(false)} onCreate={openCreate} portal={portal} />
+                  </aside>
+                </div>,
+                document.body,
+              )
+            : null}
+        </>
+      ) : null}
 
-      <main className="min-h-dvh lg:pl-[272px]">
-        {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur lg:hidden">
-          <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation" className="btn-icon -ml-1.5">
-            <Menu size={21} />
-          </button>
-          <div className="min-w-0 flex-1 text-center">
-            <div className="truncate text-sm font-semibold text-heading">{current?.name || 'Collab'}</div>
-            <div className="truncate text-xs text-muted">{meta.label}</div>
-          </div>
-          <ThemeToggle theme={theme} onToggle={toggleTheme} className="-mr-1.5" />
-        </header>
-
-        {/* Desktop top bar */}
-        <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-border bg-surface/90 px-6 backdrop-blur lg:flex xl:px-8">
-          <nav className="flex min-w-0 items-center gap-2 text-sm" aria-label="Breadcrumb">
-            <span className="text-muted">Workspace</span>
-            <ChevronRight size={14} className="shrink-0 text-muted/60" aria-hidden="true" />
-            <span className="max-w-[220px] truncate font-medium text-heading">{current?.name || 'Collab'}</span>
-            <span className="text-border-strong" aria-hidden="true">
-              /
-            </span>
-            <span className="truncate text-muted">{meta.label}</span>
-          </nav>
-          <div className="flex shrink-0 items-center gap-2">
-            <ThemeToggle theme={theme} onToggle={toggleTheme} />
-            {current?.role ? <span className="badge badge-indigo">{current.role}</span> : null}
-            <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
-            <div className="flex items-center gap-2.5">
-              <Avatar name={displayName(user, 'User')} size="sm" />
-              <div className="leading-tight">
-                <div className="max-w-[140px] truncate text-sm font-medium text-heading">{displayName(user, 'Your account')}</div>
+      <main className={cls('min-h-dvh', !isEmployeePortal && 'lg:pl-[272px]')}>
+        {!isEmployeePortal ? (
+          <>
+            {/* Mobile top bar */}
+            <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur lg:hidden">
+              <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation" className="btn-icon -ml-1.5">
+                <Menu size={21} />
+              </button>
+              <div className="min-w-0 flex-1 text-center">
+                <div className="truncate text-sm font-semibold text-heading">{current?.name || 'Collab'}</div>
+                <div className="truncate text-xs text-muted">{meta.label}</div>
               </div>
-            </div>
-          </div>
-        </header>
+              <ThemeToggle theme={theme} onToggle={toggleTheme} className="-mr-1.5" />
+            </header>
 
-        {renderSection()}
+            {/* Desktop top bar */}
+            <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-border bg-surface/90 px-6 backdrop-blur lg:flex xl:px-8">
+              <nav className="flex min-w-0 items-center gap-2 text-sm" aria-label="Breadcrumb">
+                <span className="text-muted">Workspace</span>
+                <ChevronRight size={14} className="shrink-0 text-muted/60" aria-hidden="true" />
+                <span className="max-w-[220px] truncate font-medium text-heading">{current?.name || 'Collab'}</span>
+                <span className="text-border-strong" aria-hidden="true">
+                  /
+                </span>
+                <span className="truncate text-muted">{meta.label}</span>
+              </nav>
+              <div className="flex shrink-0 items-center gap-2">
+                <ThemeToggle theme={theme} onToggle={toggleTheme} />
+                {current?.role ? <span className="badge badge-indigo">{current.role}</span> : null}
+                <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
+                <div className="flex items-center gap-2.5">
+                  <Avatar name={displayName(user, 'User')} size="sm" />
+                  <div className="leading-tight">
+                    <div className="max-w-[140px] truncate text-sm font-medium text-heading">{displayName(user, 'Your account')}</div>
+                  </div>
+                </div>
+              </div>
+            </header>
+          </>
+        ) : null}
+
+        {isEmployeePortal && section !== 'overview' ? (
+          <EmployeeSectionShell section={section}>{renderSection()}</EmployeeSectionShell>
+        ) : (
+          renderSection()
+        )}
       </main>
 
       <Modal

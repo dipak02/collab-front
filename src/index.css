@@ -123,6 +123,12 @@
     @apply mx-auto w-full max-w-[1440px] px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-8;
   }
 
+  /* Employee portal spans the full viewport width (Peoplexio layout). */
+  .employee-portal .page-shell {
+    max-width: none;
+    margin-inline: 0;
+  }
+
   .surface {
     @apply rounded-xl border border-border bg-surface shadow-soft;
   }
