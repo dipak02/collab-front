@@ -87,6 +87,7 @@ function TabPanelLoading({ label = 'Loading project section…' }) {
 const initialForm = {
   name: '',
   description: '',
+  team_id: '',
   status: 'planning',
   priority: 'medium',
   visibility: 'organization',
@@ -1855,6 +1856,7 @@ export default function Projects() {
     setForm(initialForm)
     setCreateError('')
     setShowCreate(true)
+    api.get('/v1/teams/').then(({ data }) => setTeams(getList(data))).catch(() => setTeams([]))
   }
 
   const createProject = async (event) => {
@@ -1862,6 +1864,10 @@ export default function Projects() {
     setCreateError('')
     if (!form.name.trim()) {
       setCreateError('Enter a project name.')
+      return
+    }
+    if (!form.team_id) {
+      setCreateError('Choose the team that will have access to this project.')
       return
     }
     if (form.start_date && form.deadline && form.deadline < form.start_date) {
@@ -1873,6 +1879,7 @@ export default function Projects() {
       const payload = compact({
         name: form.name.trim(),
         description: form.description.trim(),
+        assigned_team: form.team_id,
         status: form.status,
         priority: form.priority,
         visibility: form.visibility,
@@ -1953,6 +1960,12 @@ export default function Projects() {
               value={form.description}
               onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
             />
+          </Field>
+          <Field label="Assign to team" htmlFor="project-team" required className="sm:col-span-2">
+            <select id="project-team" className="select" value={form.team_id} onChange={(event) => setForm((current) => ({ ...current, team_id: event.target.value }))}>
+              <option value="">Choose a team</option>
+              {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+            </select>
           </Field>
           <Field label="Status" htmlFor="project-status">
             <select

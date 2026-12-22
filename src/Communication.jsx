@@ -1,70 +1,54 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowDown,
-  Bookmark,
-  BookmarkCheck,
+  Bell,
+  BellOff,
+  CalendarDays,
   Check,
-  ChevronUp,
-  Copy,
-  CornerUpLeft,
+  ChevronDown,
+  Clock,
+  Download,
+  ExternalLink,
+  FileText,
+  Globe,
   Hash,
+  Image as ImageIcon,
+  Link2,
   Loader2,
-  LockKeyhole,
+  Lock,
   LogIn,
   Menu,
   MessageCircle,
   MessagesSquare,
-  MoreHorizontal,
+  PanelRightOpen,
   Pencil,
+  Pin,
   Plus,
   RefreshCw,
-  Reply,
   Search,
   Send,
-  SmilePlus,
   Trash2,
-  Users,
   UserPlus,
-  Wifi,
-  WifiOff,
+  Users,
   X,
 } from 'lucide-react'
 import api, { getAccessToken } from './lib/api'
 import { useAuth } from './context/AuthContext'
 import { useOrganization } from './context/OrganizationContext'
-import {
-  cls,
-  displayName,
-  errorMessage,
-  formatDateShort,
-  formatRelative,
-  formatTime,
-  getList,
-  humanize,
-  unwrap,
-} from './lib/format'
-import {
-  Avatar,
-  Badge,
-  Button,
-  ConfirmDialog,
-  EmptyState,
-  ErrorAlert,
-  Field,
-  FormActions,
-  Modal,
-  PageHeader,
-  SearchInput,
-  Skeleton,
-  Tabs,
-  toast,
-} from './components/ui'
+import { cls, displayName, errorMessage, formatRelative, getList, initials, unwrap } from './lib/format'
+import { toast } from './components/ui'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
 const WS_BASE = API_BASE.replace(/^http/, 'ws').replace(/\/api\/?$/, '')
-const QUICK_EMOJIS = ['👍', '❤️', '🎉', '😂', '👀', '🙌', '🔥', '✅']
+
 const PAGE_SIZE = 50
 const GROUP_WINDOW_MS = 5 * 60 * 1000
+const AVATAR_TONES = ['#4340D2', '#F37A24']
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
 
 const sameId = (a, b) => a != null && b != null && String(a) === String(b)
 
@@ -81,14 +65,27 @@ const slugify = (value) =>
     .replace(/^-+|-+$/g, '')
 
 const memberUserId = (member) => member?.user_id ?? member?.user ?? ''
+const messageSenderId = (message) => message?.sender ?? message?.sender_id ?? ''
+
+const messageTime = (value) => {
+  if (!value) return 0
+  const time = new Date(value).getTime()
+  return Number.isNaN(time) ? 0 : time
+}
 
 const compareMessages = (a, b) =>
-  (new Date(a.created_at).getTime() || 0) - (new Date(b.created_at).getTime() || 0) ||
-  String(a.id).localeCompare(String(b.id))
+  messageTime(a.created_at) - messageTime(b.created_at) || String(a.id).localeCompare(String(b.id))
 
-const messageTime = (value) => new Date(value).getTime() || 0
+function hashText(value) {
+  const text = String(value || '')
+  let hash = 0
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 31 + text.charCodeAt(index)) >>> 0
+  }
+  return hash
+}
 
-const reactionKey = (reaction) => `${reaction.user}|${reaction.emoji}`
+const toneFor = (value) => AVATAR_TONES[hashText(value) % AVATAR_TONES.length]
 
 function dayKey(value) {
   const date = new Date(value)
@@ -98,6 +95,7 @@ function dayKey(value) {
 
 function dayLabel(value) {
   const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
   const today = new Date()
   const yesterday = new Date()
   yesterday.setDate(today.getDate() - 1)
@@ -112,94 +110,161 @@ function dayLabel(value) {
   })
 }
 
-function summarizeReactions(list) {
-  const groups = []
-  const index = {}
-  for (const reaction of list || []) {
-    if (!(reaction.emoji in index)) {
-      index[reaction.emoji] = groups.length
-      groups.push({ emoji: reaction.emoji, count: 0, users: [], names: [] })
+function formatBubbleTime(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+}
+
+function formatListTime(value) {
+  const time = messageTime(value)
+  if (!time) return ''
+  const date = new Date(time)
+  const now = new Date()
+  if (dayKey(date) === dayKey(now)) {
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  }
+  const yesterday = new Date()
+  yesterday.setDate(now.getDate() - 1)
+  if (dayKey(date) === dayKey(yesterday)) return 'Yesterday'
+  if (date.getFullYear() === now.getFullYear()) {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  }
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+/* "Tue, Apr 02 · 02.00 PM" */
+function formatNoteSchedule(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const day = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: '2-digit' })
+  const suffix = date.getHours() >= 12 ? 'PM' : 'AM'
+  const hours = String(date.getHours() % 12 || 12).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${day} · ${hours}.${minutes} ${suffix}`
+}
+
+function sortNotes(list) {
+  return [...(list || [])].sort((a, b) => {
+    if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1
+    const aSchedule = a.scheduled_for ? messageTime(a.scheduled_for) : Infinity
+    const bSchedule = b.scheduled_for ? messageTime(b.scheduled_for) : Infinity
+    if (aSchedule !== bSchedule) return aSchedule - bSchedule
+    return messageTime(a.created_at) - messageTime(b.created_at)
+  })
+}
+
+function triggerDownload(url, filename, revoke = false) {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename || 'download'
+  link.rel = 'noopener'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  if (revoke) window.setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
+function linkHost(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+const compareChatItems = (a, b) => {
+  if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1
+  if (a.activityAt !== b.activityAt) return b.activityAt - a.activityAt
+  return String(a.title || '').localeCompare(String(b.title || ''))
+}
+
+/* ------------------------------------------------------------------ */
+/* Presentational building blocks                                      */
+/* ------------------------------------------------------------------ */
+
+function ChatAvatar({ name, src, variant = 'direct', size = 'md', className = '' }) {
+  const dims =
+    size === 'xs'
+      ? 'size-6 text-[10px]'
+      : size === 'sm'
+        ? 'size-8 text-[11px]'
+        : size === 'lg'
+          ? 'size-12 text-[15px]'
+          : 'size-10 text-[13px]'
+  const radius = variant === 'direct' ? 'rounded-full' : 'rounded-[13px]'
+  const iconSize = size === 'xs' ? 12 : size === 'sm' ? 15 : size === 'lg' ? 20 : 18
+  if (src) {
+    return <img src={src} alt="" className={cls(dims, radius, 'shrink-0 object-cover', className)} />
+  }
+  const background = toneFor(`${variant}-${name || ''}`)
+  return (
+    <span
+      className={cls('grid shrink-0 place-items-center font-semibold text-white', dims, radius, className)}
+      style={{ backgroundColor: background }}
+      aria-hidden="true"
+    >
+      {variant === 'channel' ? (
+        <Hash size={iconSize} strokeWidth={2.4} />
+      ) : variant === 'group' ? (
+        <Users size={iconSize} strokeWidth={2.2} />
+      ) : (
+        initials(name || '?')
+      )}
+    </span>
+  )
+}
+
+function OverlayModal({ open, onClose, children, width = 'max-w-md', busy = false, label }) {
+  useEffect(() => {
+    if (!open) return undefined
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape' && !busy) onClose?.()
     }
-    const group = groups[index[reaction.emoji]]
-    if (group.users.some((id) => sameId(id, reaction.user))) continue
-    group.count += 1
-    group.users.push(reaction.user)
-    if (reaction.name) group.names.push(reaction.name)
-  }
-  return groups
-}
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose, busy])
 
-function presenceTone(status) {
-  if (status === 'online') return 'bg-emerald-500'
-  if (status === 'away') return 'bg-amber-500'
-  if (status === 'busy' || status === 'dnd') return 'bg-rose-500'
-  return 'bg-slate-300 dark:bg-slate-600'
-}
-
-/* ------------------------------------------------------------------ */
-/* Small building blocks                                               */
-/* ------------------------------------------------------------------ */
-
-function DestinationGlyph({ destination, size = 16, className = '' }) {
-  if (!destination) return <MessageCircle size={size} className={className} aria-hidden="true" />
-  if (destination.kind === 'channel' || destination.channel_type) {
-    const Icon = destination.channel_type === 'private' ? LockKeyhole : Hash
-    return <Icon size={size} className={className} aria-hidden="true" />
-  }
-  const Icon = destination.conversation_type === 'group' ? Users : MessageCircle
-  return <Icon size={size} className={className} aria-hidden="true" />
-}
-
-function ToolButton({ icon: Icon, label, onClick, active = false, disabled = false, ...props }) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      disabled={disabled}
-      className={cls(
-        'inline-flex size-7 shrink-0 items-center justify-center rounded-md transition disabled:cursor-not-allowed disabled:opacity-40',
-        active
-          ? 'bg-indigo-50 text-primary dark:bg-indigo-500/20 dark:text-indigo-300'
-          : 'text-muted hover:bg-surface-2 hover:text-heading',
-      )}
-      {...props}
+  if (!open) return null
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose?.()
+      }}
     >
-      <Icon size={15} aria-hidden="true" />
-    </button>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className={cls(
+          'max-h-[90dvh] w-full overflow-y-auto rounded-[18px] border border-[#EFEFEF] bg-white text-[#1F1F1F] shadow-2xl',
+          width,
+        )}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body,
   )
 }
 
-function MenuAction({ icon: Icon, children, onClick, danger = false }) {
+function SidebarSkeleton() {
   return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={onClick}
-      className={cls(
-        'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition',
-        danger
-          ? 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15'
-          : 'text-body hover:bg-surface-2 hover:text-heading',
-      )}
-    >
-      <Icon size={15} aria-hidden="true" />
-      {children}
-    </button>
-  )
-}
-
-function ComposerSkeleton() {
-  return (
-    <div className="space-y-5" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map((item) => (
-        <div key={item} className="flex gap-3">
-          <Skeleton className="size-9 shrink-0 rounded-full" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-3.5 w-32" />
-            <Skeleton className={cls('h-4', item % 2 ? 'w-2/3' : 'w-5/6')} />
-            {item % 2 === 0 ? <Skeleton className="h-4 w-1/2" /> : null}
+    <div className="space-y-5 px-1 pt-1" aria-hidden="true">
+      {[0, 1].map((section) => (
+        <div key={section}>
+          <div className="mb-3 h-3 w-20 animate-pulse rounded-full bg-[#F0F0F0]" />
+          <div className="space-y-2.5">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex items-center gap-3 px-1.5">
+                <div className="size-10 shrink-0 animate-pulse rounded-[13px] bg-[#F0F0F0]" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="h-3 w-2/3 animate-pulse rounded-full bg-[#F0F0F0]" />
+                  <div className="h-2.5 w-5/6 animate-pulse rounded-full bg-[#F5F5F5]" />
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       ))}
@@ -207,1570 +272,827 @@ function ComposerSkeleton() {
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Message row (reactions, edit, thread, actions)                      */
-/* ------------------------------------------------------------------ */
-
-function MessageItem({
-  message,
-  mine,
-  grouped,
-  reactions,
-  saved,
-  thread,
-  currentUserId,
-  onToggleReaction,
-  onEdit,
-  onDelete,
-  onSave,
-  onToggleThread,
-  onLoadReplies,
-  onSendReply,
-}) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [emojiOpen, setEmojiOpen] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [editText, setEditText] = useState('')
-  const [editBusy, setEditBusy] = useState(false)
-  const [replyDraft, setReplyDraft] = useState('')
-  const [replyBusy, setReplyBusy] = useState(false)
-  const menuRef = useRef(null)
-  const emojiRef = useRef(null)
-  const editRef = useRef(null)
-  const replyInputRef = useRef(null)
-
-  const deleted = Boolean(message.deleted_at)
-  const summary = useMemo(() => summarizeReactions(reactions), [reactions])
-  const replyCount = Number(message.reply_count) || 0
-  const threadOpen = Boolean(thread?.open)
-  const replyItems = thread?.items || []
-
-  useEffect(() => {
-    if (!menuOpen && !emojiOpen) return undefined
-    const onPointerDown = (event) => {
-      if (menuOpen && menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false)
-      if (emojiOpen && emojiRef.current && !emojiRef.current.contains(event.target)) setEmojiOpen(false)
-    }
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setMenuOpen(false)
-        setEmojiOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [menuOpen, emojiOpen])
-
-  useEffect(() => {
-    if (!editing) return
-    const el = editRef.current
-    if (el) {
-      el.focus()
-      el.setSelectionRange(el.value.length, el.value.length)
-    }
-  }, [editing])
-
-  useEffect(() => {
-    if (threadOpen && !thread?.loading && !(thread?.items || []).length && replyInputRef.current) {
-      replyInputRef.current.focus({ preventScroll: true })
-    }
-  }, [threadOpen, thread?.loading, thread?.items])
-
-  const startEdit = () => {
-    setMenuOpen(false)
-    setEditText(message.content || '')
-    setEditing(true)
-  }
-
-  const cancelEdit = () => {
-    setEditing(false)
-    setEditText('')
-  }
-
-  const saveEdit = async () => {
-    const text = editText.trim()
-    if (!text || editBusy) return
-    if (text === (message.content || '').trim()) {
-      cancelEdit()
-      return
-    }
-    setEditBusy(true)
-    const ok = await onEdit(message, text)
-    setEditBusy(false)
-    if (ok) {
-      setEditing(false)
-      setEditText('')
-    }
-  }
-
-  const copyText = async () => {
-    setMenuOpen(false)
-    try {
-      await navigator.clipboard.writeText(message.content || '')
-      toast.success('Message copied.')
-    } catch {
-      toast.error('Copy isn’t available in this browser.')
-    }
-  }
-
-  const submitReply = async (event) => {
-    event.preventDefault()
-    const text = replyDraft.trim()
-    if (!text || replyBusy) return
-    setReplyBusy(true)
-    const ok = await onSendReply(message, text)
-    setReplyBusy(false)
-    if (ok) {
-      setReplyDraft('')
-      replyInputRef.current?.focus()
-    }
-  }
-
+function DetailsTitle({ icon: Icon, children, action }) {
   return (
-    <article
-      className={cls(
-        'group relative flex gap-3 rounded-lg px-1 py-1 transition sm:px-2',
-        grouped ? 'mt-0.5' : 'mt-3',
-        !deleted && 'hover:bg-surface/70',
-      )}
-    >
-      {grouped ? (
-        <span
-          className="w-9 shrink-0 pt-1 text-right text-[10px] leading-4 tabular-nums text-muted opacity-0 transition group-hover:opacity-100"
-          aria-hidden="true"
-        >
-          {formatTime(message.created_at)}
-        </span>
-      ) : (
-        <Avatar name={message.sender_name || 'Unknown'} size="md" className="mt-0.5" />
-      )}
-
-      <div className="min-w-0 flex-1 pb-0.5">
-        {!grouped ? (
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-sm font-semibold text-heading">
-              {message.sender_name || 'Unknown member'}
-              {mine ? (
-                <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                  You
-                </span>
-              ) : null}
-            </span>
-            <time className="text-[11px] tabular-nums text-muted" dateTime={message.created_at}>
-              {formatTime(message.created_at)}
-            </time>
-          </div>
-        ) : null}
-
-        {editing ? (
-          <div className="mt-1">
-            <textarea
-              ref={editRef}
-              rows={Math.min(6, Math.max(2, editText.split('\n').length))}
-              value={editText}
-              onChange={(event) => setEditText(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault()
-                  saveEdit()
-                } else if (event.key === 'Escape') {
-                  cancelEdit()
-                }
-              }}
-              className="textarea text-sm"
-              aria-label="Edit message"
-              maxLength={12000}
-            />
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <Button size="sm" icon={Check} loading={editBusy} disabled={!editText.trim()} onClick={saveEdit}>
-                Save
-              </Button>
-              <Button size="sm" variant="ghost" icon={X} disabled={editBusy} onClick={cancelEdit}>
-                Cancel
-              </Button>
-              <span className="text-[11px] text-muted">Enter to save · Esc to cancel</span>
-            </div>
-          </div>
-        ) : deleted ? (
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm italic leading-6 text-muted">
-            <Trash2 size={13} aria-hidden="true" /> This message was deleted
-          </p>
-        ) : (
-          <p className="mt-0.5 whitespace-pre-wrap break-words text-[14px] leading-6 text-body">
-            {message.content}
-            {message.edited_at ? <span className="ml-1.5 text-[11px] text-muted">(edited)</span> : null}
-          </p>
-        )}
-
-        {!deleted && summary.length ? (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {summary.map((group) => {
-              const reacted = group.users.some((id) => sameId(id, currentUserId))
-              return (
-                <button
-                  key={group.emoji}
-                  type="button"
-                  onClick={() => onToggleReaction(message, group.emoji)}
-                  aria-pressed={reacted}
-                  aria-label={`${group.emoji} ${group.count} ${group.count === 1 ? 'reaction' : 'reactions'}${
-                    group.names.length ? ` from ${group.names.join(', ')}` : ''
-                  }`}
-                  title={group.names.length ? group.names.join(', ') : undefined}
-                  className={cls(
-                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition',
-                    reacted
-                      ? 'border-indigo-300 bg-indigo-50 text-primary dark:border-indigo-500/50 dark:bg-indigo-500/15 dark:text-indigo-300'
-                      : 'border-border bg-surface text-body hover:border-indigo-200 hover:bg-indigo-50/60 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10',
-                  )}
-                >
-                  <span className="text-[13px] leading-none">{group.emoji}</span>
-                  <span className="font-semibold tabular-nums">{group.count}</span>
-                </button>
-              )
-            })}
-          </div>
-        ) : null}
-
-        {!deleted && (replyCount > 0 || threadOpen) ? (
-          <button
-            type="button"
-            onClick={() => onToggleThread(message)}
-            className="mt-1.5 inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-primary transition hover:text-primary-hover"
-          >
-            <MessagesSquare size={14} aria-hidden="true" />
-            {threadOpen ? 'Hide thread' : `${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`}
-            <ChevronUp size={13} className={cls('transition', threadOpen && 'rotate-180')} aria-hidden="true" />
-          </button>
-        ) : null}
-
-        {!deleted && !editing ? (
-          <div className="mt-1.5 flex items-center gap-0.5 sm:absolute sm:right-2 sm:top-0 sm:z-10 sm:mt-0 sm:rounded-lg sm:border sm:border-border sm:bg-surface sm:p-0.5 sm:opacity-0 sm:shadow-soft sm:transition sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-            <div className="relative" ref={emojiRef}>
-              <ToolButton
-                icon={SmilePlus}
-                label="Add reaction"
-                active={emojiOpen}
-                aria-expanded={emojiOpen}
-                aria-haspopup="dialog"
-                onClick={() => {
-                  setEmojiOpen((value) => !value)
-                  setMenuOpen(false)
-                }}
-              />
-              {emojiOpen ? (
-                <div
-                  role="dialog"
-                  aria-label="Pick a reaction"
-                  className="absolute left-0 top-8 z-30 w-60 rounded-xl border border-border bg-surface p-2 shadow-lift sm:left-auto sm:right-0"
-                >
-                  <div className="grid grid-cols-4 gap-1">
-                    {QUICK_EMOJIS.map((emoji) => {
-                      const reacted = (reactions || []).some(
-                        (item) => sameId(item.user, currentUserId) && item.emoji === emoji,
-                      )
-                      return (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => {
-                            onToggleReaction(message, emoji)
-                            setEmojiOpen(false)
-                          }}
-                          aria-label={`React with ${emoji}`}
-                          aria-pressed={reacted}
-                          className={cls(
-                            'grid h-9 place-items-center rounded-lg text-lg transition hover:bg-surface-2',
-                            reacted && 'bg-indigo-50 dark:bg-indigo-500/15',
-                          )}
-                        >
-                          {emoji}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-
-            <ToolButton
-              icon={Reply}
-              label="Reply in thread"
-              onClick={() => {
-                if (threadOpen) replyInputRef.current?.focus()
-                else onToggleThread(message)
-              }}
-            />
-
-            <ToolButton
-              icon={saved ? BookmarkCheck : Bookmark}
-              label={saved ? 'Remove from saved messages' : 'Save message'}
-              active={saved}
-              aria-pressed={saved}
-              onClick={() => onSave(message)}
-            />
-
-            <div className="relative" ref={menuRef}>
-              <ToolButton
-                icon={MoreHorizontal}
-                label="More actions"
-                active={menuOpen}
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
-                onClick={() => {
-                  setMenuOpen((value) => !value)
-                  setEmojiOpen(false)
-                }}
-              />
-              {menuOpen ? (
-                <div
-                  role="menu"
-                  className="absolute right-0 top-8 z-30 w-44 rounded-xl border border-border bg-surface p-1.5 shadow-lift"
-                >
-                  {mine ? (
-                    <MenuAction icon={Pencil} onClick={startEdit}>
-                      Edit message
-                    </MenuAction>
-                  ) : null}
-                  <MenuAction icon={Copy} onClick={copyText}>
-                    Copy text
-                  </MenuAction>
-                  {mine ? (
-                    <MenuAction
-                      icon={Trash2}
-                      danger
-                      onClick={() => {
-                        setMenuOpen(false)
-                        onDelete(message)
-                      }}
-                    >
-                      Delete message
-                    </MenuAction>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {threadOpen ? (
-          <div className="mt-2 rounded-xl border border-border bg-surface p-3 shadow-soft sm:p-3.5">
-            {thread?.loading ? (
-              <div className="space-y-3">
-                {[0, 1].map((item) => (
-                  <div key={item} className="flex gap-2.5">
-                    <Skeleton className="size-6 rounded-full" />
-                    <div className="flex-1 space-y-1.5">
-                      <Skeleton className="h-3 w-24" />
-                      <Skeleton className="h-4 w-3/4" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : thread?.error ? (
-              <p className="text-xs text-rose-600 dark:text-rose-400">
-                {thread.error}{' '}
-                <button type="button" onClick={() => onLoadReplies(message)} className="font-semibold underline">
-                  Retry
-                </button>
-              </p>
-            ) : replyItems.length ? (
-              <div className="space-y-3">
-                {replyItems.map((reply) => (
-                  <div key={reply.id} className="flex gap-2.5">
-                    <Avatar name={reply.sender_name || 'Unknown'} size="xs" className="mt-0.5" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="text-[13px] font-semibold text-heading">
-                          {reply.sender_name || 'Unknown member'}
-                          {sameId(reply.sender, currentUserId) ? (
-                            <span className="ml-1 text-[11px] font-medium text-muted">You</span>
-                          ) : null}
-                        </span>
-                        <time className="text-[11px] tabular-nums text-muted" dateTime={reply.created_at}>
-                          {formatTime(reply.created_at)}
-                        </time>
-                        {reply.edited_at && !reply.deleted_at ? (
-                          <span className="text-[11px] text-muted">(edited)</span>
-                        ) : null}
-                      </div>
-                      <p
-                        className={cls(
-                          'mt-0.5 whitespace-pre-wrap break-words text-[13px] leading-5',
-                          reply.deleted_at ? 'italic text-muted' : 'text-body',
-                        )}
-                      >
-                        {reply.deleted_at ? 'This message was deleted' : reply.content}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs leading-5 text-muted">No replies yet. Start the thread below.</p>
-            )}
-
-            <form onSubmit={submitReply} className="mt-3 flex items-center gap-2 border-t border-border pt-3">
-              <input
-                ref={replyInputRef}
-                type="text"
-                value={replyDraft}
-                onChange={(event) => setReplyDraft(event.target.value)}
-                placeholder={`Reply to ${message.sender_name || 'message'}…`}
-                aria-label="Reply in thread"
-                maxLength={12000}
-                className="input input-sm min-w-0 flex-1"
-              />
-              <Button type="submit" size="sm" icon={Send} loading={replyBusy} disabled={!replyDraft.trim()}>
-                Reply
-              </Button>
-            </form>
-          </div>
-        ) : null}
-      </div>
-    </article>
+    <div className="mb-2.5 flex items-center justify-between gap-2">
+      <span className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]">
+        {Icon ? <Icon size={12} aria-hidden="true" /> : null}
+        {children}
+      </span>
+      {action}
+    </div>
   )
 }
 
 /* ------------------------------------------------------------------ */
-/* Main component                                                      */
+/* Page                                                                */
 /* ------------------------------------------------------------------ */
 
 export default function Communication() {
   const { user } = useAuth()
-  const { current } = useOrganization()
-  const canManageWorkspace = ['owner', 'admin'].includes(current?.role_slug)
+  const { current: organization, ready: organizationReady } = useOrganization()
+  const orgId = organization?.id ?? null
+  const userId = user?.id ?? null
 
-  /* Workspace state */
+  /* ----------------------------- State ----------------------------- */
+
   const [workspaces, setWorkspaces] = useState([])
   const [workspacesLoading, setWorkspacesLoading] = useState(true)
-  const [workspaceId, setWorkspaceId] = useState('')
-  const [pageError, setPageError] = useState('')
+  const [workspaceId, setWorkspaceId] = useState(null)
+  const [workspaceError, setWorkspaceError] = useState('')
+  const [workspaceMembers, setWorkspaceMembers] = useState([])
 
-  /* Destinations */
   const [channels, setChannels] = useState([])
   const [conversations, setConversations] = useState([])
+  const [convMembers, setConvMembers] = useState({})
   const [destinationsLoading, setDestinationsLoading] = useState(false)
   const [destinationsError, setDestinationsError] = useState('')
   const [active, setActive] = useState(null)
 
-  /* Members & presence */
-  const [convMembers, setConvMembers] = useState({})
-  const [activeMembers, setActiveMembers] = useState([])
-  const [membersLoading, setMembersLoading] = useState(false)
-  const [presenceMap, setPresenceMap] = useState({})
-  const [membersOpen, setMembersOpen] = useState(false)
-
-  /* Messages */
   const [messages, setMessages] = useState([])
   const [messagesLoading, setMessagesLoading] = useState(false)
   const [messagesError, setMessagesError] = useState('')
   const [hasMore, setHasMore] = useState(false)
   const [nextBefore, setNextBefore] = useState(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const [sending, setSending] = useState(false)
+  const [messagesReloadKey, setMessagesReloadKey] = useState(0)
   const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
   const [unseen, setUnseen] = useState(0)
+  const [typingUsers, setTypingUsers] = useState([])
 
-  /* Reactions, threads & saved messages */
-  const [reactionsByMessage, setReactionsByMessage] = useState({})
-  const [threads, setThreads] = useState({})
-  const [savedMap, setSavedMap] = useState({})
-  const [savedItems, setSavedItems] = useState([])
-  const [savedOpen, setSavedOpen] = useState(false)
-  const [savedLoading, setSavedLoading] = useState(false)
-  const [savedError, setSavedError] = useState('')
-  const [savedFilter, setSavedFilter] = useState('')
+  const [members, setMembers] = useState([])
+  const [membersLoading, setMembersLoading] = useState(false)
+  const [membersError, setMembersError] = useState('')
+  const [membersReloadKey, setMembersReloadKey] = useState(0)
 
-  /* Real-time & typing */
-  const [connection, setConnection] = useState('offline')
-  const [typingUsers, setTypingUsers] = useState({})
+  const [notes, setNotes] = useState([])
+  const [notesLoading, setNotesLoading] = useState(false)
+  const [notesError, setNotesError] = useState('')
+  const [notesReloadKey, setNotesReloadKey] = useState(0)
+  const [noteTitle, setNoteTitle] = useState('')
+  const [noteSchedule, setNoteSchedule] = useState('')
+  const [noteSaving, setNoteSaving] = useState(false)
+  const [noteBusyId, setNoteBusyId] = useState(null)
 
-  /* Navigation & search */
-  const [navOpen, setNavOpen] = useState(false)
+  const [shareables, setShareables] = useState({ key: '', media: [], links: [] })
+  const [shareablesLoading, setShareablesLoading] = useState(false)
+  const [shareablesError, setShareablesError] = useState('')
+  const [shareablesReloadKey, setShareablesReloadKey] = useState(0)
+  const [mediaBlobs, setMediaBlobs] = useState({})
+  const [mediaExpanded, setMediaExpanded] = useState(false)
+  const [detailTab, setDetailTab] = useState('media')
+  const [lightbox, setLightbox] = useState(null)
+  const [downloadingId, setDownloadingId] = useState(null)
+
+  const [editingDescription, setEditingDescription] = useState(false)
+  const [descriptionDraft, setDescriptionDraft] = useState('')
+  const [descriptionSaving, setDescriptionSaving] = useState(false)
+  const [notificationsSaving, setNotificationsSaving] = useState(false)
+
   const [search, setSearch] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
   const [searchResults, setSearchResults] = useState([])
   const [searching, setSearching] = useState(false)
   const [searchTouched, setSearchTouched] = useState(false)
   const [searchError, setSearchError] = useState('')
 
-  /* Create workspace modal */
+  const [langOpen, setLangOpen] = useState(false)
+  const [bellOpen, setBellOpen] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [joining, setJoining] = useState(false)
+
+  const [newChatOpen, setNewChatOpen] = useState(false)
+  const [newChatTab, setNewChatTab] = useState('direct')
+  const [newChatQuery, setNewChatQuery] = useState('')
+  const [newChatSelected, setNewChatSelected] = useState([])
+  const [newChatName, setNewChatName] = useState('')
+  const [newChatDescription, setNewChatDescription] = useState('')
+  const [newChatType, setNewChatType] = useState('public')
+  const [newChatError, setNewChatError] = useState('')
+  const [newChatSaving, setNewChatSaving] = useState(false)
+
   const [workspaceModal, setWorkspaceModal] = useState(false)
   const [workspaceForm, setWorkspaceForm] = useState({ name: '', slug: '', description: '' })
   const [workspaceSlugEdited, setWorkspaceSlugEdited] = useState(false)
   const [workspaceSaving, setWorkspaceSaving] = useState(false)
   const [workspaceFormError, setWorkspaceFormError] = useState('')
 
-  /* Create channel modal */
-  const [channelModal, setChannelModal] = useState(false)
-  const [channelForm, setChannelForm] = useState({ name: '', channel_type: 'public', description: '' })
-  const [channelSaving, setChannelSaving] = useState(false)
-  const [channelFormError, setChannelFormError] = useState('')
-
-  /* New message modal */
-  const [dmModal, setDmModal] = useState(false)
-  const [dmTab, setDmTab] = useState('direct')
-  const [dmMembers, setDmMembers] = useState([])
-  const [dmMembersLoading, setDmMembersLoading] = useState(false)
-  const [dmMembersError, setDmMembersError] = useState('')
-  const [dmQuery, setDmQuery] = useState('')
-  const [dmSelected, setDmSelected] = useState([])
-  const [dmGroupName, setDmGroupName] = useState('')
-  const [dmGroupDescription, setDmGroupDescription] = useState('')
-  const [dmSaving, setDmSaving] = useState(false)
-  const [dmError, setDmError] = useState('')
-  const [addEmployeesOpen, setAddEmployeesOpen] = useState(false)
-  const [organizationEmployees, setOrganizationEmployees] = useState([])
-  const [workspaceMemberIds, setWorkspaceMemberIds] = useState(new Set())
-  const [workspaceEmployeeSelection, setWorkspaceEmployeeSelection] = useState([])
-  const [addEmployeesLoading, setAddEmployeesLoading] = useState(false)
-  const [addEmployeesSaving, setAddEmployeesSaving] = useState(false)
-  const [addEmployeesError, setAddEmployeesError] = useState('')
-  const [memberToAdd, setMemberToAdd] = useState('')
-  const [memberAddBusy, setMemberAddBusy] = useState(false)
-
-  /* Misc actions */
-  const [confirmDelete, setConfirmDelete] = useState(null)
-  const [deleting, setDeleting] = useState(false)
-  const [joining, setJoining] = useState(false)
+  const [boxHeight, setBoxHeight] = useState(null)
 
   /* ----------------------------- Refs ----------------------------- */
 
-  const socketRef = useRef(null)
-  const authedRef = useRef(false)
+  const rootRef = useRef(null)
   const scrollRef = useRef(null)
   const textareaRef = useRef(null)
+  const searchBoxRef = useRef(null)
+  const bellRef = useRef(null)
+  const langRef = useRef(null)
+
+  const socketRef = useRef(null)
+  const authedRef = useRef(false)
   const handlersRef = useRef({})
   const destRef = useRef(null)
+  const activeRef = useRef(null)
+  const workspaceIdRef = useRef(workspaceId)
+  const orgIdRef = useRef(orgId)
   const messagesRef = useRef([])
-  const reactionsRef = useRef({})
-  const reactionsLoadedRef = useRef(new Set())
-  const reactionsPendingRef = useRef(new Set())
-  const threadsRef = useRef({})
-  const savedRef = useRef({})
-  const presenceRef = useRef({})
+  const channelsRef = useRef([])
+  const conversationsRef = useRef([])
   const convMembersRef = useRef({})
   const convMembersPendingRef = useRef(new Set())
-  const workspaceIdRef = useRef('')
-  const orgIdRef = useRef(null)
-  const wsResetRef = useRef(null)
+  const membersRef = useRef([])
+  const workspaceMembersRef = useRef([])
+  const draftRef = useRef('')
+  const sendingRef = useRef(false)
+  const sendTokenRef = useRef(0)
+  const hasMoreRef = useRef(false)
+  const nextBeforeRef = useRef(null)
+  const loadingOlderRef = useRef(false)
+  const unseenRef = useRef(0)
   const atBottomRef = useRef(true)
   const pendingScrollRef = useRef(null)
-  const scrollHeightRef = useRef(0)
-  const typingActiveRef = useRef(false)
+
+  const typingSentRef = useRef(false)
   const typingLastSentRef = useRef(0)
-  const typingIdleTimerRef = useRef(null)
+  const typingStopTimerRef = useRef(null)
+
+  const destinationsSeqRef = useRef(0)
+  const workspacesSeqRef = useRef(0)
   const searchSeqRef = useRef(0)
+  const previewRefreshRef = useRef(null)
+  const mediaBlobsRef = useRef(new Map())
 
-  /* Keep refs in sync with the latest render so async/socket handlers never read stale data. */
-  messagesRef.current = messages
-  reactionsRef.current = reactionsByMessage
-  threadsRef.current = threads
-  savedRef.current = savedMap
-  presenceRef.current = presenceMap
-  convMembersRef.current = convMembers
-  workspaceIdRef.current = workspaceId
+  /* ----------------------------- Derived ----------------------------- */
 
-  /* ----------------------------- Derived destination ----------------------------- */
-
-  const activeChannel = useMemo(
-    () => (active?.kind === 'channel' ? channels.find((item) => sameId(item.id, active.id)) || null : null),
-    [active, channels],
-  )
-  const activeConversation = useMemo(
-    () =>
-      active?.kind === 'conversation'
-        ? conversations.find((item) => sameId(item.id, active.id)) || null
-        : null,
-    [active, conversations],
-  )
-  const activeDest = activeChannel
-    ? { ...activeChannel, kind: 'channel' }
-    : activeConversation
-      ? { ...activeConversation, kind: 'conversation' }
+  const activeChannel =
+    active?.kind === 'channel' ? channels.find((item) => sameId(item.id, active.id)) || null : null
+  const activeConversation =
+    active?.kind === 'conversation'
+      ? conversations.find((item) => sameId(item.id, active.id)) || null
       : null
-  const destKey = activeDest ? `${activeDest.kind}:${activeDest.id}` : ''
-  const destUrl = activeDest
-    ? `/v1/${activeDest.kind === 'channel' ? 'channels' : 'conversations'}/${activeDest.id}`
-    : ''
+  const activeDest = activeChannel || activeConversation || null
+  const destKind = activeChannel ? 'channel' : activeConversation ? 'conversation' : ''
+  const destKey = activeDest ? `${destKind}:${activeDest.id}` : ''
+  const destUrl = activeDest ? `/v1/${destKind === 'channel' ? 'channels' : 'conversations'}/${activeDest.id}` : ''
+  const destCanPost = activeChannel ? activeChannel.is_member !== false : Boolean(activeConversation)
 
-  destRef.current = activeDest
-    ? { key: destKey, kind: activeDest.kind, id: activeDest.id, url: destUrl }
+  const partnerFor = useCallback(
+    (conversation) => {
+      const list = convMembers[String(conversation?.id)] || []
+      return list.find((member) => !sameId(memberUserId(member), userId)) || null
+    },
+    [convMembers, userId],
+  )
+
+  const buildChatItem = useCallback(
+    (kind, raw) => {
+      const isChannel = kind === 'channel'
+      const isGroup = !isChannel && raw.conversation_type === 'group'
+      const partner = isChannel || isGroup ? null : partnerFor(raw)
+      const title = isChannel
+        ? raw.name || 'channel'
+        : isGroup
+          ? raw.name || 'Group'
+          : partner?.name || raw.name || 'Direct message'
+      const lastMessage = raw.last_message || null
+      const own = lastMessage && sameId(lastMessage.sender_id, userId)
+      let preview = ''
+      if (lastMessage) {
+        const text = lastMessage.content || ''
+        if (own) preview = `You: ${text}`
+        else if (isChannel || isGroup) {
+          const first = String(lastMessage.sender_name || '').trim().split(/\s+/)[0] || 'Member'
+          preview = `${first}: ${text}`
+        } else preview = text
+      } else {
+        preview = isGroup || isChannel ? 'No messages yet' : 'Say hello 👋'
+      }
+      return {
+        key: `${kind}:${raw.id}`,
+        kind,
+        id: raw.id,
+        raw,
+        title,
+        avatarKind: isChannel ? 'channel' : isGroup ? 'group' : 'direct',
+        avatarName: isChannel || isGroup ? title : partner?.name || title,
+        avatarSrc: isChannel || isGroup ? null : partner?.avatar || null,
+        isPinned: Boolean(raw.is_pinned),
+        unread: Number(raw.unread_count || 0) || 0,
+        lastMessage,
+        preview,
+        updatedAt: raw.updated_at || raw.created_at || null,
+        activityAt: messageTime(lastMessage?.created_at) || messageTime(raw.updated_at) || 0,
+        partner,
+      }
+    },
+    [partnerFor, userId],
+  )
+
+  const groupChats = useMemo(() => {
+    const items = []
+    channels.forEach((channel) => items.push(buildChatItem('channel', channel)))
+    conversations.forEach((conversation) => {
+      if (conversation.conversation_type === 'group') items.push(buildChatItem('conversation', conversation))
+    })
+    return items.sort(compareChatItems)
+  }, [channels, conversations, buildChatItem])
+
+  const directChats = useMemo(() => {
+    const items = []
+    conversations.forEach((conversation) => {
+      if (conversation.conversation_type !== 'group') items.push(buildChatItem('conversation', conversation))
+    })
+    return items.sort(compareChatItems)
+  }, [conversations, buildChatItem])
+
+  const allChats = useMemo(() => [...groupChats, ...directChats], [groupChats, directChats])
+  const activeItem = activeDest ? allChats.find((item) => item.key === destKey) || null : null
+  const activeTitle = activeItem?.title || activeDest?.name || ''
+  const isGroupConversation = Boolean(activeConversation) && activeConversation.conversation_type === 'group'
+  const isDirectActive = Boolean(activeConversation) && activeConversation.conversation_type !== 'group'
+  const showDescription = Boolean(activeChannel) || isGroupConversation
+
+  const activeWorkspace = workspaces.find((item) => sameId(item.id, workspaceId)) || null
+  const selfWorkspaceMember = workspaceMembers.find((member) => sameId(member.user, userId)) || null
+  const isWorkspaceAdmin = ['owner', 'admin'].includes(selfWorkspaceMember?.role)
+  const selfMember = members.find((member) => sameId(memberUserId(member), userId)) || null
+  const canManageChannel =
+    Boolean(activeChannel) && (isWorkspaceAdmin || selfMember?.role === 'moderator')
+  const canEditDescription = activeChannel
+    ? canManageChannel
+    : isGroupConversation && selfMember?.role === 'admin'
+  const isDefaultChannel =
+    Boolean(activeChannel) && Boolean(activeWorkspace?.default_channel) &&
+    sameId(activeChannel.id, activeWorkspace.default_channel)
+  const canDeleteActive = activeChannel
+    ? canManageChannel && !isDefaultChannel
+    : isGroupConversation && (selfMember?.role === 'admin' || isWorkspaceAdmin)
+  const notificationsOn = activeDest ? activeDest.notifications_enabled !== false : false
+
+  const activeMemberCount = activeChannel
+    ? Number(activeChannel.member_count || members.length || 0)
+    : isGroupConversation
+      ? members.length || Number(activeConversation?.members || 0)
+      : members.length || 2
+  const destSubtitle = activeChannel
+    ? `${activeChannel.channel_type === 'private' ? 'Private channel' : 'Public channel'} · ${activeMemberCount} ${activeMemberCount === 1 ? 'member' : 'members'}`
+    : isGroupConversation
+      ? `Group · ${activeMemberCount} ${activeMemberCount === 1 ? 'member' : 'members'}`
+      : activeItem?.partner?.email || 'Direct message'
+
+  const sortedNotes = useMemo(() => sortNotes(notes), [notes])
+  const unreadChats = useMemo(
+    () => allChats.filter((item) => item.unread > 0).sort((a, b) => b.activityAt - a.activityAt),
+    [allChats],
+  )
+  const totalUnread = useMemo(() => allChats.reduce((sum, item) => sum + item.unread, 0), [allChats])
+
+  const shareablesReady = shareables.key === destKey
+  const mediaItems = shareablesReady ? shareables.media : []
+  const linkItems = shareablesReady ? shareables.links : []
+  const visibleMedia = mediaItems.slice(0, mediaExpanded ? 24 : 6)
+  const hiddenMediaCount = Math.max(0, mediaItems.length - 6)
+
+  const typingActive = typingUsers.length > 0
+  const typingLabel = useMemo(() => {
+    const names = typingUsers.map((item) => item.name || 'Someone')
+    if (!names.length) return ''
+    if (names.length === 1) return `${names[0]} is typing`
+    if (names.length === 2) return `${names[0]} and ${names[1]} are typing`
+    return `${names[0]} and ${names.length - 1} others are typing`
+  }, [typingUsers])
+
+  const newChatCandidates = useMemo(() => {
+    const query = newChatQuery.trim().toLowerCase()
+    return workspaceMembers
+      .filter((member) => !sameId(member.user, userId))
+      .filter((member) => (member.status ? member.status === 'active' : true))
+      .filter((member) => {
+        if (!query) return true
+        return `${member.name || ''} ${member.email || ''}`.toLowerCase().includes(query)
+      })
+  }, [workspaceMembers, userId, newChatQuery])
+
+  const selfProfile = useMemo(
+    () => ({ name: displayName(user, 'You'), avatar: user?.avatar || null }),
+    [user],
+  )
+
+  const destRefValue = activeDest
+    ? { key: destKey, kind: destKind, id: activeDest.id, url: destUrl, canPost: destCanPost, title: activeTitle }
     : null
 
-  const conversationTitle = (conversation) => {
-    if (!conversation) return 'Conversation'
-    if (conversation.conversation_type === 'group' || conversation.name) return conversation.name || 'Group conversation'
-    const members = convMembers[conversation.id] || []
-    const others = members.filter((member) => !sameId(memberUserId(member), user?.id))
-    const names = others.map((member) => member.name || member.email).filter(Boolean)
-    return names.length ? names.join(', ') : 'Direct message'
-  }
-
-  const activeTitle = activeChannel
-    ? activeChannel.name || 'channel'
-    : activeConversation
-      ? conversationTitle(activeConversation)
-      : 'Conversation'
-
-  const memberCount = activeDest
-    ? activeMembers.length ||
-      (activeDest.kind === 'channel' ? activeDest.member_count : activeDest.members) ||
-      0
-    : 0
-  const memberCountLabel = `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`
-
-  const isChannelMember =
-    activeDest?.kind !== 'channel' ||
-    membersLoading ||
-    activeMembers.some((member) => sameId(memberUserId(member), user?.id))
-  const canSend = Boolean(activeDest) && isChannelMember
-
-  const typingNames = Object.values(typingUsers).map((entry) => entry.name)
-
-  const filteredSaved = useMemo(() => {
-    const q = savedFilter.trim().toLowerCase()
-    if (!q) return savedItems
-    return savedItems.filter((item) =>
-      `${item.content || ''} ${item.sender_name || ''} ${item.channel_name || ''} ${item.conversation_name || ''} ${item.note || ''}`
-        .toLowerCase()
-        .includes(q),
-    )
-  }, [savedItems, savedFilter])
-
-  const dmVisibleMembers = useMemo(() => {
-    const q = dmQuery.trim().toLowerCase()
-    if (!q) return dmMembers
-    return dmMembers.filter((member) => `${member.name || ''} ${member.email || ''}`.toLowerCase().includes(q))
-  }, [dmMembers, dmQuery])
+  /* Keep the latest values handy for sockets and async callbacks. */
+  orgIdRef.current = orgId
+  activeRef.current = active
+  workspaceIdRef.current = workspaceId
+  channelsRef.current = channels
+  conversationsRef.current = conversations
+  convMembersRef.current = convMembers
+  membersRef.current = members
+  workspaceMembersRef.current = workspaceMembers
+  messagesRef.current = messages
+  hasMoreRef.current = hasMore
+  nextBeforeRef.current = nextBefore
+  unseenRef.current = unseen
+  draftRef.current = draft
+  destRef.current = destRefValue
 
   /* ----------------------------- Data loaders ----------------------------- */
 
-  const loadWorkspaces = useCallback(
-    async (preferredId) => {
-      setWorkspacesLoading(true)
-      setPageError('')
-      try {
-        const { data } = await api.get('/v1/workspaces/')
-        const rows = getList(data)
-        setWorkspaces(rows)
-        setWorkspaceId((currentId) => {
-          if (preferredId && rows.some((row) => sameId(row.id, preferredId))) return preferredId
-          if (currentId && rows.some((row) => sameId(row.id, currentId))) return currentId
-          const preferred = rows.find((row) => sameId(row.id, current?.id)) || rows[0]
-          return preferred?.id || ''
-        })
-      } catch (err) {
-        setPageError(errorMessage(err, 'Could not load workspaces. Check your connection and try again.'))
-      } finally {
-        setWorkspacesLoading(false)
-      }
-    },
-    [current?.id],
-  )
-
-  const loadDestinations = useCallback(
-    async ({ silent = false } = {}) => {
-      if (!workspaceId) {
+  const loadWorkspaces = useCallback(async (preferredId) => {
+    const requestOrg = orgIdRef.current
+    if (!requestOrg) return
+    const seq = (workspacesSeqRef.current += 1)
+    setWorkspacesLoading(true)
+    setWorkspaceError('')
+    try {
+      const { data } = await api.get('/v1/workspaces/')
+      if (workspacesSeqRef.current !== seq || !sameId(orgIdRef.current, requestOrg)) return
+      const list = getList(data)
+      setWorkspaces(list)
+      const pick =
+        list.find((item) => sameId(item.id, preferredId)) ||
+        list.find((item) => sameId(item.id, workspaceIdRef.current)) ||
+        list[0] ||
+        null
+      workspaceIdRef.current = pick ? pick.id : null
+      setWorkspaceId(pick ? pick.id : null)
+      if (!pick) {
         setChannels([])
         setConversations([])
-        return
+        setActive(null)
+        activeRef.current = null
       }
-      if (!silent) setDestinationsLoading(true)
-      setDestinationsError('')
-      try {
-        const [channelResponse, conversationResponse] = await Promise.all([
-          api.get(`/v1/workspaces/${workspaceId}/channels/`),
-          api.get(`/v1/workspaces/${workspaceId}/conversations/`),
-        ])
-        if (workspaceIdRef.current !== workspaceId) return
-        const nextChannels = getList(channelResponse.data)
-        const nextConversations = getList(conversationResponse.data)
-        setChannels(nextChannels)
-        setConversations(nextConversations)
-        setActive((currentActive) => {
-          const pool = [
-            ...nextChannels.map((item) => ({ id: item.id, kind: 'channel' })),
-            ...nextConversations.map((item) => ({ id: item.id, kind: 'conversation' })),
-          ]
-          if (currentActive && pool.some((item) => sameId(item.id, currentActive.id) && item.kind === currentActive.kind)) {
-            return currentActive
-          }
-          const first = nextChannels.find((item) => item.channel_type === 'public') || nextChannels[0]
-          if (first) return { kind: 'channel', id: first.id }
-          if (nextConversations[0]) return { kind: 'conversation', id: nextConversations[0].id }
-          return null
-        })
-      } catch (err) {
-        if (workspaceIdRef.current === workspaceId) {
-          setDestinationsError(errorMessage(err, 'Could not load channels and conversations.'))
-        }
-      } finally {
-        if (workspaceIdRef.current === workspaceId) setDestinationsLoading(false)
-      }
-    },
-    [workspaceId],
-  )
+    } catch (error) {
+      if (workspacesSeqRef.current !== seq || !sameId(orgIdRef.current, requestOrg)) return
+      setWorkspaces([])
+      workspaceIdRef.current = null
+      setWorkspaceId(null)
+      setWorkspaceError(errorMessage(error, 'Could not load workspaces. Check your organization access and try again.'))
+    } finally {
+      if (workspacesSeqRef.current === seq) setWorkspacesLoading(false)
+    }
+  }, [])
 
-  const loadSaved = useCallback(async ({ silent = false } = {}) => {
+  const loadDestinations = useCallback(async ({ silent = false } = {}) => {
+    const wsId = workspaceIdRef.current
+    if (!wsId) return
+    const seq = (destinationsSeqRef.current += 1)
     if (!silent) {
-      setSavedLoading(true)
-      setSavedError('')
+      setDestinationsLoading(true)
+      setDestinationsError('')
     }
     try {
-      const { data } = await api.get('/v1/saved-messages/')
-      const rows = getList(data)
-      const map = {}
-      for (const row of rows) map[row.message] = row.id
-      savedRef.current = map
-      setSavedMap(map)
-      setSavedItems(rows)
-    } catch (err) {
-      if (!silent) setSavedError(errorMessage(err, 'Could not load saved messages.'))
-    } finally {
-      if (!silent) setSavedLoading(false)
-    }
-  }, [])
+      const [channelResult, conversationResult] = await Promise.all([
+        api.get(`/v1/workspaces/${wsId}/channels/`),
+        api.get(`/v1/workspaces/${wsId}/conversations/`),
+      ])
+      if (destinationsSeqRef.current !== seq || !sameId(workspaceIdRef.current, wsId)) return
+      let nextChannels = getList(channelResult.data)
+      let nextConversations = getList(conversationResult.data)
 
-  const loadPresence = useCallback(async () => {
-    if (!workspaceId) return
-    try {
-      const { data } = await api.get(`/v1/workspaces/${workspaceId}/presence/`)
-      if (workspaceIdRef.current !== workspaceId) return
-      const map = {}
-      for (const row of getList(data)) map[row.user] = row
-      presenceRef.current = map
-      setPresenceMap(map)
-    } catch {
-      /* Presence is optional — the member list still works without it. */
-    }
-  }, [workspaceId])
-
-  const loadActiveMembers = useCallback(async (kind, id) => {
-    if (!kind || !id) return
-    const key = `${kind}:${id}`
-    setMembersLoading(true)
-    try {
-      const { data } = await api.get(
-        kind === 'channel' ? `/v1/channels/${id}/members/` : `/v1/conversations/${id}/members/`,
-      )
-      if (destRef.current?.key === key) setActiveMembers(getList(data))
-    } catch {
-      if (destRef.current?.key === key) setActiveMembers([])
-    } finally {
-      if (destRef.current?.key === key) setMembersLoading(false)
-    }
-  }, [])
-
-  const fetchLatest = useCallback(async () => {
-    const dest = destRef.current
-    if (!dest) return null
-    const { data } = await api.get(`${dest.url}/messages/`, { params: { limit: PAGE_SIZE } })
-    const page = unwrap(data)
-    return {
-      key: dest.key,
-      results: Array.isArray(page?.results) ? page.results : [],
-      hasMore: Boolean(page?.has_more),
-      nextBefore: page?.next_before || null,
-    }
-  }, [])
-
-  const markRead = useCallback((rows) => {
-    const dest = destRef.current
-    const last = [...(rows || [])].reverse().find((item) => item?.id)
-    if (!dest || !last) return
-    api.post(`${dest.url}/read/`, { through_message_id: last.id }).catch(() => {})
-    if (dest.kind === 'conversation') {
-      setConversations((list) =>
-        list.map((item) => (sameId(item.id, dest.id) ? { ...item, unread_count: 0 } : item)),
-      )
-    }
-  }, [])
-
-  const loadReactions = useCallback(async (ids) => {
-    const dest = destRef.current
-    if (!dest) return
-    const key = dest.key
-    const targets = [...new Set(ids)].filter(
-      (id) => id && !reactionsLoadedRef.current.has(id) && !reactionsPendingRef.current.has(id),
-    )
-    if (!targets.length) return
-    targets.forEach((id) => reactionsPendingRef.current.add(id))
-    let cursor = 0
-    const worker = async () => {
-      while (cursor < targets.length) {
-        const id = targets[cursor]
-        cursor += 1
-        try {
-          const { data } = await api.get(`/v1/messages/${id}/reactions/`)
-          if (destRef.current?.key !== key) return
-          const rows = getList(data).map((row) => ({ user: row.user, emoji: row.emoji, name: row.name }))
-          reactionsLoadedRef.current.add(id)
-          setReactionsByMessage((map) => {
-            const existing = map[id] || []
-            const seen = new Set(existing.map(reactionKey))
-            const merged = [...existing, ...rows.filter((row) => !seen.has(reactionKey(row)))]
-            const next = { ...map, [id]: merged }
-            reactionsRef.current = next
-            return next
-          })
-        } catch {
-          reactionsLoadedRef.current.add(id)
-        } finally {
-          reactionsPendingRef.current.delete(id)
-        }
+      const current = activeRef.current
+      let keep = null
+      if (current) {
+        const stillThere =
+          current.kind === 'channel'
+            ? nextChannels.some((item) => sameId(item.id, current.id))
+            : nextConversations.some((item) => sameId(item.id, current.id))
+        if (stillThere) keep = { kind: current.kind, id: current.id }
       }
-    }
-    await Promise.all(Array.from({ length: Math.min(4, targets.length) }, () => worker()))
-  }, [])
-
-  /* ----------------------------- Reactions ----------------------------- */
-
-  const ensureReactionKeys = useCallback((ids) => {
-    setReactionsByMessage((map) => {
-      let changed = false
-      const next = { ...map }
-      for (const id of ids) {
-        if (id && !(id in next)) {
-          next[id] = []
-          changed = true
-        }
+      if (!keep) {
+        const build = (kind, raw) => buildChatItem(kind, raw)
+        const sortedChannels = nextChannels.map((raw) => build('channel', raw)).sort(compareChatItems)
+        const sortedGroups = nextConversations
+          .filter((raw) => raw.conversation_type === 'group')
+          .map((raw) => build('conversation', raw))
+          .sort(compareChatItems)
+        const sortedDirects = nextConversations
+          .filter((raw) => raw.conversation_type !== 'group')
+          .map((raw) => build('conversation', raw))
+          .sort(compareChatItems)
+        const joinedChannel = sortedChannels.find((item) => item.raw.is_member !== false)
+        const pickItem =
+          joinedChannel || sortedChannels[0] || sortedGroups[0] || sortedDirects[0] || null
+        if (pickItem) keep = { kind: pickItem.kind, id: pickItem.id }
       }
-      if (changed) reactionsRef.current = next
-      return changed ? next : map
-    })
-  }, [])
 
-  const applyReactions = useCallback((messageId, updater) => {
-    setReactionsByMessage((map) => {
-      const next = { ...map, [messageId]: updater(map[messageId] || []) }
-      reactionsRef.current = next
-      return next
-    })
-  }, [])
-
-  const toggleReaction = async (message, emoji) => {
-    if (!message || message.deleted_at || !emoji) return
-    const list = reactionsRef.current[message.id] || []
-    const mine = list.some((row) => sameId(row.user, user?.id) && row.emoji === emoji)
-    const optimistic = { user: user?.id, emoji, name: displayName(user, 'You') }
-    if (mine) {
-      applyReactions(message.id, (rows) =>
-        rows.filter((row) => !(sameId(row.user, user?.id) && row.emoji === emoji)),
-      )
-      try {
-        await api.delete(`/v1/messages/${message.id}/reactions/`, { params: { emoji } })
-      } catch (err) {
-        applyReactions(message.id, (rows) =>
-          rows.some((row) => sameId(row.user, user?.id) && row.emoji === emoji) ? rows : [...rows, optimistic],
-        )
-        toast.error(errorMessage(err, 'Could not remove the reaction.'))
-      }
-      return
-    }
-    applyReactions(message.id, (rows) =>
-      rows.some((row) => sameId(row.user, user?.id) && row.emoji === emoji) ? rows : [...rows, optimistic],
-    )
-    try {
-      await api.post(`/v1/messages/${message.id}/reactions/`, { emoji })
-    } catch (err) {
-      applyReactions(message.id, (rows) =>
-        rows.filter((row) => !(sameId(row.user, user?.id) && row.emoji === emoji)),
-      )
-      toast.error(errorMessage(err, 'Could not add the reaction.'))
-    }
-  }
-
-  /* ----------------------------- Message mutations ----------------------------- */
-
-  const updateMessageLocal = useCallback((id, patch) => {
-    setMessages((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)))
-    setThreads((map) => {
-      let changed = false
-      const next = {}
-      for (const [parentId, thread] of Object.entries(map)) {
-        let threadChanged = false
-        const items = (thread.items || []).map((item) => {
-          if (item.id !== id) return item
-          threadChanged = true
-          return { ...item, ...patch }
-        })
-        if (threadChanged) {
-          changed = true
-          next[parentId] = { ...thread, items }
+      if (keep) {
+        if (keep.kind === 'channel') {
+          nextChannels = nextChannels.map((item) =>
+            sameId(item.id, keep.id) ? { ...item, unread_count: 0 } : item,
+          )
         } else {
-          next[parentId] = thread
+          nextConversations = nextConversations.map((item) =>
+            sameId(item.id, keep.id) ? { ...item, unread_count: 0 } : item,
+          )
         }
       }
-      return changed ? next : map
-    })
-  }, [])
 
-  const editMessage = async (message, content) => {
-    try {
-      const { data } = await api.patch(`/v1/messages/${message.id}/`, { content })
-      const updated = unwrap(data)
-      updateMessageLocal(message.id, {
-        content: updated?.content ?? content,
-        edited_at: updated?.edited_at || new Date().toISOString(),
-        updated_at: updated?.updated_at,
-      })
-      return true
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not edit the message. You can only edit your own messages.'))
-      return false
-    }
-  }
-
-  const runDelete = async () => {
-    const target = confirmDelete
-    if (!target) return
-    setDeleting(true)
-    try {
-      const { data } = await api.delete(`/v1/messages/${target.id}/`)
-      const updated = unwrap(data)
-      updateMessageLocal(target.id, {
-        content: '',
-        deleted_at: updated?.deleted_at || new Date().toISOString(),
-      })
-      setConfirmDelete(null)
-      toast.success('Message deleted.')
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not delete the message. You can only delete your own messages.'))
+      setChannels(nextChannels)
+      setConversations(nextConversations)
+      setDestinationsError('')
+      if (!keep) {
+        activeRef.current = null
+        setActive(null)
+      } else if (
+        !current ||
+        current.kind !== keep.kind ||
+        !sameId(current.id, keep.id)
+      ) {
+        activeRef.current = keep
+        setActive(keep)
+      }
+    } catch (error) {
+      if (destinationsSeqRef.current !== seq) return
+      if (!silent) {
+        setDestinationsError(errorMessage(error, 'Could not load conversations. Please try again.'))
+      }
     } finally {
-      setDeleting(false)
+      if (destinationsSeqRef.current === seq) setDestinationsLoading(false)
     }
-  }
-
-  const toggleSave = async (message) => {
-    if (!message) return
-    const existing = savedRef.current[message.id]
-    try {
-      if (existing) {
-        await api.delete(`/v1/saved-messages/${existing}/`)
-        setSavedMap((map) => {
-          const next = { ...map }
-          delete next[message.id]
-          savedRef.current = next
-          return next
-        })
-        setSavedItems((items) => items.filter((item) => item.id !== existing))
-        toast.success('Removed from saved messages.')
-      } else {
-        const { data } = await api.post('/v1/saved-messages/', { message_id: message.id })
-        const saved = unwrap(data)
-        if (saved?.id) {
-          setSavedMap((map) => {
-            const next = { ...map, [message.id]: saved.id }
-            savedRef.current = next
-            return next
-          })
-          setSavedItems((items) => [saved, ...items.filter((item) => item.id !== saved.id)])
-        }
-        toast.success('Message saved. Find it under Saved.')
-      }
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not update saved messages. Saving may require extra permission.'))
-    }
-  }
-
-  const removeSaved = async (item) => {
-    try {
-      await api.delete(`/v1/saved-messages/${item.id}/`)
-      setSavedItems((items) => items.filter((entry) => entry.id !== item.id))
-      setSavedMap((map) => {
-        if (map[item.message] !== item.id) return map
-        const next = { ...map }
-        delete next[item.message]
-        savedRef.current = next
-        return next
-      })
-      toast.success('Removed from saved messages.')
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not remove the saved message.'))
-    }
-  }
-
-  /* ----------------------------- Threads ----------------------------- */
-
-  const loadThread = useCallback(async (parent, { silent = false } = {}) => {
-    const key = destRef.current?.key
-    if (!key || !parent?.id) return
-    setThreads((map) => {
-      const previous = map[parent.id]
-      return {
-        ...map,
-        [parent.id]: {
-          open: true,
-          loading: !silent && !(previous?.items?.length),
-          items: previous?.items || [],
-          error: '',
-        },
-      }
-    })
-    try {
-      const { data } = await api.get(`/v1/messages/${parent.id}/replies/`)
-      if (destRef.current?.key !== key) return
-      const items = getList(data)
-      setThreads((map) => {
-        const thread = map[parent.id]
-        if (!thread?.open) return map
-        return { ...map, [parent.id]: { ...thread, loading: false, items, error: '' } }
-      })
-    } catch (err) {
-      if (destRef.current?.key !== key) return
-      setThreads((map) =>
-        map[parent.id]
-          ? {
-              ...map,
-              [parent.id]: {
-                ...map[parent.id],
-                loading: false,
-                error: errorMessage(err, 'Could not load replies.'),
-              },
-            }
-          : map,
-      )
-    }
-  }, [])
-
-  const toggleThread = (parent) => {
-    const existing = threadsRef.current[parent.id]
-    if (existing?.open) {
-      setThreads((map) => ({
-        ...map,
-        [parent.id]: { ...(map[parent.id] || existing), open: false },
-      }))
-      return
-    }
-    loadThread(parent, { silent: Boolean(existing?.items?.length) })
-  }
-
-  const sendReply = async (parent, content) => {
-    const dest = destRef.current
-    if (!dest || !content?.trim()) return false
-    try {
-      const { data } = await api.post(
-        `/v1/messages/${parent.id}/replies/`,
-        { content: content.trim() },
-        { headers: { 'Idempotency-Key': uuid() } },
-      )
-      const created = unwrap(data)
-      if (created?.id) {
-        setThreads((map) => {
-          const thread = map[parent.id] || { open: true, loading: false, items: [], error: '' }
-          const items = thread.items.some((item) => item.id === created.id) ? thread.items : [...thread.items, created]
-          return { ...map, [parent.id]: { ...thread, open: true, loading: false, items, error: '' } }
-        })
-        setMessages((list) =>
-          list.map((item) =>
-            item.id === parent.id ? { ...item, reply_count: (Number(item.reply_count) || 0) + 1 } : item,
-          ),
-        )
-      } else {
-        loadThread(parent, { silent: true })
-      }
-      return true
-    } catch (err) {
-      toast.error(errorMessage(err, 'Reply could not be sent. Join the channel if you haven’t already.'))
-      return false
-    }
-  }
-
-  /* ----------------------------- Fetching messages ----------------------------- */
-
-  const refreshLatest = useCallback(
-    async ({ forceBottom = false } = {}) => {
-      const dest = destRef.current
-      if (!dest) return
-      try {
-        const page = await fetchLatest()
-        if (!page || destRef.current?.key !== dest.key) return
-        const current = messagesRef.current
-        const currentIds = new Set(current.map((item) => item.id))
-        const latestIds = new Set(page.results.map((item) => item.id))
-        const newOnes = page.results.filter((item) => !currentIds.has(item.id))
-        const older = current.filter((item) => !latestIds.has(item.id))
-        const merged = [...older, ...page.results].sort(compareMessages)
-        if (newOnes.length) {
-          if (forceBottom || atBottomRef.current) pendingScrollRef.current = 'bottom'
-          else setUnseen((count) => count + newOnes.length)
-        }
-        ensureReactionKeys(page.results.map((item) => item.id))
-        setMessages(merged)
-        loadReactions(page.results.map((item) => item.id))
-        markRead(page.results)
-      } catch {
-        /* Silent: the next event or manual refresh will retry. */
-      }
-    },
-    [ensureReactionKeys, fetchLatest, loadReactions, markRead],
-  )
-
-  const reloadMessages = useCallback(async () => {
-    if (!destRef.current) return
-    setMessagesError('')
-    setMessagesLoading(true)
-    try {
-      const page = await fetchLatest()
-      if (!page) return
-      pendingScrollRef.current = 'bottom'
-      atBottomRef.current = true
-      setMessages(page.results)
-      setHasMore(page.hasMore)
-      setNextBefore(page.nextBefore)
-      const ids = page.results.map((item) => item.id)
-      reactionsLoadedRef.current = new Set()
-      reactionsPendingRef.current.clear()
-      const fresh = Object.fromEntries(ids.map((id) => [id, []]))
-      reactionsRef.current = fresh
-      setReactionsByMessage(fresh)
-      loadReactions(ids)
-      markRead(page.results)
-    } catch (err) {
-      setMessagesError(errorMessage(err, 'Could not load messages for this conversation.'))
-    } finally {
-      setMessagesLoading(false)
-    }
-  }, [fetchLatest, loadReactions, markRead])
-
-  const loadOlder = async () => {
-    const dest = destRef.current
-    if (!dest || !nextBefore || loadingOlder) return
-    setLoadingOlder(true)
-    try {
-      const { data } = await api.get(`${dest.url}/messages/`, {
-        params: { limit: PAGE_SIZE, before: nextBefore },
-      })
-      if (destRef.current?.key !== dest.key) return
-      const page = unwrap(data)
-      const rows = Array.isArray(page?.results) ? page.results : []
-      pendingScrollRef.current = 'preserve'
-      scrollHeightRef.current = scrollRef.current?.scrollHeight || 0
-      setMessages((current) => {
-        const known = new Set(current.map((item) => item.id))
-        return [...rows.filter((item) => !known.has(item.id)), ...current]
-      })
-      setHasMore(Boolean(page?.has_more))
-      setNextBefore(page?.next_before || null)
-      ensureReactionKeys(rows.map((item) => item.id))
-      loadReactions(rows.map((item) => item.id))
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not load older messages.'))
-    } finally {
-      setLoadingOlder(false)
-    }
-  }
-
-  /* ----------------------------- Sending & typing ----------------------------- */
-
-  const stopTyping = useCallback(() => {
-    window.clearTimeout(typingIdleTimerRef.current)
-    if (!typingActiveRef.current) return
-    typingActiveRef.current = false
-    const socket = socketRef.current
-    if (socket && socket.readyState === WebSocket.OPEN && authedRef.current) {
-      try {
-        socket.send(JSON.stringify({ type: 'typing.stop' }))
-      } catch {
-        /* ignore */
-      }
-    }
-  }, [])
-
-  const handleDraftChange = (value) => {
-    setDraft(value)
-    if (!value.trim()) {
-      stopTyping()
-      return
-    }
-    const socket = socketRef.current
-    if (!socket || socket.readyState !== WebSocket.OPEN || !authedRef.current) return
-    const now = Date.now()
-    if (!typingActiveRef.current || now - typingLastSentRef.current > 2000) {
-      typingActiveRef.current = true
-      typingLastSentRef.current = now
-      try {
-        socket.send(JSON.stringify({ type: 'typing.start' }))
-      } catch {
-        /* ignore */
-      }
-    }
-    window.clearTimeout(typingIdleTimerRef.current)
-    typingIdleTimerRef.current = window.setTimeout(() => stopTyping(), 3000)
-  }
-
-  const sendMessage = async () => {
-    const dest = destRef.current
-    const content = draft.trim()
-    if (!dest || !content || sending) return
-    setSending(true)
-    stopTyping()
-    try {
-      const { data } = await api.post(
-        `${dest.url}/messages/`,
-        { content },
-        { headers: { 'Idempotency-Key': uuid() } },
-      )
-      const created = unwrap(data)
-      if (destRef.current?.key !== dest.key) {
-        setDraft('')
-        return
-      }
-      setDraft('')
-      atBottomRef.current = true
-      if (created?.id) {
-        pendingScrollRef.current = 'bottom'
-        ensureReactionKeys([created.id])
-        setMessages((current) =>
-          current.some((item) => item.id === created.id) ? current : [...current, created].sort(compareMessages),
-        )
-        markRead([created])
-      } else {
-        refreshLatest({ forceBottom: true })
-      }
-    } catch (err) {
-      toast.error(
-        errorMessage(
-          err,
-          dest.kind === 'channel'
-            ? 'Message could not be sent. Join the channel before posting.'
-            : 'Message could not be sent. Please try again.',
-        ),
-      )
-      if (dest.kind === 'channel') loadActiveMembers('channel', dest.id)
-    } finally {
-      setSending(false)
-    }
-  }
-
-  const jumpToLatest = () => {
-    const el = scrollRef.current
-    if (!el) return
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-    atBottomRef.current = true
-    setUnseen(0)
-  }
-
-  const handleScroll = () => {
-    const el = scrollRef.current
-    if (!el) return
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
-    atBottomRef.current = atBottom
-    if (atBottom) setUnseen(0)
-  }
-
-  /* ----------------------------- Real-time events ----------------------------- */
-
-  const handleRevoked = useCallback(() => {
-    setPageError('Your access to this conversation changed. The conversation list has been refreshed.')
-    loadDestinations({ silent: true })
-  }, [loadDestinations])
-
-  const handleSocketEvent = (payload) => {
-    if (!payload) return
-    const event = payload.event || payload.type
-    const dest = destRef.current
-    if (!dest) return
-
-    if (event === 'typing.start') {
-      if (sameId(payload.user_id, user?.id)) return
-      setTypingUsers((map) => ({
-        ...map,
-        [payload.user_id]: {
-          name: payload.name || 'Someone',
-          expiresAt: Date.now() + Math.max(1, Number(payload.expires_in) || 5) * 1000,
-        },
-      }))
-      return
-    }
-    if (event === 'typing.stop') {
-      setTypingUsers((map) => {
-        if (!(payload.user_id in map)) return map
-        const next = { ...map }
-        delete next[payload.user_id]
-        return next
-      })
-      return
-    }
-    if (event === 'presence.online') {
-      setPresenceMap((map) => {
-        const existing = map[payload.user_id]
-        if (!existing) return map
-        const next = { ...map, [payload.user_id]: { ...existing, status: payload.status || 'online' } }
-        presenceRef.current = next
-        return next
-      })
-      return
-    }
-    if (event === 'message.created') {
-      if (payload.parent_id) {
-        const parentId = payload.parent_id
-        const thread = threadsRef.current[parentId]
-        if (sameId(payload.sender_id, user?.id)) {
-          if (thread?.open) {
-            const parent = messagesRef.current.find((item) => item.id === parentId)
-            if (parent) loadThread(parent, { silent: true })
-          }
-          return
-        }
-        setMessages((list) =>
-          list.map((item) =>
-            item.id === parentId ? { ...item, reply_count: (Number(item.reply_count) || 0) + 1 } : item,
-          ),
-        )
-        if (thread?.open) {
-          const parent = messagesRef.current.find((item) => item.id === parentId) || { id: parentId }
-          loadThread(parent, { silent: true })
-        }
-        return
-      }
-      const known = messagesRef.current.some((item) => item.id === payload.message_id)
-      if (!known) refreshLatest({ forceBottom: sameId(payload.sender_id, user?.id) })
-      return
-    }
-    if (event === 'message.updated' || event === 'message.deleted') {
-      if (!payload.message_id) return
-      const patch = {}
-      if (payload.content !== undefined) patch.content = payload.content
-      if (payload.edited_at !== undefined) patch.edited_at = payload.edited_at
-      if (payload.updated_at !== undefined) patch.updated_at = payload.updated_at
-      if (payload.deleted_at !== undefined) patch.deleted_at = payload.deleted_at
-      if (event === 'message.deleted') {
-        patch.content = ''
-        if (!patch.deleted_at) patch.deleted_at = new Date().toISOString()
-      }
-      updateMessageLocal(payload.message_id, patch)
-      return
-    }
-    if (event === 'reaction.added' || event === 'reaction.removed') {
-      const { message_id: messageId, emoji, user_id: reactor } = payload
-      if (!messageId || !emoji) return
-      if (event === 'reaction.added') {
-        applyReactions(messageId, (rows) =>
-          rows.some((row) => sameId(row.user, reactor) && row.emoji === emoji) ? rows : [...rows, { user: reactor, emoji }],
-        )
-      } else {
-        applyReactions(messageId, (rows) =>
-          rows.filter((row) => !(sameId(row.user, reactor) && row.emoji === emoji)),
-        )
-      }
-    }
-  }
-
-  handlersRef.current = { onEvent: handleSocketEvent, onRevoked: handleRevoked }
+  }, [buildChatItem])
 
   /* ----------------------------- Effects ----------------------------- */
 
-  useEffect(() => {
-    loadWorkspaces()
-  }, [loadWorkspaces])
+  /* Fit the page exactly to the remaining viewport (works under app / portal headers). */
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = rootRef.current
+      if (!el) return
+      const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY)
+      setBoxHeight(Math.max(360, Math.round(window.innerHeight - top)))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    let observer = null
+    if (typeof ResizeObserver !== 'undefined' && document.body) {
+      observer = new ResizeObserver(measure)
+      observer.observe(document.body)
+    }
+    return () => {
+      window.removeEventListener('resize', measure)
+      if (observer) observer.disconnect()
+    }
+  }, [])
 
   /* Reset everything when the active organization changes. */
   useEffect(() => {
-    if (orgIdRef.current === current?.id) return
-    orgIdRef.current = current?.id
+    workspacesSeqRef.current += 1
+    destinationsSeqRef.current += 1
+    workspaceIdRef.current = null
+    activeRef.current = null
+    convMembersPendingRef.current = new Set()
     setWorkspaces([])
-    setWorkspaceId('')
-    setPageError('')
-    setSavedItems([])
-    setSavedMap({})
-    savedRef.current = {}
-    setNavOpen(false)
-    setSavedOpen(false)
-    if (current?.id) loadSaved({ silent: true })
-  }, [current?.id, loadSaved])
-
-  /* Reset workspace-scoped state and load destinations when the workspace changes. */
-  useEffect(() => {
-    if (wsResetRef.current === workspaceId) return
-    wsResetRef.current = workspaceId
-    setActive(null)
+    setWorkspaceId(null)
+    setWorkspaceMembers([])
     setChannels([])
     setConversations([])
-    setDestinationsError('')
-    setMessages([])
-    setHasMore(false)
-    setNextBefore(null)
-    setMessagesError('')
-    setThreads({})
-    threadsRef.current = {}
-    reactionsLoadedRef.current = new Set()
-    reactionsPendingRef.current.clear()
-    reactionsRef.current = {}
-    setReactionsByMessage({})
-    setDraft('')
-    setUnseen(0)
-    setTypingUsers({})
-    setActiveMembers([])
     setConvMembers({})
-    convMembersRef.current = {}
-    convMembersPendingRef.current.clear()
-    setPresenceMap({})
-    presenceRef.current = {}
+    setActive(null)
+    setMessages([])
+    setMessagesError('')
+    setMessagesLoading(false)
+    setDestinationsError('')
+    setDestinationsLoading(false)
     setSearch('')
     setSearchResults([])
     setSearchTouched(false)
     setSearchError('')
-    setSavedFilter('')
-    typingActiveRef.current = false
-    window.clearTimeout(typingIdleTimerRef.current)
-    if (workspaceId) {
-      loadDestinations()
-      loadPresence()
-    } else {
-      setDestinationsLoading(false)
+    setSearching(false)
+    setWorkspaceError('')
+    setNewChatOpen(false)
+    setDeleteOpen(false)
+    setDetailsOpen(false)
+    setMobileNavOpen(false)
+    if (!organizationReady) {
+      setWorkspacesLoading(true)
+      return
     }
-  }, [workspaceId, loadDestinations, loadPresence])
+    if (orgId) loadWorkspaces(null)
+    else setWorkspacesLoading(false)
+  }, [orgId, organizationReady, loadWorkspaces])
 
-  /* Resolve display names for direct conversations. */
+  /* Load destinations and workspace members whenever the workspace changes. */
   useEffect(() => {
-    const wsId = workspaceId
-    const pending = conversations.filter(
-      (conversation) =>
-        (conversation.conversation_type === 'direct' || !conversation.name) &&
-        !(conversation.id in convMembersRef.current) &&
-        !convMembersPendingRef.current.has(conversation.id),
-    )
-    if (!pending.length) return
-    pending.forEach((conversation) => {
-      convMembersPendingRef.current.add(conversation.id)
+    if (!workspaceId) {
+      setDestinationsLoading(false)
+      return undefined
+    }
+    let cancelled = false
+    convMembersPendingRef.current = new Set()
+    setConvMembers({})
+    setDetailsOpen(false)
+    setMobileNavOpen(false)
+    loadDestinations({ silent: false })
+    api
+      .get(`/v1/workspaces/${workspaceId}/members/`)
+      .then(({ data }) => {
+        if (!cancelled) setWorkspaceMembers(getList(data))
+      })
+      .catch(() => {
+        if (!cancelled) setWorkspaceMembers([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceId, loadDestinations])
+
+  /* Resolve the other participant of each direct conversation for titles/avatars. */
+  useEffect(() => {
+    if (!workspaceId || !conversations.length) return
+    conversations.forEach((conversation) => {
+      if (conversation.conversation_type === 'group') return
+      const key = String(conversation.id)
+      if (convMembersRef.current[key] || convMembersPendingRef.current.has(key)) return
+      convMembersPendingRef.current.add(key)
       api
-        .get(`/v1/conversations/${conversation.id}/members/`)
+        .get(`/v1/conversations/${key}/members/`)
         .then(({ data }) => {
-          if (workspaceIdRef.current !== wsId) return
-          const rows = getList(data)
-          setConvMembers((map) => {
-            const next = { ...map, [conversation.id]: rows }
-            convMembersRef.current = next
-            return next
-          })
+          if (!sameId(workspaceIdRef.current, workspaceId)) return
+          const list = getList(data)
+          setConvMembers((prev) => ({ ...prev, [key]: list }))
         })
         .catch(() => {})
         .finally(() => {
-          convMembersPendingRef.current.delete(conversation.id)
+          convMembersPendingRef.current.delete(key)
         })
     })
   }, [conversations, workspaceId])
 
-  /* Load members (and whether we belong) for the active destination. */
+  /* Close header popovers on outside click. */
   useEffect(() => {
-    if (!destKey || !active?.kind || !active?.id) {
-      setActiveMembers([])
-      setMembersLoading(false)
-      return
+    if (!bellOpen && !langOpen && !searchOpen) return undefined
+    const onPointerDown = (event) => {
+      const target = event.target
+      if (bellOpen && bellRef.current && !bellRef.current.contains(target)) setBellOpen(false)
+      if (langOpen && langRef.current && !langRef.current.contains(target)) setLangOpen(false)
+      if (searchOpen && searchBoxRef.current && !searchBoxRef.current.contains(target)) setSearchOpen(false)
     }
-    setActiveMembers([])
-    loadActiveMembers(active.kind, active.id)
-  }, [destKey, active?.kind, active?.id, loadActiveMembers])
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [bellOpen, langOpen, searchOpen])
 
-  /* Load the first page of messages whenever the destination changes. */
+  /* Close slide-overs / lightbox / popovers with Escape. */
   useEffect(() => {
-    if (!destKey) {
-      setMessages([])
-      setMessagesLoading(false)
-      setMessagesError('')
-      return undefined
+    if (!lightbox && !detailsOpen && !mobileNavOpen && !bellOpen && !langOpen) return undefined
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return
+      if (lightbox) {
+        setLightbox(null)
+        return
+      }
+      if (detailsOpen) setDetailsOpen(false)
+      if (mobileNavOpen) setMobileNavOpen(false)
+      if (bellOpen) setBellOpen(false)
+      if (langOpen) setLangOpen(false)
     }
-    let cancelled = false
-    window.clearTimeout(typingIdleTimerRef.current)
-    typingActiveRef.current = false
-    setMessages([])
-    setMessagesLoading(true)
-    setMessagesError('')
-    setHasMore(false)
-    setNextBefore(null)
-    setThreads({})
-    threadsRef.current = {}
-    reactionsLoadedRef.current = new Set()
-    reactionsPendingRef.current.clear()
-    reactionsRef.current = {}
-    setReactionsByMessage({})
-    setUnseen(0)
-    setTypingUsers({})
-    setDraft('')
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [lightbox, detailsOpen, mobileNavOpen, bellOpen, langOpen])
 
-    fetchLatest()
-      .then((page) => {
-        if (cancelled || !page || page.key !== destKey) return
-        pendingScrollRef.current = 'bottom'
-        atBottomRef.current = true
-        setMessages(page.results)
-        setHasMore(page.hasMore)
-        setNextBefore(page.nextBefore)
-        const ids = page.results.map((item) => item.id)
-        const fresh = Object.fromEntries(ids.map((id) => [id, []]))
-        reactionsRef.current = fresh
-        setReactionsByMessage(fresh)
-        loadReactions(ids)
-        markRead(page.results)
-      })
-      .catch((err) => {
-        if (!cancelled) setMessagesError(errorMessage(err, 'Could not load messages for this conversation.'))
-      })
-      .finally(() => {
-        if (!cancelled) setMessagesLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [destKey, fetchLatest, loadReactions, markRead])
-
-  /* Keep the scroll position pinned to the newest message, or preserve it when prepending older ones. */
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    const target = pendingScrollRef.current
-    if (!el || !target) return
-    pendingScrollRef.current = null
-    if (target === 'bottom') {
-      el.scrollTop = el.scrollHeight
-    } else if (target === 'preserve') {
-      const previous = scrollHeightRef.current || el.scrollHeight
-      el.scrollTop += el.scrollHeight - previous
-    }
-  }, [messages, messagesLoading])
-
-  /* Auto-grow the composer textarea. */
-  useEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`
-  }, [draft, destKey])
-
-  /* Expire stale typing indicators. */
-  useEffect(() => {
-    if (!Object.keys(typingUsers).length) return undefined
-    const timer = window.setInterval(() => {
-      const now = Date.now()
-      setTypingUsers((map) => {
-        let changed = false
-        const next = {}
-        for (const [id, entry] of Object.entries(map)) {
-          if (entry.expiresAt > now) next[id] = entry
-          else changed = true
-        }
-        return changed ? next : map
-      })
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [typingUsers])
-
+  /* Clear timers and object URLs on unmount. */
   useEffect(
     () => () => {
-      window.clearTimeout(typingIdleTimerRef.current)
+      if (previewRefreshRef.current) window.clearTimeout(previewRefreshRef.current)
+      if (typingStopTimerRef.current) window.clearTimeout(typingStopTimerRef.current)
+      for (const url of mediaBlobsRef.current.values()) {
+        if (url) {
+          try {
+            URL.revokeObjectURL(url)
+          } catch {
+            /* ignore */
+          }
+        }
+      }
     },
     [],
   )
 
+  /* Reset all per-chat state synchronously when the active chat changes. */
+  useLayoutEffect(() => {
+    if (typingStopTimerRef.current) {
+      window.clearTimeout(typingStopTimerRef.current)
+      typingStopTimerRef.current = null
+    }
+    typingSentRef.current = false
+    typingLastSentRef.current = 0
+    sendTokenRef.current += 1
+    sendingRef.current = false
+    loadingOlderRef.current = false
+    atBottomRef.current = true
+    pendingScrollRef.current = { kind: 'bottom' }
+    setMessages([])
+    setMessagesError('')
+    setMessagesLoading(Boolean(destKey))
+    setHasMore(false)
+    setNextBefore(null)
+    setLoadingOlder(false)
+    setDraft('')
+    draftRef.current = ''
+    setSending(false)
+    setUnseen(0)
+    setTypingUsers([])
+    setMembers([])
+    setMembersError('')
+    setMembersLoading(Boolean(destKey))
+    setNotes([])
+    setNotesError('')
+    setNotesLoading(Boolean(destKey))
+    setNoteTitle('')
+    setNoteSchedule('')
+    setNoteBusyId(null)
+    setNoteSaving(false)
+    setShareables({ key: '', media: [], links: [] })
+    setShareablesError('')
+    setShareablesLoading(Boolean(destKey))
+    setMediaBlobs({})
+    setMediaExpanded(false)
+    setDetailTab('media')
+    setLightbox(null)
+    setDownloadingId(null)
+    setEditingDescription(false)
+    setDescriptionDraft('')
+    setDescriptionSaving(false)
+    setNotificationsSaving(false)
+    setDeleteOpen(false)
+    setDeleting(false)
+    setJoining(false)
+    setDetailsOpen(false)
+  }, [destKey, workspaceId])
+
+  /* Latest page of messages for the active chat. */
+  useEffect(() => {
+    const dest = destRef.current
+    if (!dest || !destKey) {
+      setMessagesLoading(false)
+      return undefined
+    }
+    let cancelled = false
+    setMessagesLoading(true)
+    setMessagesError('')
+    api
+      .get(`${dest.url}/messages/`, { params: { limit: PAGE_SIZE } })
+      .then(({ data }) => {
+        if (cancelled || destRef.current?.key !== dest.key) return
+        const payload = unwrap(data) || {}
+        const rows = (Array.isArray(payload.results) ? payload.results : getList(data))
+          .slice()
+          .sort(compareMessages)
+        pendingScrollRef.current = { kind: 'bottom' }
+        atBottomRef.current = true
+        setMessages(rows)
+        setHasMore(Boolean(payload.has_more && payload.next_before))
+        setNextBefore(payload.next_before || null)
+        setUnseen(0)
+        const last = rows[rows.length - 1]
+        if (last) markDestinationRead(dest, last)
+      })
+      .catch((error) => {
+        if (cancelled || destRef.current?.key !== dest.key) return
+        setMessagesError(errorMessage(error, 'Could not load messages. Please try again.'))
+      })
+      .finally(() => {
+        if (!cancelled && destRef.current?.key === dest.key) setMessagesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [destKey, workspaceId, messagesReloadKey])
+
+  /* Members of the active chat. */
+  useEffect(() => {
+    const dest = destRef.current
+    if (!dest || !destKey) return undefined
+    let cancelled = false
+    setMembersLoading(true)
+    setMembersError('')
+    const url =
+      dest.kind === 'channel' ? `/v1/channels/${dest.id}/members/` : `/v1/conversations/${dest.id}/members/`
+    api
+      .get(url)
+      .then(({ data }) => {
+        if (cancelled || destRef.current?.key !== dest.key) return
+        const list = getList(data)
+        setMembers(list)
+        if (dest.kind === 'conversation') {
+          setConvMembers((prev) => ({ ...prev, [String(dest.id)]: list }))
+        }
+      })
+      .catch((error) => {
+        if (cancelled || destRef.current?.key !== dest.key) return
+        setMembersError(errorMessage(error, 'Could not load members.'))
+      })
+      .finally(() => {
+        if (!cancelled && destRef.current?.key === dest.key) setMembersLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [destKey, workspaceId, membersReloadKey])
+
+  /* Notes for the active chat. */
+  useEffect(() => {
+    const dest = destRef.current
+    if (!dest || !destKey) return undefined
+    let cancelled = false
+    setNotesLoading(true)
+    setNotesError('')
+    api
+      .get(`${dest.url}/notes/`)
+      .then(({ data }) => {
+        if (cancelled || destRef.current?.key !== dest.key) return
+        setNotes(getList(data))
+      })
+      .catch((error) => {
+        if (cancelled || destRef.current?.key !== dest.key) return
+        setNotesError(errorMessage(error, 'Could not load notes.'))
+      })
+      .finally(() => {
+        if (!cancelled && destRef.current?.key === dest.key) setNotesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [destKey, workspaceId, notesReloadKey])
+
+  /* Media & links shared in the active chat. */
+  useEffect(() => {
+    const dest = destRef.current
+    if (!dest || !destKey) return undefined
+    let cancelled = false
+    setShareablesLoading(true)
+    setShareablesError('')
+    api
+      .get(`${dest.url}/shareables/`)
+      .then(({ data }) => {
+        if (cancelled || destRef.current?.key !== dest.key) return
+        const payload = unwrap(data) || {}
+        setShareables({
+          key: dest.key,
+          media: Array.isArray(payload.media) ? payload.media : [],
+          links: Array.isArray(payload.links) ? payload.links : [],
+        })
+      })
+      .catch((error) => {
+        if (cancelled || destRef.current?.key !== dest.key) return
+        setShareablesError(errorMessage(error, 'Could not load shared media and links.'))
+      })
+      .finally(() => {
+        if (!cancelled && destRef.current?.key === dest.key) setShareablesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [destKey, workspaceId, shareablesReloadKey])
+
+  /* Revoke object URLs from the previous chat. */
+  useEffect(() => {
+    return () => {
+      for (const url of mediaBlobsRef.current.values()) {
+        if (url) {
+          try {
+            URL.revokeObjectURL(url)
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+      mediaBlobsRef.current = new Map()
+    }
+  }, [destKey])
+
+  /* Fetch shared images as authenticated blobs. */
+  useEffect(() => {
+    if (!destKey || shareables.key !== destKey) return
+    const images = shareables.media.filter((item) => item.is_image && item.download_url)
+    images.forEach((item) => {
+      const key = String(item.id)
+      if (mediaBlobsRef.current.has(key)) return
+      mediaBlobsRef.current.set(key, null)
+      api
+        .get(item.download_url, { responseType: 'blob' })
+        .then(({ data }) => {
+          if (mediaBlobsRef.current.get(key) !== null) return
+          const url = URL.createObjectURL(data)
+          mediaBlobsRef.current.set(key, url)
+          setMediaBlobs((prev) => ({ ...prev, [key]: url }))
+        })
+        .catch(() => {
+          if (mediaBlobsRef.current.get(key) === null) mediaBlobsRef.current.delete(key)
+        })
+    })
+  }, [shareables, destKey])
+
   /* Debounced workspace-wide message search. */
   useEffect(() => {
-    const q = search.trim()
-    if (!workspaceId || q.length < 2) {
+    const query = search.trim()
+    if (!workspaceId || query.length < 2) {
       searchSeqRef.current += 1
       setSearchResults([])
       setSearching(false)
@@ -1784,42 +1106,327 @@ export default function Communication() {
     const timer = window.setTimeout(() => {
       api
         .get('/v1/communication/search/', {
-          params: { q, type: 'messages', workspace: workspaceId, limit: 30 },
+          params: { q: query, type: 'messages', workspace: workspaceId, limit: 20 },
         })
         .then(({ data }) => {
           if (searchSeqRef.current !== seq) return
           setSearchResults(getList(data))
           setSearchTouched(true)
         })
-        .catch((err) => {
+        .catch((error) => {
           if (searchSeqRef.current !== seq) return
           setSearchResults([])
           setSearchTouched(true)
-          setSearchError(errorMessage(err, 'Search is unavailable right now.'))
+          setSearchError(errorMessage(error, 'Search is unavailable right now.'))
         })
         .finally(() => {
           if (searchSeqRef.current === seq) setSearching(false)
         })
-    }, 350)
+    }, 320)
     return () => window.clearTimeout(timer)
   }, [search, workspaceId])
 
-  /* Close the mobile navigation drawer with Escape. */
+  /* Expire stale typing indicators. */
   useEffect(() => {
-    if (!navOpen) return undefined
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') setNavOpen(false)
+    if (!typingActive) return undefined
+    const timer = window.setInterval(() => {
+      setTypingUsers((prev) => {
+        const now = Date.now()
+        const next = prev.filter((item) => item.expiresAt > now)
+        return next.length === prev.length ? prev : next
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [typingActive])
+
+  /* Keep the transcript pinned to the bottom, or preserve position when prepending. */
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const pending = pendingScrollRef.current
+    if (pending?.kind === 'preserve') {
+      pendingScrollRef.current = null
+      el.scrollTop = Math.max(0, el.scrollHeight - pending.height + pending.top)
+      return
     }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [navOpen])
+    if (pending?.kind === 'bottom' || (atBottomRef.current && !pending)) {
+      pendingScrollRef.current = null
+      el.scrollTop = el.scrollHeight
+    }
+  }, [messages, destKey])
+
+  /* Auto-grow the composer. */
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 168)}px`
+  }, [draft, destKey])
+
+  /* ----------------------------- Live data helpers ----------------------------- */
+
+  function markDestinationRead(dest, lastMessage) {
+    if (!dest || !dest.canPost || !lastMessage) return
+    const id = String(lastMessage.id || '')
+    if (!id || id.startsWith('temp-')) return
+    api.post(`${dest.url}/read/`, { through_message_id: id }).catch(() => {})
+    if (dest.kind === 'channel') {
+      setChannels((prev) => prev.map((item) => (sameId(item.id, dest.id) ? { ...item, unread_count: 0 } : item)))
+    } else {
+      setConversations((prev) =>
+        prev.map((item) => (sameId(item.id, dest.id) ? { ...item, unread_count: 0 } : item)),
+      )
+    }
+  }
+
+  function updatePreviewFor(dest, preview) {
+    if (!dest || !preview) return
+    if (dest.kind === 'channel') {
+      setChannels((prev) =>
+        prev.map((item) =>
+          sameId(item.id, dest.id)
+            ? { ...item, last_message: { ...preview, sender_id: preview.sender_id }, updated_at: preview.created_at }
+            : item,
+        ),
+      )
+    } else {
+      setConversations((prev) =>
+        prev.map((item) =>
+          sameId(item.id, dest.id)
+            ? { ...item, last_message: { ...preview, sender_id: preview.sender_id }, updated_at: preview.created_at }
+            : item,
+        ),
+      )
+    }
+  }
+
+  function resolveProfile(profileId) {
+    if (sameId(profileId, userId)) return selfProfile
+    const inMembers = membersRef.current.find((member) => sameId(memberUserId(member), profileId))
+    if (inMembers) return { name: inMembers.name || 'Member', avatar: inMembers.avatar || null }
+    for (const list of Object.values(convMembersRef.current || {})) {
+      const match = (list || []).find((member) => sameId(memberUserId(member), profileId))
+      if (match) return { name: match.name || 'Member', avatar: match.avatar || null }
+    }
+    const inWorkspace = workspaceMembersRef.current.find((member) => sameId(member.user, profileId))
+    if (inWorkspace) return { name: inWorkspace.name || inWorkspace.email || 'Member', avatar: null }
+    return { name: 'Member', avatar: null }
+  }
+
+  function schedulePreviewRefresh(delay = 900) {
+    if (previewRefreshRef.current) window.clearTimeout(previewRefreshRef.current)
+    previewRefreshRef.current = window.setTimeout(() => {
+      previewRefreshRef.current = null
+      loadDestinations({ silent: true })
+    }, delay)
+  }
+
+  function applyIncomingMessage(payload) {
+    const id = String(payload.message_id || payload.id || '')
+    if (!id) return
+    const existing = messagesRef.current
+    if (existing.some((item) => sameId(item.id, id))) return
+    const isOwn = sameId(payload.sender_id, userId)
+    const created = payload.created_at || new Date().toISOString()
+    const matchedTemp = isOwn
+      ? existing.find(
+          (item) => item.pending && String(item.id).startsWith('temp-') && item.content === payload.content,
+        )
+      : null
+    const profile = isOwn ? selfProfile : resolveProfile(payload.sender_id)
+    const nextMessage = matchedTemp
+      ? {
+          ...matchedTemp,
+          id,
+          pending: true,
+          created_at: created,
+          edited_at: payload.edited_at ?? null,
+          deleted_at: payload.deleted_at ?? null,
+        }
+      : {
+          id,
+          content: payload.content || '',
+          sender: payload.sender_id,
+          sender_id: payload.sender_id,
+          sender_name: profile.name,
+          sender_avatar: profile.avatar,
+          created_at: created,
+          edited_at: payload.edited_at ?? null,
+          deleted_at: payload.deleted_at ?? null,
+        }
+    const bottom = atBottomRef.current
+    if (bottom || isOwn) {
+      atBottomRef.current = true
+      pendingScrollRef.current = { kind: 'bottom' }
+      if (isOwn) setUnseen(0)
+    } else if (!isOwn) {
+      setUnseen((count) => count + 1)
+    }
+    if (matchedTemp) {
+      setMessages((current) => {
+        if (current.some((item) => sameId(item.id, id))) return current
+        return current.map((item) => (item.id === matchedTemp.id ? nextMessage : item)).sort(compareMessages)
+      })
+    } else {
+      setMessages((current) => {
+        if (current.some((item) => sameId(item.id, id))) return current
+        return [...current, nextMessage].sort(compareMessages)
+      })
+    }
+    updatePreviewFor(destRef.current, {
+      id,
+      content: payload.content || '',
+      sender_id: payload.sender_id,
+      sender_name: profile.name,
+      created_at: created,
+    })
+    if (!isOwn) {
+      setTypingUsers((prev) => prev.filter((item) => !sameId(item.id, payload.sender_id)))
+      if (bottom) markDestinationRead(destRef.current, { id })
+    }
+  }
+
+  async function refreshLatest({ forceBottom = false } = {}) {
+    const dest = destRef.current
+    if (!dest) return
+    try {
+      const { data } = await api.get(`${dest.url}/messages/`, { params: { limit: PAGE_SIZE } })
+      if (destRef.current?.key !== dest.key) return
+      const payload = unwrap(data) || {}
+      const rows = (Array.isArray(payload.results) ? payload.results : getList(data))
+        .slice()
+        .sort(compareMessages)
+      const prev = messagesRef.current
+      const prevServerIds = new Set(prev.filter((item) => !item.pending).map((item) => String(item.id)))
+      let olderLoaded = []
+      if (prev.length && rows.length) {
+        const oldestFetched = messageTime(rows[0].created_at)
+        olderLoaded = prev.filter(
+          (item) =>
+            !item.pending &&
+            messageTime(item.created_at) < oldestFetched &&
+            !rows.some((row) => sameId(row.id, item.id)),
+        )
+      }
+      const pendingTemps = prev.filter((item) => item.pending && String(item.id).startsWith('temp-'))
+      const merged = [...olderLoaded, ...rows, ...pendingTemps].sort(compareMessages)
+      const fresh = rows.filter((item) => !prevServerIds.has(String(item.id)) && !item.deleted_at)
+      const freshOthers = fresh.filter((item) => !sameId(messageSenderId(item), userId))
+      const bottom = atBottomRef.current
+      if (fresh.length) {
+        const senderIds = new Set(fresh.map((item) => String(messageSenderId(item))))
+        setTypingUsers((list) => list.filter((item) => !senderIds.has(String(item.id))))
+      }
+      if (forceBottom) {
+        atBottomRef.current = true
+        pendingScrollRef.current = { kind: 'bottom' }
+        setUnseen(0)
+      } else if (bottom) {
+        if (freshOthers.length) pendingScrollRef.current = { kind: 'bottom' }
+      } else if (freshOthers.length) {
+        setUnseen((count) => count + freshOthers.length)
+      }
+      setMessages(merged)
+      if (!olderLoaded.length) {
+        setHasMore(Boolean(payload.has_more && payload.next_before))
+        setNextBefore(payload.next_before || null)
+      }
+      if ((forceBottom || bottom) && freshOthers.length) {
+        const last = rows[rows.length - 1]
+        if (last) markDestinationRead(dest, last)
+      }
+    } catch {
+      /* keep the current transcript; the next event or refresh will catch up */
+    }
+  }
+
+  function handleSocketEvent(payload) {
+    const type = payload?.event || payload?.type
+    if (!type) return
+    if (type === 'typing.start' || type === 'typing.stop') {
+      const typingId = payload.user_id
+      if (!typingId || sameId(typingId, userId)) return
+      if (type === 'typing.stop') {
+        setTypingUsers((prev) => prev.filter((item) => !sameId(item.id, typingId)))
+        return
+      }
+      const profile = resolveProfile(typingId)
+      const name = payload.name || profile.name
+      const expiresAt = Date.now() + (Number(payload.expires_in) || 5) * 1000
+      setTypingUsers((prev) => [
+        ...prev.filter((item) => !sameId(item.id, typingId)),
+        { id: typingId, name, expiresAt },
+      ])
+      return
+    }
+    if (type === 'message.created') {
+      if (payload.parent_id) return
+      const id = String(payload.message_id || '')
+      if (!id) return
+      const existing = messagesRef.current
+      const known = existing.some((item) => sameId(item.id, id))
+      const ownTemp =
+        sameId(payload.sender_id, userId) &&
+        existing.some(
+          (item) => item.pending && String(item.id).startsWith('temp-') && item.content === payload.content,
+        )
+      if (!known) {
+        if (ownTemp) applyIncomingMessage(payload)
+        else refreshLatest({ forceBottom: sameId(payload.sender_id, userId) })
+      }
+      schedulePreviewRefresh()
+      return
+    }
+    if (type === 'message.updated' || type === 'message.deleted') {
+      if (payload.parent_id) return
+      const id = payload.message_id
+      if (!id) return
+      setMessages((prev) =>
+        prev.map((item) =>
+          sameId(item.id, id)
+            ? {
+                ...item,
+                content: typeof payload.content === 'string' ? payload.content : item.content,
+                edited_at: payload.edited_at !== undefined ? payload.edited_at : item.edited_at,
+                deleted_at:
+                  payload.deleted_at !== undefined
+                    ? payload.deleted_at
+                    : type === 'message.deleted'
+                      ? new Date().toISOString()
+                      : item.deleted_at,
+              }
+            : item,
+        ),
+      )
+      schedulePreviewRefresh()
+      return
+    }
+    if (type === 'channel.deleted' || type === 'conversation.deleted') {
+      schedulePreviewRefresh(0)
+      return
+    }
+    if (type === 'channel.member.revoked' || type === 'conversation.member.revoked') {
+      if (!payload.user_id || sameId(payload.user_id, userId)) return
+      setMembersReloadKey((key) => key + 1)
+      schedulePreviewRefresh()
+    }
+  }
+
+  function handleAccessRevoked() {
+    authedRef.current = false
+    toast.info('Your access to this chat changed.')
+    activeRef.current = null
+    setActive(null)
+    loadDestinations({ silent: true })
+  }
+
+  handlersRef.current = { onEvent: handleSocketEvent, onRevoked: handleAccessRevoked }
 
   /* Real-time connection for the active destination (auth, heartbeat, reconnect). */
   useEffect(() => {
     const dest = destRef.current
     if (!workspaceId || !dest) {
       authedRef.current = false
-      setConnection('offline')
       return undefined
     }
     let disposed = false
@@ -1856,16 +1463,11 @@ export default function Communication() {
     const connect = () => {
       if (disposed) return
       const token = getAccessToken()
-      if (!token) {
-        setConnection('offline')
-        return
-      }
-      setConnection('connecting')
+      if (!token) return
       const route = dest.kind === 'channel' ? 'channels' : 'conversations'
       try {
         socket = new WebSocket(`${WS_BASE}/ws/v1/workspaces/${workspaceId}/${route}/${dest.id}/`)
       } catch {
-        setConnection('offline')
         scheduleReconnect()
         return
       }
@@ -1889,7 +1491,6 @@ export default function Communication() {
         if (type === 'auth.accepted') {
           authedRef.current = true
           attempt = 0
-          if (!disposed) setConnection('live')
           startHeartbeat()
           return
         }
@@ -1899,7 +1500,6 @@ export default function Communication() {
         if (type === 'access.revoked') {
           revoked = true
           authedRef.current = false
-          if (!disposed) setConnection('offline')
           handlersRef.current?.onRevoked?.()
           return
         }
@@ -1911,7 +1511,6 @@ export default function Communication() {
         authedRef.current = false
         stopHeartbeat()
         if (disposed) return
-        setConnection('offline')
         if (revoked || event.code === 4401 || event.code === 4403) return
         scheduleReconnect()
       }
@@ -1943,84 +1542,594 @@ export default function Communication() {
     }
   }, [workspaceId, destKey])
 
-  /* ----------------------------- Navigation & modal handlers ----------------------------- */
+  /* ----------------------------- Actions ----------------------------- */
 
-  const selectDestination = (kind, id) => {
-    setActive({ kind, id })
-    setNavOpen(false)
+  async function loadOlder() {
+    const dest = destRef.current
+    if (!dest || loadingOlderRef.current || !hasMoreRef.current || !nextBeforeRef.current) return
+    loadingOlderRef.current = true
+    setLoadingOlder(true)
+    const before = nextBeforeRef.current
+    const el = scrollRef.current
+    const height = el ? el.scrollHeight : 0
+    const top = el ? el.scrollTop : 0
+    try {
+      const { data } = await api.get(`${dest.url}/messages/`, { params: { limit: PAGE_SIZE, before } })
+      if (destRef.current?.key !== dest.key) return
+      const payload = unwrap(data) || {}
+      const rows = Array.isArray(payload.results) ? payload.results : getList(data)
+      const existing = new Set(messagesRef.current.map((item) => String(item.id)))
+      const fresh = rows.filter((item) => !existing.has(String(item.id))).sort(compareMessages)
+      pendingScrollRef.current = { kind: 'preserve', height, top }
+      setMessages((prev) => [...fresh, ...prev].sort(compareMessages))
+      setHasMore(Boolean(payload.has_more && payload.next_before))
+      setNextBefore(payload.next_before || null)
+    } catch (error) {
+      if (destRef.current?.key === dest.key) {
+        toast.error(errorMessage(error, 'Could not load earlier messages.'))
+      }
+    } finally {
+      loadingOlderRef.current = false
+      setLoadingOlder(false)
+    }
+  }
+
+  function handleScroll() {
+    const el = scrollRef.current
+    if (!el) return
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+    const bottom = distance < 56
+    atBottomRef.current = bottom
+    if (bottom && unseenRef.current > 0) {
+      setUnseen(0)
+      const current = messagesRef.current
+      markDestinationRead(destRef.current, current[current.length - 1])
+    }
+    if (el.scrollTop < 140) loadOlder()
+  }
+
+  const jumpToLatest = () => {
+    setUnseen(0)
+    atBottomRef.current = true
+    const el = scrollRef.current
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    const current = messagesRef.current
+    markDestinationRead(destRef.current, current[current.length - 1])
+  }
+
+  function emitTyping(active) {
+    const socket = socketRef.current
+    if (!socket || socket.readyState !== WebSocket.OPEN || !authedRef.current) return
+    try {
+      socket.send(JSON.stringify({ type: active ? 'typing.start' : 'typing.stop' }))
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function stopTyping() {
+    if (typingStopTimerRef.current) {
+      window.clearTimeout(typingStopTimerRef.current)
+      typingStopTimerRef.current = null
+    }
+    if (typingSentRef.current) {
+      typingSentRef.current = false
+      emitTyping(false)
+    }
+  }
+
+  const handleDraftChange = (event) => {
+    const value = event.target.value
+    setDraft(value)
+    draftRef.current = value
+    const dest = destRef.current
+    if (!dest || !dest.canPost) return
+    if (!value.trim()) {
+      stopTyping()
+      return
+    }
+    const now = Date.now()
+    if (!typingSentRef.current || now - typingLastSentRef.current > 2000) {
+      typingSentRef.current = true
+      typingLastSentRef.current = now
+      emitTyping(true)
+    }
+    if (typingStopTimerRef.current) window.clearTimeout(typingStopTimerRef.current)
+    typingStopTimerRef.current = window.setTimeout(() => {
+      typingStopTimerRef.current = null
+      if (typingSentRef.current) {
+        typingSentRef.current = false
+        emitTyping(false)
+      }
+    }, 3000)
+  }
+
+  const sendMessage = async (event) => {
+    if (event?.preventDefault) event.preventDefault()
+    const dest = destRef.current
+    const content = draftRef.current.trim()
+    if (!dest || !dest.canPost || !content || sendingRef.current) return
+    const idempotencyKey = uuid()
+    const tempId = `temp-${idempotencyKey}`
+    const token = (sendTokenRef.current += 1)
+    const now = new Date().toISOString()
+    const temp = {
+      id: tempId,
+      content,
+      sender: userId,
+      sender_id: userId,
+      sender_name: selfProfile.name,
+      sender_avatar: selfProfile.avatar,
+      created_at: now,
+      edited_at: null,
+      deleted_at: null,
+      pending: true,
+      idempotency_key: idempotencyKey,
+    }
+    sendingRef.current = true
+    setSending(true)
+    setDraft('')
+    draftRef.current = ''
+    stopTyping()
+    atBottomRef.current = true
+    pendingScrollRef.current = { kind: 'bottom' }
+    setUnseen(0)
+    setMessages((prev) => [...prev, temp].sort(compareMessages))
+    updatePreviewFor(dest, {
+      id: tempId,
+      content,
+      sender_id: userId,
+      sender_name: selfProfile.name,
+      created_at: now,
+    })
+    try {
+      const { data } = await api.post(
+        `${dest.url}/messages/`,
+        { content },
+        { headers: { 'Idempotency-Key': idempotencyKey } },
+      )
+      const saved = unwrap(data)
+      if (destRef.current?.key === dest.key && saved?.id) {
+        setMessages((prev) => {
+          const withoutTemp = prev.filter((item) => item.id !== tempId)
+          const exists = withoutTemp.some((item) => sameId(item.id, saved.id))
+          const next = exists
+            ? withoutTemp.map((item) =>
+                sameId(item.id, saved.id) ? { ...item, ...saved, pending: false } : item,
+              )
+            : [...withoutTemp, { ...saved, pending: false }]
+          return next.sort(compareMessages)
+        })
+        updatePreviewFor(dest, {
+          id: saved.id,
+          content: saved.content || content,
+          sender_id: messageSenderId(saved) || userId,
+          sender_name: saved.sender_name || selfProfile.name,
+          created_at: saved.created_at || now,
+        })
+      }
+    } catch (error) {
+      if (destRef.current?.key === dest.key) {
+        setMessages((prev) => prev.filter((item) => item.id !== tempId))
+        if (!draftRef.current) {
+          setDraft(content)
+          draftRef.current = content
+        }
+        toast.error(errorMessage(error, 'Message could not be sent.'))
+        loadDestinations({ silent: true })
+      }
+    } finally {
+      if (sendTokenRef.current === token) {
+        sendingRef.current = false
+        setSending(false)
+      }
+    }
+  }
+
+  const handleComposerKeyDown = (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      if (event.nativeEvent?.isComposing) return
+      event.preventDefault()
+      sendMessage()
+    }
+  }
+
+  const selectChat = (kind, id) => {
+    const same = Boolean(activeRef.current) && activeRef.current.kind === kind && sameId(activeRef.current.id, id)
+    const next = { kind, id }
+    setActive(next)
+    activeRef.current = next
+    setMobileNavOpen(false)
+    setDetailsOpen(false)
+    setBellOpen(false)
+    if (same) {
+      atBottomRef.current = true
+      pendingScrollRef.current = { kind: 'bottom' }
+      const el = scrollRef.current
+      if (el) el.scrollTop = el.scrollHeight
+      setUnseen(0)
+      const current = messagesRef.current
+      markDestinationRead(destRef.current, current[current.length - 1])
+    }
   }
 
   const handleWorkspaceChange = (nextId) => {
-    if (sameId(nextId, workspaceId)) return
+    if (!nextId || sameId(nextId, workspaceIdRef.current)) return
+    workspaceIdRef.current = nextId
+    activeRef.current = null
+    destinationsSeqRef.current += 1
     setWorkspaceId(nextId)
     setActive(null)
-    setNavOpen(false)
+    setChannels([])
+    setConversations([])
+    setConvMembers({})
+    setWorkspaceMembers([])
+    setMobileNavOpen(false)
+    setDetailsOpen(false)
+    setBellOpen(false)
+    setLangOpen(false)
+    setSearch('')
+    setSearchOpen(false)
+    if (previewRefreshRef.current) {
+      window.clearTimeout(previewRefreshRef.current)
+      previewRefreshRef.current = null
+    }
   }
 
   const openSearchResult = (item) => {
+    let next = null
     if (item.channel_id) {
       const channel = channels.find((entry) => sameId(entry.id, item.channel_id))
       if (!channel) {
-        toast.error('That channel isn’t available in your channel list.')
+        toast.error('That channel isn’t available in your list.')
         return
       }
-      selectDestination('channel', channel.id)
+      next = { kind: 'channel', id: channel.id }
     } else if (item.conversation_id) {
       const conversation = conversations.find((entry) => sameId(entry.id, item.conversation_id))
       if (!conversation) {
         toast.error('That conversation isn’t available in your list.')
         return
       }
-      selectDestination('conversation', conversation.id)
+      next = { kind: 'conversation', id: conversation.id }
     } else {
       return
     }
+    setActive(next)
+    activeRef.current = next
     setSearch('')
     setSearchResults([])
     setSearchTouched(false)
     setSearchError('')
+    setSearchOpen(false)
+    setMobileNavOpen(false)
+    setDetailsOpen(false)
+    if (searchBoxRef.current) searchBoxRef.current.blur?.()
   }
 
-  const canOpenSaved = (item) => {
-    if (item.channel_name) {
-      return channels.some((channel) => (channel.name || '').toLowerCase() === item.channel_name.toLowerCase())
+  const joinActiveChannel = async () => {
+    const dest = destRef.current
+    if (!dest || dest.kind !== 'channel' || joining) return
+    setJoining(true)
+    try {
+      await api.post(`${dest.url}/join/`)
+      toast.success(`You joined #${dest.title || 'the channel'}.`)
+      await loadDestinations({ silent: true })
+      if (destRef.current?.key === dest.key) {
+        setMembersReloadKey((key) => key + 1)
+        setNotesReloadKey((key) => key + 1)
+      }
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not join the channel.'))
+    } finally {
+      setJoining(false)
     }
-    if (item.conversation_name) {
-      return conversations.some(
-        (conversation) => (conversation.name || '').toLowerCase() === item.conversation_name.toLowerCase(),
-      )
-    }
-    return false
   }
 
-  const openSavedItem = (item) => {
-    if (item.channel_name) {
-      const channel = channels.find(
-        (entry) => (entry.name || '').toLowerCase() === item.channel_name.toLowerCase(),
+  const saveDescription = async () => {
+    const dest = destRef.current
+    if (!dest || descriptionSaving) return
+    const previous = (activeDest?.description || '').trim()
+    const value = descriptionDraft.trim()
+    if (value === previous) {
+      setEditingDescription(false)
+      return
+    }
+    setDescriptionSaving(true)
+    try {
+      const { data } = await api.patch(`${dest.url}/`, { description: value })
+      const updated = unwrap(data) || {}
+      const nextDescription = typeof updated.description === 'string' ? updated.description : value
+      if (dest.kind === 'channel') {
+        setChannels((prev) =>
+          prev.map((item) => (sameId(item.id, dest.id) ? { ...item, description: nextDescription } : item)),
+        )
+      } else {
+        setConversations((prev) =>
+          prev.map((item) => (sameId(item.id, dest.id) ? { ...item, description: nextDescription } : item)),
+        )
+      }
+      if (destRef.current?.key === dest.key) {
+        setEditingDescription(false)
+        setDescriptionDraft(nextDescription)
+      }
+      toast.success('Description updated.')
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not update the description.'))
+    } finally {
+      setDescriptionSaving(false)
+    }
+  }
+
+  const toggleNotifications = async () => {
+    const dest = destRef.current
+    const current = activeDest
+    if (!dest || !current || notificationsSaving) return
+    if (!dest.canPost) {
+      toast.info('Join the channel to change notification settings.')
+      return
+    }
+    const previous = current.notifications_enabled !== false
+    const next = !previous
+    const apply = (value) => {
+      if (dest.kind === 'channel') {
+        setChannels((prev) =>
+          prev.map((item) => (sameId(item.id, dest.id) ? { ...item, notifications_enabled: value } : item)),
+        )
+      } else {
+        setConversations((prev) =>
+          prev.map((item) => (sameId(item.id, dest.id) ? { ...item, notifications_enabled: value } : item)),
+        )
+      }
+    }
+    setNotificationsSaving(true)
+    apply(next)
+    try {
+      const { data } = await api.patch(`${dest.url}/preferences/`, { notifications_enabled: next })
+      const result = unwrap(data) || {}
+      apply(typeof result.notifications_enabled === 'boolean' ? result.notifications_enabled : next)
+      toast.success(next ? 'Notifications enabled.' : 'Notifications muted.')
+    } catch (error) {
+      apply(previous)
+      toast.error(errorMessage(error, 'Could not update notification settings.'))
+    } finally {
+      setNotificationsSaving(false)
+    }
+  }
+
+  const submitNote = async (event) => {
+    event.preventDefault()
+    const dest = destRef.current
+    if (!dest || noteSaving) return
+    if (!dest.canPost) {
+      toast.info('Join the channel to add notes.')
+      return
+    }
+    const title = noteTitle.trim()
+    if (!title) return
+    let scheduledFor = null
+    if (noteSchedule) {
+      const parsed = new Date(noteSchedule)
+      if (Number.isNaN(parsed.getTime())) {
+        toast.error('Enter a valid reminder date and time.')
+        return
+      }
+      scheduledFor = parsed.toISOString()
+    }
+    setNoteSaving(true)
+    try {
+      const { data } = await api.post(`${dest.url}/notes/`, { title, scheduled_for: scheduledFor })
+      const created = unwrap(data)
+      if (destRef.current?.key !== dest.key) return
+      if (created?.id) setNotes((prev) => [...prev, created])
+      else setNotesReloadKey((key) => key + 1)
+      setNoteTitle('')
+      setNoteSchedule('')
+      toast.success('Note added.')
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not add the note.'))
+    } finally {
+      setNoteSaving(false)
+    }
+  }
+
+  const toggleNote = async (note) => {
+    const dest = destRef.current
+    if (!note || !dest || noteBusyId) return
+    if (!dest.canPost) {
+      toast.info('Join the channel to update notes.')
+      return
+    }
+    const nextCompleted = !note.completed
+    setNoteBusyId(note.id)
+    try {
+      const { data } = await api.patch(`/v1/notes/${note.id}/`, { completed: nextCompleted })
+      const updated = unwrap(data)
+      setNotes((prev) =>
+        prev.map((item) =>
+          sameId(item.id, note.id)
+            ? {
+                ...item,
+                ...(updated && typeof updated === 'object' ? updated : {}),
+                completed:
+                  updated && typeof updated.completed === 'boolean' ? updated.completed : nextCompleted,
+              }
+            : item,
+        ),
       )
-      if (channel) {
-        selectDestination('channel', channel.id)
-        setSavedOpen(false)
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not update the note.'))
+    } finally {
+      setNoteBusyId(null)
+    }
+  }
+
+  const deleteNote = async (note) => {
+    const dest = destRef.current
+    if (!note || !dest || !dest.canPost || noteBusyId) return
+    setNoteBusyId(note.id)
+    try {
+      await api.delete(`/v1/notes/${note.id}/`)
+      setNotes((prev) => prev.filter((item) => !sameId(item.id, note.id)))
+      toast.success('Note deleted.')
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not delete the note.'))
+    } finally {
+      setNoteBusyId(null)
+    }
+  }
+
+  const downloadFile = async (item) => {
+    if (!item || downloadingId) return
+    const key = String(item.id)
+    if (item.is_image && mediaBlobs[key]) {
+      triggerDownload(mediaBlobs[key], item.filename)
+      return
+    }
+    if (!item.download_url) return
+    setDownloadingId(key)
+    try {
+      const { data } = await api.get(item.download_url, { responseType: 'blob' })
+      const url = URL.createObjectURL(data)
+      triggerDownload(url, item.filename, true)
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not download the file.'))
+    } finally {
+      setDownloadingId(null)
+    }
+  }
+
+  const handleMediaClick = (item, index) => {
+    if (!item) return
+    if (!mediaExpanded && hiddenMediaCount > 0 && index === 5) {
+      setMediaExpanded(true)
+      return
+    }
+    if (item.is_image) {
+      if (mediaBlobs[String(item.id)]) setLightbox(item)
+      return
+    }
+    downloadFile(item)
+  }
+
+  const confirmDeleteChat = async () => {
+    const dest = destRef.current
+    if (!dest || deleting) return
+    setDeleting(true)
+    try {
+      await api.delete(`${dest.url}/`)
+      toast.success(dest.kind === 'channel' ? `#${dest.title || 'Channel'} deleted.` : `${dest.title || 'Group'} deleted.`)
+      setDeleteOpen(false)
+      await loadDestinations({ silent: true })
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not delete this chat.'))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const openNewChat = (tab = 'direct') => {
+    if (!workspaceIdRef.current) {
+      toast.error('Create a workspace first.')
+      return
+    }
+    setNewChatTab(tab)
+    setNewChatQuery('')
+    setNewChatSelected([])
+    setNewChatName('')
+    setNewChatDescription('')
+    setNewChatType('public')
+    setNewChatError('')
+    setNewChatSaving(false)
+    setNewChatOpen(true)
+  }
+
+  const closeNewChat = () => {
+    if (newChatSaving) return
+    setNewChatOpen(false)
+  }
+
+  const switchNewChatTab = (tab) => {
+    if (newChatSaving || tab === newChatTab) return
+    setNewChatTab(tab)
+    setNewChatSelected([])
+    setNewChatError('')
+  }
+
+  const toggleNewChatMember = (id) => {
+    setNewChatError('')
+    setNewChatSelected((prev) => {
+      if (newChatTab === 'direct') return sameId(prev[0], id) ? [] : [id]
+      return prev.some((item) => sameId(item, id)) ? prev.filter((item) => !sameId(item, id)) : [...prev, id]
+    })
+  }
+
+  const submitNewChat = async (event) => {
+    event.preventDefault()
+    const wsId = workspaceIdRef.current
+    if (!wsId || newChatSaving) return
+    setNewChatError('')
+    if (newChatTab === 'direct') {
+      if (newChatSelected.length !== 1) {
+        setNewChatError('Choose a person to message.')
+        return
+      }
+    } else if (newChatTab === 'group') {
+      if (!newChatName.trim()) {
+        setNewChatError('Enter a name for the group.')
+        return
+      }
+      if (newChatSelected.length < 2) {
+        setNewChatError('Choose at least two other members for a group.')
+        return
+      }
+    } else if (newChatTab === 'channel') {
+      if (!newChatName.trim()) {
+        setNewChatError('Enter a name for the channel.')
         return
       }
     }
-    if (item.conversation_name) {
-      const conversation = conversations.find(
-        (entry) => (entry.name || '').toLowerCase() === item.conversation_name.toLowerCase(),
-      )
-      if (conversation) {
-        selectDestination('conversation', conversation.id)
-        setSavedOpen(false)
-        return
+    setNewChatSaving(true)
+    try {
+      let created = null
+      let kind = 'conversation'
+      if (newChatTab === 'direct') {
+        const { data } = await api.post(`/v1/workspaces/${wsId}/conversations/direct/`, {
+          user_id: newChatSelected[0],
+        })
+        created = unwrap(data)
+      } else if (newChatTab === 'group') {
+        const { data } = await api.post(`/v1/workspaces/${wsId}/conversations/`, {
+          name: newChatName.trim(),
+          description: newChatDescription.trim(),
+          participant_ids: newChatSelected,
+        })
+        created = unwrap(data)
+      } else {
+        const { data } = await api.post(`/v1/workspaces/${wsId}/channels/`, {
+          name: newChatName.trim(),
+          channel_type: newChatType,
+          description: newChatDescription.trim(),
+        })
+        created = unwrap(data)
+        kind = 'channel'
       }
+      if (!sameId(workspaceIdRef.current, wsId)) return
+      setNewChatOpen(false)
+      toast.success(
+        newChatTab === 'direct' ? 'Direct conversation ready.' : newChatTab === 'group' ? 'Group created.' : 'Channel created.',
+      )
+      await loadDestinations({ silent: true })
+      if (created?.id && sameId(workspaceIdRef.current, wsId)) {
+        const next = { kind, id: created.id }
+        setActive(next)
+        activeRef.current = next
+      }
+    } catch (error) {
+      setNewChatError(errorMessage(error, 'Could not create the conversation. Please try again.'))
+    } finally {
+      setNewChatSaving(false)
     }
-    toast.info('Open the workspace this message belongs to and pick the conversation from the list.')
-  }
-
-  const openSaved = () => {
-    setSavedOpen(true)
-    setSavedFilter('')
-    loadSaved()
   }
 
   const openWorkspaceModal = () => {
@@ -2032,6 +2141,7 @@ export default function Communication() {
 
   const submitWorkspace = async (event) => {
     event.preventDefault()
+    if (workspaceSaving) return
     const name = workspaceForm.name.trim()
     const slug = slugify(workspaceForm.slug || name)
     if (!name) {
@@ -2054,1370 +2164,2003 @@ export default function Communication() {
       setWorkspaceModal(false)
       toast.success('Workspace created.')
       await loadWorkspaces(created?.id)
-    } catch (err) {
+    } catch (error) {
       setWorkspaceFormError(
-        errorMessage(err, 'Workspace could not be created. Organization permission may be required.'),
+        errorMessage(error, 'Workspace could not be created. Organization permission may be required.'),
       )
     } finally {
       setWorkspaceSaving(false)
     }
   }
 
-  const openChannelModal = () => {
-    if (!workspaceId) {
-      toast.error('Create a workspace first.')
-      return
-    }
-    setChannelForm({ name: '', channel_type: 'public', description: '' })
-    setChannelFormError('')
-    setChannelModal(true)
+  /* ----------------------------- Render helpers ----------------------------- */
+
+  const renderChatItem = (item) => {
+    const isActive = item.key === destKey
+    return (
+      <button
+        key={item.key}
+        type="button"
+        onClick={() => selectChat(item.kind, item.id)}
+        aria-current={isActive ? 'true' : undefined}
+        className={cls(
+          'group flex w-full items-center gap-3 rounded-[13px] px-2.5 py-2.5 text-left transition',
+          isActive ? 'bg-[#FFF4EC]' : 'hover:bg-[#F8F8F8]',
+        )}
+      >
+        <ChatAvatar name={item.avatarName} src={item.avatarSrc} variant={item.avatarKind} size="md" />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <span
+              className={cls(
+                'truncate text-[13.5px]',
+                item.unread > 0 || isActive ? 'font-semibold text-[#1F1F1F]' : 'font-medium text-[#3F3F3F]',
+              )}
+            >
+              {item.title}
+            </span>
+            {item.isPinned ? <Pin size={12} className="shrink-0 text-[#F37A24]" aria-label="Pinned" /> : null}
+            <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-[#A3A3A3]">
+              {item.lastMessage ? formatListTime(item.lastMessage.created_at) : ''}
+            </span>
+          </span>
+          <span className="mt-0.5 flex items-center gap-2">
+            <span
+              className={cls(
+                'min-w-0 flex-1 truncate text-[12px]',
+                item.unread > 0 ? 'font-medium text-[#4A4A4A]' : 'text-[#9A9A9A]',
+              )}
+            >
+              {item.preview}
+            </span>
+            {item.unread > 0 ? (
+              <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-[#F37A24] px-1 text-[10px] font-bold leading-none text-white">
+                {item.unread > 99 ? '99+' : item.unread}
+              </span>
+            ) : null}
+          </span>
+        </span>
+      </button>
+    )
   }
 
-  const submitChannel = async (event) => {
-    event.preventDefault()
-    if (!workspaceId) return
-    const name = channelForm.name.trim()
-    if (!name) {
-      setChannelFormError('Enter a channel name.')
-      return
-    }
-    setChannelSaving(true)
-    setChannelFormError('')
-    try {
-      const { data } = await api.post(`/v1/workspaces/${workspaceId}/channels/`, {
-        name,
-        channel_type: channelForm.channel_type,
-        description: channelForm.description.trim(),
-      })
-      const created = unwrap(data)
-      setChannelModal(false)
-      toast.success('Channel created.')
-      await loadDestinations({ silent: true })
-      if (created?.id) selectDestination('channel', created.id)
-    } catch (err) {
-      setChannelFormError(
-        errorMessage(err, 'Channel could not be created. Workspace manager permission is required.'),
-      )
-    } finally {
-      setChannelSaving(false)
-    }
-  }
-
-  const openDmModal = (tab = 'direct') => {
-    if (!workspaceId) {
-      toast.error('Create a workspace first.')
-      return
-    }
-    const wsId = workspaceId
-    setDmModal(true)
-    setDmTab(tab)
-    setDmQuery('')
-    setDmSelected([])
-    setDmGroupName('')
-    setDmGroupDescription('')
-    setDmError('')
-    setDmMembersError('')
-    setDmMembers([])
-    setDmMembersLoading(true)
-    api
-      .get(`/v1/workspaces/${wsId}/members/`)
-      .then(({ data }) => {
-        if (workspaceIdRef.current !== wsId) return
-        setDmMembers(
-          getList(data).filter(
-            (member) => !sameId(member.user, user?.id) && (member.status ? member.status === 'active' : true),
-          ),
-        )
-      })
-      .catch((err) => {
-        if (workspaceIdRef.current === wsId) {
-          setDmMembersError(errorMessage(err, 'Could not load workspace members.'))
-        }
-      })
-      .finally(() => {
-        if (workspaceIdRef.current === wsId) setDmMembersLoading(false)
-      })
-  }
-
-  const openAddEmployees = async () => {
-    if (!workspaceId || !canManageWorkspace) return
-    setAddEmployeesOpen(true)
-    setAddEmployeesLoading(true)
-    setAddEmployeesError('')
-    setWorkspaceEmployeeSelection([])
-    try {
-      const [employeeResponse, memberResponse] = await Promise.all([
-        api.get('/v1/employees/', { params: { page_size: 500 } }),
-        api.get(`/v1/workspaces/${workspaceId}/members/`),
-      ])
-      setOrganizationEmployees(getList(employeeResponse.data))
-      setWorkspaceMemberIds(new Set(getList(memberResponse.data).map(memberUserId).map(String)))
-    } catch (err) {
-      setAddEmployeesError(errorMessage(err, 'Organization employees could not be loaded.'))
-    } finally { setAddEmployeesLoading(false) }
-  }
-
-  const addEmployeesToWorkspace = async (event) => {
-    event.preventDefault()
-    if (!workspaceEmployeeSelection.length) return
-    setAddEmployeesSaving(true)
-    setAddEmployeesError('')
-    try {
-      await api.post(`/v1/workspaces/${workspaceId}/members/`, { user_ids: workspaceEmployeeSelection })
-      toast.success('Employees added to the workspace.')
-      setAddEmployeesOpen(false)
-      await loadDestinations({ silent: true })
-    } catch (err) {
-      setAddEmployeesError(errorMessage(err, 'Employees could not be added to this workspace.'))
-    } finally { setAddEmployeesSaving(false) }
-  }
-
-  const toggleDmMember = (userId) => {
-    setDmError('')
-    if (dmTab === 'direct') {
-      setDmSelected([userId])
-      return
-    }
-    setDmSelected((list) => (list.includes(userId) ? list.filter((id) => id !== userId) : [...list, userId]))
-  }
-
-  const submitDm = async (event) => {
-    event.preventDefault()
-    if (!workspaceId) return
-    if (dmTab === 'direct') {
-      if (dmSelected.length !== 1) {
-        setDmError('Choose a workspace member to message.')
-        return
-      }
-    } else {
-      if (!dmGroupName.trim()) {
-        setDmError('Enter a name for the group conversation.')
-        return
-      }
-      if (dmSelected.length < 2) {
-        setDmError('Choose at least two other members for a group conversation.')
-        return
-      }
-    }
-    setDmSaving(true)
-    setDmError('')
-    try {
-      const { data } =
-        dmTab === 'direct'
-          ? await api.post(`/v1/workspaces/${workspaceId}/conversations/direct/`, { user_id: dmSelected[0] })
-          : await api.post(`/v1/workspaces/${workspaceId}/conversations/`, {
-              name: dmGroupName.trim(),
-              description: dmGroupDescription.trim(),
-              participant_ids: dmSelected,
-            })
-      const conversation = unwrap(data)
-      setDmModal(false)
-      toast.success(dmTab === 'direct' ? 'Direct conversation ready.' : 'Group conversation created.')
-      await loadDestinations({ silent: true })
-      if (conversation?.id) selectDestination('conversation', conversation.id)
-    } catch (err) {
-      setDmError(errorMessage(err, 'Could not start the conversation. Please try again.'))
-    } finally {
-      setDmSaving(false)
-    }
-  }
-
-  const joinChannel = async () => {
-    if (!activeChannel || joining) return
-    setJoining(true)
-    try {
-      await api.post(`/v1/channels/${activeChannel.id}/join/`)
-      toast.success(`You joined #${activeChannel.name}.`)
-      await loadDestinations({ silent: true })
-      loadActiveMembers('channel', activeChannel.id)
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not join the channel.'))
-    } finally {
-      setJoining(false)
-    }
-  }
-
-  const openMembers = () => {
-    setMembersOpen(true)
-    loadPresence()
-    api.get(`/v1/workspaces/${workspaceId}/members/`).then(({ data }) => setDmMembers(getList(data))).catch(() => setDmMembers([]))
-  }
-
-  const addDestinationMember = async () => {
-    if (!activeDest || !memberToAdd) return
-    setMemberAddBusy(true)
-    try {
-      const route = activeDest.kind === 'channel' ? `/v1/channels/${activeDest.id}/members/` : `/v1/conversations/${activeDest.id}/members/`
-      await api.post(route, { user_ids: [String(memberToAdd)] })
-      toast.success('Employee added to the conversation.')
-      setMemberToAdd('')
-      await loadActiveMembers(activeDest.kind, activeDest.id)
-    } catch (err) {
-      toast.error(errorMessage(err, 'Employee could not be added to this conversation.'))
-    } finally { setMemberAddBusy(false) }
-  }
-
-  /* ----------------------------- Sidebar ----------------------------- */
-
-  const renderSidebar = () => (
-    <>
-      <div className="border-b border-border p-3">
-        <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Workspace</span>
+  const renderSidebar = (inDrawer = false) => (
+    <div className="flex h-full min-h-0 flex-col bg-white text-[#1F1F1F]">
+      {inDrawer ? (
+        <div className="flex shrink-0 items-center justify-between border-b border-[#EFEFEF] px-4 py-3.5">
+          <span className="text-[14px] font-semibold text-[#1F1F1F]">Messages</span>
           <button
             type="button"
-            onClick={openAddEmployees}
-            className="btn-icon size-7"
-            aria-label="Add employees to workspace"
-            title="Add employees to workspace"
-            disabled={!canManageWorkspace || !workspaceId}
+            onClick={() => setMobileNavOpen(false)}
+            className="grid size-8 place-items-center rounded-full text-[#6B6B6B] transition hover:bg-[#F6F6F6]"
+            aria-label="Close conversations"
           >
-            <UserPlus size={15} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={openWorkspaceModal}
-            className="btn-icon size-7"
-            aria-label="Create workspace"
-            title="Create workspace"
-          >
-            <Plus size={15} aria-hidden="true" />
+            <X size={18} />
           </button>
         </div>
-        <select
-          aria-label="Select workspace"
-          value={workspaceId}
-          onChange={(event) => handleWorkspaceChange(event.target.value)}
-          className="select h-10 font-semibold"
-        >
-          {!workspaces.length ? <option value="">No workspaces</option> : null}
-          {workspaces.map((workspace) => (
-            <option key={workspace.id} value={workspace.id}>
-              {workspace.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="px-3 pt-3">
-        <div className="relative">
-          <Search
-            size={15}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search messages…"
-            aria-label="Search messages in this workspace"
-            className="input input-sm h-9 pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden"
-          />
-          {searching ? (
-            <Loader2
-              size={14}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-primary"
-              aria-hidden="true"
-            />
-          ) : search ? (
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-5 pt-4">
+        {destinationsLoading && !channels.length && !conversations.length ? (
+          <SidebarSkeleton />
+        ) : destinationsError && !channels.length && !conversations.length ? (
+          <div className="rounded-[14px] border border-[#F5D6D6] bg-[#FEF6F6] p-3.5 text-[13px] text-[#B23B3B]">
+            <p className="font-semibold">Could not load chats</p>
+            <p className="mt-1 text-[12px] leading-relaxed opacity-80">{destinationsError}</p>
             <button
               type="button"
-              onClick={() => setSearch('')}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted transition hover:text-heading"
+              onClick={() => loadDestinations({ silent: false })}
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-[10px] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#1F1F1F] shadow-sm ring-1 ring-[#EFEFEF] transition hover:ring-[#F5C9A8]"
             >
-              <X size={14} aria-hidden="true" />
+              <RefreshCw size={12} /> Try again
             </button>
+          </div>
+        ) : (
+          <>
+            <div>
+              <div className="mb-2 flex items-center justify-between px-2">
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]">Group</h2>
+                <button
+                  type="button"
+                  onClick={() => openNewChat('group')}
+                  className="grid size-6 place-items-center rounded-full text-[#A3A3A3] transition hover:bg-[#FFF4EC] hover:text-[#F37A24]"
+                  aria-label="New group or channel"
+                >
+                  <Plus size={15} />
+                </button>
+              </div>
+              {groupChats.length ? (
+                <div className="space-y-0.5">{groupChats.map(renderChatItem)}</div>
+              ) : (
+                <p className="px-2.5 py-1 text-[12px] text-[#A3A3A3]">No group chats yet.</p>
+              )}
+            </div>
+            <div className="mt-6">
+              <div className="mb-2 flex items-center justify-between px-2">
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]">All Messages</h2>
+                <button
+                  type="button"
+                  onClick={() => openNewChat('direct')}
+                  className="grid size-6 place-items-center rounded-full text-[#A3A3A3] transition hover:bg-[#FFF4EC] hover:text-[#F37A24]"
+                  aria-label="New direct message"
+                >
+                  <Plus size={15} />
+                </button>
+              </div>
+              {directChats.length ? (
+                <div className="space-y-0.5">{directChats.map(renderChatItem)}</div>
+              ) : (
+                <p className="px-2.5 py-1 text-[12px] text-[#A3A3A3]">No direct messages yet.</p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      {workspaces.length > 1 ? (
+        <div className="shrink-0 border-t border-[#EFEFEF] px-3 py-3">
+          <label
+            htmlFor="collab-workspace-select"
+            className="mb-1.5 block px-1 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]"
+          >
+            Workspace
+          </label>
+          <div className="relative">
+            <select
+              id="collab-workspace-select"
+              value={workspaceId || ''}
+              onChange={(event) => handleWorkspaceChange(event.target.value)}
+              className="h-10 w-full appearance-none rounded-[12px] border border-[#EFEFEF] bg-[#F8F8F8] px-3 pr-8 text-[13px] font-medium text-[#1F1F1F] outline-none transition focus:border-[#F37A24]"
+            >
+              {workspaces.map((ws) => (
+                <option key={ws.id} value={ws.id}>
+                  {ws.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={15}
+              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9A9A9A]"
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+
+  const renderTopbar = () => {
+    const query = search.trim()
+    const showSearchPanel = searchOpen && query.length >= 2
+    return (
+      <header className="relative z-30 flex h-[68px] shrink-0 items-center gap-2 border-b border-[#EFEFEF] bg-white px-3 sm:gap-3 sm:px-5">
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(true)}
+          className="grid size-10 shrink-0 place-items-center rounded-full text-[#5C5C5C] transition hover:bg-[#F6F6F6] md:hidden"
+          aria-label="Open conversations"
+        >
+          <Menu size={20} />
+        </button>
+
+        <div ref={searchBoxRef} className="relative min-w-0 flex-1 sm:max-w-[400px]">
+          <div className="flex h-11 items-center gap-2.5 rounded-[14px] border border-[#EFEFEF] bg-[#F8F8F8] px-3.5 transition focus-within:border-[#F37A24] focus-within:bg-white">
+            <Search size={17} className="shrink-0 text-[#9A9A9A]" />
+            <input
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setSearchOpen(true)
+              }}
+              onFocus={() => setSearchOpen(true)}
+              placeholder="Search messages…"
+              disabled={!workspaceId}
+              aria-label="Search messages"
+              autoComplete="off"
+              className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-[#1F1F1F] outline-none placeholder:text-[#A3A3A3] disabled:cursor-not-allowed"
+            />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="grid size-5 shrink-0 place-items-center rounded-full text-[#9A9A9A] transition hover:bg-[#EFEFEF] hover:text-[#5C5C5C]"
+                aria-label="Clear search"
+              >
+                <X size={13} />
+              </button>
+            ) : null}
+          </div>
+          {showSearchPanel ? (
+            <div className="absolute left-0 right-0 top-[50px] z-40 overflow-hidden rounded-[16px] border border-[#EFEFEF] bg-white shadow-[0_18px_40px_rgba(16,24,40,0.12)]">
+              <div className="max-h-[360px] overflow-y-auto p-1.5">
+                {searching && !searchResults.length ? (
+                  <div className="flex items-center gap-2 px-3 py-4 text-[13px] text-[#8A8A8A]">
+                    <Loader2 size={15} className="animate-spin" /> Searching…
+                  </div>
+                ) : searchError ? (
+                  <div className="px-3 py-4 text-[13px] text-[#D64545]">{searchError}</div>
+                ) : searchResults.length ? (
+                  searchResults.map((item) => {
+                    const target = item.channel_id
+                      ? allChats.find((chat) => chat.kind === 'channel' && sameId(chat.id, item.channel_id))
+                      : allChats.find((chat) => chat.kind === 'conversation' && sameId(chat.id, item.conversation_id))
+                    const targetName = target?.title || item.channel_name || 'Chat'
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => openSearchResult(item)}
+                        className="flex w-full items-start gap-3 rounded-[12px] px-2.5 py-2.5 text-left transition hover:bg-[#F8F8F8]"
+                      >
+                        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#FFF4EC] text-[#F37A24]">
+                          {item.channel_id ? <Hash size={15} /> : <MessageCircle size={15} />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[12.5px] font-semibold text-[#1F1F1F]">
+                              {item.channel_id ? `#${targetName}` : targetName}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-[#A3A3A3]">
+                              {formatRelative(item.created_at, '')}
+                            </span>
+                          </span>
+                          <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-[#6B6B6B]">
+                            {item.content}
+                          </span>
+                          <span className="mt-0.5 block text-[11px] text-[#A3A3A3]">{item.sender}</span>
+                        </span>
+                      </button>
+                    )
+                  })
+                ) : searchTouched ? (
+                  <div className="px-3 py-4 text-[13px] text-[#8A8A8A]">No messages match “{query}”.</div>
+                ) : (
+                  <div className="flex items-center gap-2 px-3 py-4 text-[13px] text-[#8A8A8A]">
+                    <Loader2 size={15} className="animate-spin" /> Searching…
+                  </div>
+                )}
+              </div>
+            </div>
           ) : null}
         </div>
-      </div>
 
-      <div className="mt-1 min-h-0 flex-1 overflow-y-auto px-2 py-3">
-        {destinationsError ? (
-          <div className="mx-1 mb-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs leading-5 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
-            {destinationsError}{' '}
-            <button type="button" onClick={() => loadDestinations()} className="font-semibold underline">
-              Retry
+        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <div ref={langRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setLangOpen((value) => !value)
+                setBellOpen(false)
+              }}
+              className="grid size-10 place-items-center rounded-full text-[#5C5C5C] transition hover:bg-[#F6F6F6]"
+              aria-label="Language"
+              aria-expanded={langOpen}
+            >
+              <Globe size={19} />
             </button>
+            {langOpen ? (
+              <div className="absolute right-0 top-[46px] z-40 w-[190px] rounded-[14px] border border-[#EFEFEF] bg-white p-1.5 shadow-[0_18px_40px_rgba(16,24,40,0.12)]">
+                <p className="px-2.5 pb-1 pt-2 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]">
+                  Language
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setLangOpen(false)}
+                  className="flex w-full items-center justify-between rounded-[10px] bg-[#FFF4EC] px-2.5 py-2 text-left text-[13px] font-semibold text-[#1F1F1F]"
+                >
+                  <span>English (US)</span>
+                  <Check size={15} className="text-[#F37A24]" />
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <div ref={bellRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setBellOpen((value) => !value)
+                setLangOpen(false)
+              }}
+              className="relative grid size-10 place-items-center rounded-full text-[#5C5C5C] transition hover:bg-[#F6F6F6]"
+              aria-label={`Notifications${totalUnread ? `, ${totalUnread} unread` : ''}`}
+              aria-expanded={bellOpen}
+            >
+              <Bell size={19} />
+              {totalUnread > 0 ? (
+                <span className="absolute right-1 top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#F37A24] px-1 text-[9.5px] font-bold leading-none text-white ring-2 ring-white">
+                  {totalUnread > 99 ? '99+' : totalUnread}
+                </span>
+              ) : null}
+            </button>
+            {bellOpen ? (
+              <div className="absolute right-0 top-[46px] z-40 w-[300px] max-w-[86vw] overflow-hidden rounded-[16px] border border-[#EFEFEF] bg-white shadow-[0_18px_40px_rgba(16,24,40,0.12)]">
+                <div className="flex items-center justify-between border-b border-[#F2F2F2] px-4 py-3">
+                  <p className="text-[13.5px] font-semibold text-[#1F1F1F]">Notifications</p>
+                  {totalUnread > 0 ? (
+                    <span className="rounded-full bg-[#FFF4EC] px-2 py-0.5 text-[10.5px] font-bold text-[#F37A24]">
+                      {totalUnread} unread
+                    </span>
+                  ) : null}
+                </div>
+                {unreadChats.length ? (
+                  <div className="max-h-[320px] overflow-y-auto p-1.5">
+                    {unreadChats.slice(0, 8).map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setBellOpen(false)
+                          selectChat(item.kind, item.id)
+                        }}
+                        className="flex w-full items-center gap-3 rounded-[12px] px-2.5 py-2.5 text-left transition hover:bg-[#F8F8F8]"
+                      >
+                        <ChatAvatar name={item.avatarName} src={item.avatarSrc} variant={item.avatarKind} size="sm" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[12.5px] font-semibold text-[#1F1F1F]">{item.title}</span>
+                            <span className="shrink-0 text-[10.5px] text-[#A3A3A3]">
+                              {item.lastMessage ? formatListTime(item.lastMessage.created_at) : ''}
+                            </span>
+                          </span>
+                          <span className="mt-0.5 block truncate text-[11.5px] text-[#8A8A8A]">{item.preview}</span>
+                        </span>
+                        <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-[#F37A24] px-1 text-[10px] font-bold leading-none text-white">
+                          {item.unread > 99 ? '99+' : item.unread}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-1.5 px-5 py-8 text-center">
+                    <span className="grid size-10 place-items-center rounded-full bg-[#EEF8F0] text-[#319F43]">
+                      <Check size={18} />
+                    </span>
+                    <p className="text-[13px] font-semibold text-[#1F1F1F]">You’re all caught up</p>
+                    <p className="text-[12px] text-[#9A9A9A]">New unread messages will show up here.</p>
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openNewChat('direct')}
+            disabled={!workspaceId}
+            className="ml-1 inline-flex h-10 items-center gap-1.5 rounded-[13px] bg-[#F37A24] px-3 text-[13.5px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:px-4"
+          >
+            <Plus size={17} strokeWidth={2.6} />
+            <span className="hidden sm:inline">New Chat</span>
+          </button>
+        </div>
+      </header>
+    )
+  }
+
+  const renderDetails = () => {
+    if (!activeDest) return null
+    const avatarVariant = activeItem?.avatarKind || (activeChannel ? 'channel' : isDirectActive ? 'direct' : 'group')
+    const openNotes = sortedNotes.filter((note) => !note.completed).length
+    return (
+      <div className="flex flex-col text-[#1F1F1F]">
+        <div className="flex items-start gap-3 px-5 pb-4 pt-5">
+          <ChatAvatar
+            name={activeItem?.avatarName || activeTitle}
+            src={activeItem?.avatarSrc}
+            variant={avatarVariant}
+            size="lg"
+          />
+          <div className="min-w-0 flex-1 pt-0.5">
+            <h2 className="truncate text-[16px] font-semibold leading-tight text-[#1F1F1F]">{activeTitle}</h2>
+            <p className="mt-1 text-[12px] text-[#8A8A8A]">{destSubtitle}</p>
+          </div>
+        </div>
+
+        {showDescription ? (
+          <div className="border-t border-[#F2F2F2] px-5 py-4">
+            <DetailsTitle
+              action={
+                canEditDescription && !editingDescription ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDescriptionDraft(activeDest.description || '')
+                      setEditingDescription(true)
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-semibold text-[#F37A24] transition hover:bg-[#FFF4EC]"
+                    aria-label="Edit description"
+                  >
+                    <Pencil size={12} /> Edit
+                  </button>
+                ) : null
+              }
+            >
+              Description
+            </DetailsTitle>
+            {editingDescription ? (
+              <div>
+                <textarea
+                  value={descriptionDraft}
+                  onChange={(event) => setDescriptionDraft(event.target.value)}
+                  rows={3}
+                  maxLength={1000}
+                  placeholder="Add a short description…"
+                  aria-label="Chat description"
+                  autoFocus
+                  className="w-full resize-none rounded-[12px] border border-[#EAEAEA] bg-[#F8F8F8] px-3 py-2.5 text-[13px] leading-relaxed text-[#1F1F1F] outline-none transition placeholder:text-[#A3A3A3] focus:border-[#F37A24] focus:bg-white"
+                />
+                <div className="mt-2 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingDescription(false)
+                      setDescriptionDraft(activeDest.description || '')
+                    }}
+                    disabled={descriptionSaving}
+                    className="rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold text-[#6B6B6B] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveDescription}
+                    disabled={descriptionSaving}
+                    className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#F37A24] px-3 py-1.5 text-[12.5px] font-semibold text-white transition hover:bg-[#E06A16] disabled:opacity-60"
+                  >
+                    {descriptionSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Save
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p
+                className={cls(
+                  'whitespace-pre-wrap break-words text-[13px] leading-relaxed',
+                  activeDest.description ? 'text-[#5F5F5F]' : 'italic text-[#A3A3A3]',
+                )}
+              >
+                {activeDest.description || (activeChannel ? 'No description for this channel yet.' : 'No description for this group yet.')}
+              </p>
+            )}
           </div>
         ) : null}
 
-        {search.trim().length >= 2 ? (
-          <div aria-live="polite">
-            <div className="flex items-center justify-between px-2 pb-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Search results</span>
-              {!searching && searchTouched ? (
-                <span className="text-[11px] tabular-nums text-muted">{searchResults.length}</span>
-              ) : null}
-            </div>
-            {searching && !searchResults.length ? (
-              <div className="space-y-2 px-1 pt-1" aria-hidden="true">
-                {[0, 1, 2, 3].map((item) => (
-                  <div key={item} className="space-y-1.5 rounded-lg px-1.5 py-2">
-                    <Skeleton className="h-3 w-24" />
-                    <Skeleton className="h-3.5 w-full" />
-                    <Skeleton className="h-3 w-16" />
-                  </div>
-                ))}
-              </div>
-            ) : searchError ? (
-              <p className="px-2 py-3 text-xs leading-5 text-rose-600 dark:text-rose-400">{searchError}</p>
-            ) : searchResults.length ? (
-              searchResults.map((item) => (
+        <div className="border-t border-[#F2F2F2] px-5 py-4">
+          <DetailsTitle
+            action={
+              !notesLoading && !notesError && sortedNotes.length ? (
+                <span className="rounded-full bg-[#F4F4F4] px-2 py-0.5 text-[10.5px] font-semibold text-[#7A7A7A]">
+                  {openNotes}/{sortedNotes.length} open
+                </span>
+              ) : null
+            }
+          >
+            Notes
+          </DetailsTitle>
+          {destCanPost ? (
+            <form
+              onSubmit={submitNote}
+              className="mb-3 rounded-[13px] border border-[#EAEAEA] bg-[#F8F8F8] p-2 transition focus-within:border-[#F37A24] focus-within:bg-white"
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  value={noteTitle}
+                  onChange={(event) => setNoteTitle(event.target.value)}
+                  maxLength={255}
+                  placeholder="Add a note…"
+                  aria-label="Note title"
+                  className="h-8 min-w-0 flex-1 bg-transparent px-1.5 text-[13px] text-[#1F1F1F] outline-none placeholder:text-[#A3A3A3]"
+                />
                 <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => openSearchResult(item)}
-                  className="block w-full rounded-lg px-2.5 py-2 text-left transition hover:bg-surface-2 focus-visible:bg-surface-2"
+                  type="submit"
+                  disabled={noteSaving || !noteTitle.trim()}
+                  className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#F37A24] text-white transition hover:bg-[#E06A16] disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Add note"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-semibold text-heading">{item.sender || 'Unknown'}</span>
-                    <span className="shrink-0 text-[11px] tabular-nums text-muted">
-                      {formatDateShort(item.created_at)}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-body">{item.content}</p>
-                  <p className="mt-0.5 truncate text-[11px] text-muted">
-                    {item.channel_name
-                      ? `# ${item.channel_name}`
-                      : item.conversation_id
-                        ? 'Direct message'
-                        : 'Conversation'}
-                  </p>
+                  {noteSaving ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} strokeWidth={2.6} />}
                 </button>
-              ))
-            ) : searchTouched ? (
-              <p className="px-2 py-3 text-xs leading-5 text-muted">
-                No messages match “{search.trim()}”. Try a different keyword.
-              </p>
-            ) : null}
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center justify-between px-2 pb-1">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Channels</span>
-              <button
-                type="button"
-                onClick={openChannelModal}
-                className="btn-icon size-7"
-                aria-label="New channel"
-                title="New channel"
-              >
-                <Plus size={15} aria-hidden="true" />
-              </button>
-            </div>
-
-            {destinationsLoading && !channels.length && !conversations.length ? (
-              <div className="space-y-2 px-2 py-1.5" aria-hidden="true">
-                {[0, 1, 2, 3, 4].map((item) => (
-                  <div key={item} className="flex items-center gap-2.5 py-1">
-                    <Skeleton className="size-4 rounded" />
-                    <Skeleton className="h-4 flex-1" />
-                    <Skeleton className="h-3 w-5" />
-                  </div>
-                ))}
               </div>
-            ) : (
-              <>
-                {channels.map((channel) => {
-                  const isActive = active?.kind === 'channel' && sameId(active.id, channel.id)
-                  return (
-                    <button
-                      key={channel.id}
-                      type="button"
-                      onClick={() => selectDestination('channel', channel.id)}
-                      aria-current={isActive ? 'true' : undefined}
-                      className={cls(
-                        'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition',
-                        isActive
-                          ? 'bg-indigo-50 font-semibold text-primary dark:bg-indigo-500/15 dark:text-indigo-300'
-                          : 'font-medium text-body hover:bg-surface-2 hover:text-heading',
-                      )}
-                    >
-                      <DestinationGlyph
-                        destination={{ kind: 'channel', channel_type: channel.channel_type }}
-                        size={15}
-                        className="shrink-0 opacity-80"
-                      />
-                      <span className="min-w-0 flex-1 truncate">{channel.name}</span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-muted">
-                        {channel.member_count ?? 0}
-                      </span>
-                    </button>
-                  )
-                })}
-                {!destinationsLoading && !channels.length ? (
-                  <p className="px-2.5 py-1.5 text-xs leading-5 text-muted">
-                    No channels yet. Create one to get your team talking.
-                  </p>
-                ) : null}
-
-                <div className="mt-4 flex items-center justify-between px-2 pb-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                    Direct messages
-                  </span>
+              <div className="mt-1.5 flex items-center gap-2 border-t border-[#ECECEC] px-1 pt-2">
+                <CalendarDays size={13} className="shrink-0 text-[#9A9A9A]" />
+                <input
+                  type="datetime-local"
+                  value={noteSchedule}
+                  onChange={(event) => setNoteSchedule(event.target.value)}
+                  aria-label="Reminder date and time (optional)"
+                  className="min-w-0 flex-1 bg-transparent text-[11.5px] text-[#6B6B6B] outline-none [color-scheme:light]"
+                />
+                {noteSchedule ? (
                   <button
                     type="button"
-                    onClick={() => openDmModal('direct')}
-                    className="btn-icon size-7"
-                    aria-label="New message"
-                    title="New message"
+                    onClick={() => setNoteSchedule('')}
+                    className="shrink-0 text-[11px] font-semibold text-[#F37A24] hover:underline"
                   >
-                    <Plus size={15} aria-hidden="true" />
+                    Clear
                   </button>
-                </div>
+                ) : (
+                  <span className="shrink-0 text-[10.5px] text-[#A3A3A3]">Optional reminder</span>
+                )}
+              </div>
+            </form>
+          ) : (
+            <p className="mb-3 rounded-[12px] bg-[#FFF8F3] px-3 py-2 text-[12px] text-[#A5622F]">
+              Join this channel to add and manage notes.
+            </p>
+          )}
 
-                {conversations.map((conversation) => {
-                  const isActive = active?.kind === 'conversation' && sameId(active.id, conversation.id)
-                  const unread = Number(conversation.unread_count) || 0
-                  return (
-                    <button
-                      key={conversation.id}
-                      type="button"
-                      onClick={() => selectDestination('conversation', conversation.id)}
-                      aria-current={isActive ? 'true' : undefined}
-                      className={cls(
-                        'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition',
-                        isActive
-                          ? 'bg-indigo-50 font-semibold text-primary dark:bg-indigo-500/15 dark:text-indigo-300'
-                          : 'font-medium text-body hover:bg-surface-2 hover:text-heading',
-                      )}
-                    >
-                      <DestinationGlyph
-                        destination={{
-                          kind: 'conversation',
-                          conversation_type: conversation.conversation_type,
-                        }}
-                        size={15}
-                        className="shrink-0 opacity-80"
-                      />
-                      <span className="min-w-0 flex-1 truncate">{conversationTitle(conversation)}</span>
-                      {unread > 0 ? (
-                        <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums text-white">
-                          {unread > 99 ? '99+' : unread}
-                        </span>
-                      ) : null}
-                    </button>
-                  )
-                })}
-                {!destinationsLoading && !conversations.length ? (
-                  <p className="px-2.5 py-1.5 text-xs leading-5 text-muted">
-                    No conversations yet. Start a direct message with a teammate.
-                  </p>
-                ) : null}
-              </>
-            )}
-          </>
-        )}
-      </div>
-
-      <div className="flex items-center gap-2 border-t border-border p-3">
-        <Button variant="secondary" icon={Bookmark} onClick={openSaved} className="min-w-0 flex-1">
-          Saved
-          {savedItems.length ? (
-            <span className="ml-1 rounded-full bg-indigo-50 px-1.5 text-[11px] font-bold tabular-nums text-primary dark:bg-indigo-500/20 dark:text-indigo-300">
-              {savedItems.length}
-            </span>
-          ) : null}
-        </Button>
-        <Button icon={Plus} onClick={() => openDmModal('direct')} className="min-w-0 flex-1">
-          New message
-        </Button>
-      </div>
-    </>
-  )
-
-  /* ----------------------------- Render ----------------------------- */
-
-  return (
-    <div className="page-shell">
-      <PageHeader
-        eyebrow="Team communication"
-        title="Messages"
-        description="Channels and direct messages that stay in sync in real time."
-        actions={
-          <>
-            <Button variant="secondary" icon={Bookmark} onClick={openSaved}>
-              Saved messages
-              {savedItems.length ? (
-                <span className="ml-1 rounded-full bg-indigo-50 px-1.5 text-[11px] font-bold tabular-nums text-primary dark:bg-indigo-500/20 dark:text-indigo-300">
-                  {savedItems.length}
-                </span>
-              ) : null}
-            </Button>
-            <Button icon={Plus} onClick={() => openDmModal('direct')}>
-              New message
-            </Button>
-          </>
-        }
-      />
-
-      {pageError ? <ErrorAlert message={pageError} onDismiss={() => setPageError('')} className="mb-4" /> : null}
-
-      {workspacesLoading && !workspaces.length ? (
-        <div
-          className="surface flex h-[calc(100dvh-15rem)] min-h-[540px] max-h-[900px] overflow-hidden"
-          aria-busy="true"
-        >
-          <div className="hidden w-[300px] shrink-0 space-y-3 border-r border-border p-4 lg:block">
-            <Skeleton className="h-10 w-full rounded-lg" />
-            <Skeleton className="h-9 w-full rounded-lg" />
-            {[0, 1, 2, 3, 4, 5].map((item) => (
-              <Skeleton key={item} className="h-8 w-full rounded-lg" />
-            ))}
-          </div>
-          <div className="flex-1 p-5 sm:p-6">
-            <ComposerSkeleton />
-          </div>
-        </div>
-      ) : !workspaces.length ? (
-        <div className="surface">
-          <EmptyState
-            icon={MessagesSquare}
-            title="No workspaces yet"
-            description="Create a workspace to start channels and direct conversations with your team."
-            action={
-              <Button icon={Plus} onClick={openWorkspaceModal}>
-                Create workspace
-              </Button>
-            }
-          />
-        </div>
-      ) : (
-        <div className="surface flex h-[calc(100dvh-15rem)] min-h-[540px] max-h-[900px] overflow-hidden sm:h-[calc(100dvh-13rem)] lg:h-[calc(100dvh-12.5rem)]">
-          <aside className="hidden w-[300px] shrink-0 flex-col border-r border-border bg-surface lg:flex xl:w-[320px]">
-            {renderSidebar()}
-          </aside>
-
-          <section className="flex min-w-0 flex-1 flex-col bg-app-bg" aria-label="Conversation">
-            <header className="flex items-center gap-2 border-b border-border bg-surface px-3 py-2.5 sm:gap-3 sm:px-5">
+          {notesLoading ? (
+            <div className="space-y-2">
+              {[0, 1].map((row) => (
+                <div key={row} className="h-11 animate-pulse rounded-[12px] bg-[#F4F4F4]" />
+              ))}
+            </div>
+          ) : notesError ? (
+            <div className="rounded-[12px] bg-[#FEF6F6] px-3 py-2.5 text-[12px] text-[#B23B3B]">
+              <p>{notesError}</p>
               <button
                 type="button"
-                onClick={() => setNavOpen(true)}
-                className="btn-icon -ml-1 shrink-0 lg:hidden"
-                aria-label="Open channels and direct messages"
+                onClick={() => setNotesReloadKey((key) => key + 1)}
+                className="mt-1.5 font-semibold underline"
               >
-                <Menu size={19} aria-hidden="true" />
+                Try again
               </button>
-
-              {activeDest ? (
-                <>
-                  <span className="hidden size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300 sm:grid">
-                    <DestinationGlyph destination={activeDest} size={17} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h2 className="truncate text-[15px] font-semibold text-heading">{activeTitle}</h2>
-                      {activeDest.kind === 'channel' ? (
-                        <Badge
-                          tone={activeDest.channel_type === 'private' ? 'violet' : 'slate'}
-                          className="hidden sm:inline-flex"
-                        >
-                          {activeDest.channel_type === 'private' ? 'Private' : 'Public'}
-                        </Badge>
-                      ) : (
-                        <Badge
-                          tone={activeDest.conversation_type === 'group' ? 'violet' : 'blue'}
-                          className="hidden sm:inline-flex"
-                        >
-                          {activeDest.conversation_type === 'group' ? 'Group' : 'Direct'}
-                        </Badge>
-                      )}
-                    </div>
+            </div>
+          ) : sortedNotes.length === 0 ? (
+            <p className="rounded-[12px] border border-dashed border-[#E5E5E5] px-3 py-3 text-center text-[12px] text-[#A3A3A3]">
+              No notes yet. Add one to keep track of follow-ups.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {sortedNotes.map((note) => {
+                const busy = sameId(noteBusyId, note.id)
+                return (
+                  <li
+                    key={note.id}
+                    className={cls(
+                      'flex items-start gap-2.5 rounded-[12px] border px-3 py-2.5 transition',
+                      note.completed ? 'border-[#F0F0F0] bg-[#FAFAFA]' : 'border-[#EFEFEF] bg-white',
+                    )}
+                  >
                     <button
                       type="button"
-                      onClick={openMembers}
-                      className="mt-0.5 inline-flex items-center gap-1 rounded text-xs text-muted transition hover:text-primary"
-                      title="View members"
+                      onClick={() => toggleNote(note)}
+                      disabled={!destCanPost || busy}
+                      aria-label={note.completed ? `Mark “${note.title}” as not done` : `Mark “${note.title}” as done`}
+                      aria-pressed={Boolean(note.completed)}
+                      className={cls(
+                        'mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-[6px] border transition disabled:cursor-not-allowed disabled:opacity-50',
+                        note.completed
+                          ? 'border-[#319F43] bg-[#319F43] text-white'
+                          : 'border-[#D9D9D9] bg-white text-transparent hover:border-[#F37A24]',
+                      )}
                     >
-                      <Users size={12} aria-hidden="true" />
-                      <span className="tabular-nums">{memberCountLabel}</span>
+                      {busy ? (
+                        <Loader2
+                          size={11}
+                          className={cls('animate-spin', note.completed ? 'text-white' : 'text-[#F37A24]')}
+                        />
+                      ) : (
+                        <Check size={12} strokeWidth={3} />
+                      )}
                     </button>
-                  </div>
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={cls(
+                          'break-words text-[13px] leading-snug',
+                          note.completed ? 'text-[#A3A3A3] line-through' : 'font-medium text-[#1F1F1F]',
+                        )}
+                      >
+                        {note.title}
+                      </p>
+                      {note.scheduled_for ? (
+                        <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#F37A24]">
+                          <Clock size={11} />
+                          {formatNoteSchedule(note.scheduled_for)}
+                        </p>
+                      ) : null}
+                    </div>
+                    {destCanPost ? (
+                      <button
+                        type="button"
+                        onClick={() => deleteNote(note)}
+                        disabled={busy}
+                        aria-label={`Delete note “${note.title}”`}
+                        className="grid size-7 shrink-0 place-items-center rounded-full text-[#B5B5B5] transition hover:bg-[#FEF2F2] hover:text-[#D64545] disabled:opacity-40"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="border-t border-[#F2F2F2] px-5 py-4">
+          <div className="mb-3 flex items-center gap-5 border-b border-[#F0F0F0]">
+            {[
+              { key: 'media', label: 'Media', count: mediaItems.length },
+              { key: 'links', label: 'Links', count: linkItems.length },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setDetailTab(tab.key)}
+                aria-pressed={detailTab === tab.key}
+                className={cls(
+                  '-mb-px inline-flex items-center gap-1.5 border-b-2 pb-2 text-[13px] font-semibold transition',
+                  detailTab === tab.key
+                    ? 'border-[#F37A24] text-[#F37A24]'
+                    : 'border-transparent text-[#9A9A9A] hover:text-[#5F5F5F]',
+                )}
+              >
+                {tab.label}
+                {tab.count > 0 ? (
                   <span
                     className={cls(
-                      'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold',
-                      connection === 'live'
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
-                        : connection === 'connecting'
-                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
-                          : 'bg-surface-2 text-muted',
+                      'rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none',
+                      detailTab === tab.key ? 'bg-[#FFF4EC] text-[#F37A24]' : 'bg-[#F4F4F4] text-[#8A8A8A]',
                     )}
-                    title={
-                      connection === 'live'
-                        ? 'Real-time updates connected'
-                        : connection === 'connecting'
-                          ? 'Connecting to real-time updates…'
-                          : 'Real-time updates offline — messages still send normally'
-                    }
                   >
-                    {connection === 'live' ? (
-                      <Wifi size={12} aria-hidden="true" />
-                    ) : (
-                      <WifiOff size={12} aria-hidden="true" />
-                    )}
-                    <span className="hidden sm:inline">
-                      {connection === 'live' ? 'Live' : connection === 'connecting' ? 'Connecting' : 'Offline'}
-                    </span>
+                    {tab.count}
                   </span>
-                </>
-              ) : (
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
-                    <MessageCircle size={17} aria-hidden="true" />
-                  </span>
-                  <h2 className="truncate text-[15px] font-semibold text-heading">Messages</h2>
-                </div>
-              )}
-            </header>
+                ) : null}
+              </button>
+            ))}
+          </div>
 
-            {!activeDest ? (
-              <div className="grid flex-1 place-items-center p-6">
-                <EmptyState
-                  icon={MessagesSquare}
-                  title="Choose a conversation"
-                  description="Pick a channel or direct message from the list, or start a new conversation with a teammate."
-                  action={
-                    <>
-                      <Button icon={Plus} onClick={() => openDmModal('direct')}>
-                        New message
-                      </Button>
-                      <Button variant="secondary" icon={Hash} onClick={openChannelModal}>
-                        New channel
-                      </Button>
-                    </>
-                  }
-                />
+          {shareablesLoading ? (
+            <div className="grid grid-cols-3 gap-2">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <div key={index} className="aspect-square animate-pulse rounded-[10px] bg-[#F2F2F2]" />
+              ))}
+            </div>
+          ) : shareablesError ? (
+            <div className="rounded-[12px] bg-[#FEF6F6] px-3 py-2.5 text-[12px] text-[#B23B3B]">
+              <p>{shareablesError}</p>
+              <button
+                type="button"
+                onClick={() => setShareablesReloadKey((key) => key + 1)}
+                className="mt-1.5 font-semibold underline"
+              >
+                Try again
+              </button>
+            </div>
+          ) : detailTab === 'media' ? (
+            mediaItems.length === 0 ? (
+              <div className="flex flex-col items-center gap-1.5 rounded-[12px] border border-dashed border-[#E5E5E5] px-3 py-6 text-center">
+                <ImageIcon size={20} className="text-[#C4C4C4]" />
+                <p className="text-[12px] text-[#A3A3A3]">No media shared yet.</p>
               </div>
             ) : (
               <>
-                <div
-                  ref={scrollRef}
-                  onScroll={handleScroll}
-                  className="flex-1 overflow-y-auto px-3 py-4 sm:px-6"
-                  aria-busy={messagesLoading}
-                >
-                  {messagesError ? (
-                    <ErrorAlert
-                      message={messagesError}
-                      className="mx-auto max-w-lg"
-                      action={
-                        <Button size="sm" variant="secondary" icon={RefreshCw} onClick={reloadMessages}>
-                          Retry
-                        </Button>
-                      }
-                    />
-                  ) : null}
-
-                  {messagesLoading && !messages.length ? (
-                    <ComposerSkeleton />
-                  ) : !messages.length && !messagesError ? (
-                    <div className="grid h-full min-h-[260px] place-items-center">
-                      <EmptyState
-                        icon={activeDest.kind === 'channel' ? Hash : MessageCircle}
-                        title={`Welcome to ${activeTitle}`}
-                        description="No messages here yet. Start the conversation with your team."
-                        className="py-6"
-                      />
-                    </div>
-                  ) : (
-                    <>
-                      {hasMore ? (
-                        <div className="mb-2 flex justify-center">
-                          <Button size="sm" variant="ghost" loading={loadingOlder} onClick={loadOlder} icon={ChevronUp}>
-                            Load older messages
-                          </Button>
-                        </div>
-                      ) : messages.length ? (
-                        <div className="mb-2 text-center text-[11px] text-muted">
-                          Beginning of the conversation
-                        </div>
-                      ) : null}
-
-                      {messages.map((message, index) => {
-                        const previous = index > 0 ? messages[index - 1] : null
-                        const dayStart = !previous || dayKey(previous.created_at) !== dayKey(message.created_at)
-                        const grouped = Boolean(
-                          previous &&
-                            !dayStart &&
-                            sameId(previous.sender, message.sender) &&
-                            messageTime(message.created_at) - messageTime(previous.created_at) < GROUP_WINDOW_MS &&
-                            !message.deleted_at &&
-                            !previous.deleted_at,
-                        )
-                        return (
-                          <Fragment key={message.id}>
-                            {dayStart ? (
-                              <div className="my-4 flex items-center gap-3 first:mt-0">
-                                <span className="h-px flex-1 bg-border" aria-hidden="true" />
-                                <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-muted">
-                                  {dayLabel(message.created_at)}
-                                </span>
-                                <span className="h-px flex-1 bg-border" aria-hidden="true" />
-                              </div>
-                            ) : null}
-                            <MessageItem
-                              message={message}
-                              mine={sameId(message.sender, user?.id)}
-                              grouped={grouped}
-                              reactions={reactionsByMessage[message.id] || []}
-                              saved={Boolean(savedMap[message.id])}
-                              thread={threads[message.id]}
-                              currentUserId={user?.id}
-                              onToggleReaction={toggleReaction}
-                              onEdit={editMessage}
-                              onDelete={(target) => setConfirmDelete(target)}
-                              onSave={toggleSave}
-                              onToggleThread={toggleThread}
-                              onLoadReplies={(target) => loadThread(target, { silent: true })}
-                              onSendReply={sendReply}
+                <div className="grid grid-cols-3 gap-2">
+                  {visibleMedia.map((item, index) => {
+                    const key = String(item.id)
+                    const blobUrl = mediaBlobs[key]
+                    const overflow = !mediaExpanded && hiddenMediaCount > 0 && index === 5
+                    const downloading = sameId(downloadingId, key)
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => handleMediaClick(item, index)}
+                        title={item.filename}
+                        aria-label={
+                          overflow
+                            ? `Show all media (${mediaItems.length})`
+                            : item.is_image
+                              ? `Preview ${item.filename}`
+                              : `Download ${item.filename}`
+                        }
+                        className="group relative aspect-square overflow-hidden rounded-[10px] border border-[#EFEFEF] bg-[#F5F5F5] text-left transition hover:border-[#F5C9A8]"
+                      >
+                        {item.is_image ? (
+                          blobUrl ? (
+                            <img
+                              src={blobUrl}
+                              alt={item.filename || 'Shared image'}
+                              className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.04]"
+                              loading="lazy"
                             />
-                          </Fragment>
-                        )
-                      })}
-                    </>
-                  )}
+                          ) : (
+                            <span className="grid h-full w-full place-items-center text-[#C0C0C0]">
+                              <ImageIcon size={20} />
+                            </span>
+                          )
+                        ) : (
+                          <span className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-2 text-center">
+                            <FileText size={20} className="text-[#F37A24]" />
+                            <span className="w-full truncate text-[10px] font-bold uppercase tracking-wide text-[#7A7A7A]">
+                              {item.extension || 'file'}
+                            </span>
+                          </span>
+                        )}
+                        {overflow ? (
+                          <span className="absolute inset-0 grid place-items-center bg-black/55 text-[16px] font-bold text-white">
+                            +{hiddenMediaCount}
+                          </span>
+                        ) : null}
+                        {downloading ? (
+                          <span className="absolute inset-0 grid place-items-center bg-white/70 text-[#F37A24]">
+                            <Loader2 size={18} className="animate-spin" />
+                          </span>
+                        ) : null}
+                        {!item.is_image && !overflow && !downloading ? (
+                          <span className="absolute bottom-1 right-1 grid size-5 place-items-center rounded-full bg-white/90 text-[#5F5F5F] shadow-sm">
+                            <Download size={11} />
+                          </span>
+                        ) : null}
+                      </button>
+                    )
+                  })}
                 </div>
+                {mediaExpanded && mediaItems.length > 24 ? (
+                  <p className="mt-2 text-center text-[11px] text-[#A3A3A3]">Showing the 24 most recent files.</p>
+                ) : null}
+              </>
+            )
+          ) : linkItems.length === 0 ? (
+            <div className="flex flex-col items-center gap-1.5 rounded-[12px] border border-dashed border-[#E5E5E5] px-3 py-6 text-center">
+              <Link2 size={20} className="text-[#C4C4C4]" />
+              <p className="text-[12px] text-[#A3A3A3]">No links shared yet.</p>
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {linkItems.map((link) => {
+                const host = linkHost(link.url)
+                return (
+                  <li key={`${link.url}-${link.message_id}`}>
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="group flex items-start gap-2.5 rounded-[12px] border border-[#EFEFEF] bg-white px-3 py-2.5 transition hover:border-[#F5C9A8] hover:bg-[#FFFBF8]"
+                    >
+                      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#FFF4EC] text-[#F37A24]">
+                        <Link2 size={15} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1 text-[12.5px] font-semibold text-[#1F1F1F]">
+                          <span className="truncate">{host || link.url}</span>
+                          <ExternalLink
+                            size={12}
+                            className="shrink-0 text-[#B5B5B5] transition group-hover:text-[#F37A24]"
+                          />
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11.5px] text-[#8A8A8A]">{link.url}</span>
+                        <span className="mt-1 block text-[11px] text-[#A3A3A3]">
+                          {link.sender_name || 'Member'} · {formatListTime(link.created_at)}
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
 
-                <div className="relative z-10 h-0">
-                  {unseen > 0 ? (
+        <div className="border-t border-[#F2F2F2] px-5 py-4">
+          <DetailsTitle
+            action={
+              <span className="rounded-full bg-[#F4F4F4] px-2 py-0.5 text-[10.5px] font-semibold text-[#7A7A7A]">
+                {activeMemberCount}
+              </span>
+            }
+          >
+            Members
+          </DetailsTitle>
+          {membersLoading && !members.length ? (
+            <div className="space-y-2.5">
+              {[0, 1, 2].map((row) => (
+                <div key={row} className="flex items-center gap-2.5">
+                  <div className="size-8 animate-pulse rounded-full bg-[#F2F2F2]" />
+                  <div className="h-3.5 flex-1 animate-pulse rounded bg-[#F2F2F2]" />
+                </div>
+              ))}
+            </div>
+          ) : membersError && !members.length ? (
+            <div className="rounded-[12px] bg-[#FEF6F6] px-3 py-2.5 text-[12px] text-[#B23B3B]">
+              <p>{membersError}</p>
+              <button
+                type="button"
+                onClick={() => setMembersReloadKey((key) => key + 1)}
+                className="mt-1.5 font-semibold underline"
+              >
+                Try again
+              </button>
+            </div>
+          ) : members.length === 0 ? (
+            <p className="text-[12px] text-[#A3A3A3]">No members to show.</p>
+          ) : (
+            <ul className="space-y-2.5">
+              {members.map((member) => {
+                const memberId = memberUserId(member)
+                const isSelf = sameId(memberId, userId)
+                const roleLabel = activeChannel
+                  ? member.role === 'moderator'
+                    ? 'Moderator'
+                    : ''
+                  : !isDirectActive && member.role === 'admin'
+                    ? 'Admin'
+                    : ''
+                return (
+                  <li key={member.id || memberId} className="flex items-center gap-2.5">
+                    <ChatAvatar name={member.name} src={member.avatar} variant="direct" size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium text-[#1F1F1F]">
+                        {member.name || 'Member'}
+                        {isSelf ? <span className="ml-1.5 text-[11px] font-normal text-[#A3A3A3]">(You)</span> : null}
+                      </p>
+                      {member.email ? (
+                        <p className="truncate text-[11px] text-[#A3A3A3]">{member.email}</p>
+                      ) : null}
+                    </div>
+                    {roleLabel ? (
+                      <span className="shrink-0 rounded-full bg-[#FFF4EC] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#F37A24]">
+                        {roleLabel}
+                      </span>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="border-t border-[#F2F2F2] px-5 py-4">
+          <div className="flex items-center gap-3 rounded-[13px] bg-[#F8F8F8] px-3.5 py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-[#F37A24] shadow-sm">
+              {notificationsOn ? <Bell size={16} /> : <BellOff size={16} />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-semibold text-[#1F1F1F]">Notifications</p>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-[#8A8A8A]">
+                {!destCanPost
+                  ? 'Join the channel to change this setting.'
+                  : notificationsOn
+                    ? 'You’ll be notified about new messages.'
+                    : 'This chat is muted.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notificationsOn}
+              aria-label="Toggle notifications"
+              disabled={!destCanPost || notificationsSaving}
+              onClick={toggleNotifications}
+              className={cls(
+                'relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50',
+                notificationsOn ? 'bg-[#F37A24]' : 'bg-[#D9D9D9]',
+              )}
+            >
+              <span
+                className={cls(
+                  'absolute top-0.5 grid size-5 place-items-center rounded-full bg-white text-[#F37A24] shadow-sm transition-all',
+                  notificationsOn ? 'left-[22px]' : 'left-0.5',
+                )}
+              >
+                {notificationsSaving ? <Loader2 size={11} className="animate-spin" /> : null}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {canDeleteActive ? (
+          <div className="border-t border-[#F2F2F2] px-5 py-4">
+            <button
+              type="button"
+              onClick={() => setDeleteOpen(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-[12px] border border-[#F5C2C0] bg-white py-2.5 text-[13px] font-semibold text-[#D64545] transition hover:bg-[#FEF2F2]"
+            >
+              <Trash2 size={15} />
+              {activeChannel ? 'Delete Channel' : 'Delete Group'}
+            </button>
+          </div>
+        ) : activeChannel && canManageChannel && isDefaultChannel ? (
+          <div className="border-t border-[#F2F2F2] px-5 py-4">
+            <p className="rounded-[12px] bg-[#F8F8F8] px-3 py-2.5 text-center text-[11.5px] text-[#9A9A9A]">
+              The workspace default channel can’t be deleted.
+            </p>
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  const renderCenter = () => {
+    if (!activeDest) {
+      return (
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F8F8F8]">
+          <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+            {destinationsLoading ? (
+              <div className="flex flex-col items-center gap-3 text-center">
+                <Loader2 size={24} className="animate-spin text-[#F37A24]" />
+                <p className="text-[13px] text-[#8A8A8A]">Loading conversations…</p>
+              </div>
+            ) : (
+              <div className="flex max-w-[360px] flex-col items-center text-center">
+                <span className="grid size-16 place-items-center rounded-[20px] bg-white text-[#F37A24] shadow-[0_10px_28px_rgba(16,24,40,0.06)] ring-1 ring-[#EFEFEF]">
+                  <MessagesSquare size={28} />
+                </span>
+                <h2 className="mt-4 text-[17px] font-semibold text-[#1F1F1F]">
+                  {destinationsError
+                    ? 'Couldn’t load conversations'
+                    : channels.length || conversations.length
+                      ? 'Pick a conversation'
+                      : 'No conversations yet'}
+                </h2>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A]">
+                  {destinationsError ||
+                    'Choose a chat from the sidebar or start a new one with your team.'}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {destinationsError ? (
                     <button
                       type="button"
-                      onClick={jumpToLatest}
-                      className="absolute -top-12 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-lift transition hover:bg-primary-hover"
+                      onClick={() => loadDestinations({ silent: false })}
+                      className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[#EFEFEF] bg-white px-4 text-[13px] font-semibold text-[#3F3F3F] transition hover:border-[#F5C9A8] hover:text-[#F37A24]"
                     >
-                      <ArrowDown size={14} aria-hidden="true" />
-                      {unseen} new {unseen === 1 ? 'message' : 'messages'}
+                      <RefreshCw size={14} /> Try again
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => openNewChat('direct')}
+                    className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16]"
+                  >
+                    <Plus size={16} strokeWidth={2.6} /> New Chat
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )
+    }
+
+    const avatarVariant =
+      activeItem?.avatarKind || (activeChannel ? 'channel' : isDirectActive ? 'direct' : 'group')
+    const chatName = activeTitle || 'Chat'
+    const showSenderNames = Boolean(activeChannel) || isGroupConversation
+    const placeholder = activeChannel ? `Message #${chatName}` : `Message ${chatName}`
+
+    const nodes = []
+    let previous = null
+    let lastDay = ''
+    messages.forEach((message) => {
+      const key = dayKey(message.created_at)
+      if (key && key !== lastDay) {
+        nodes.push(
+          <div key={`day-${key}`} className="my-4 flex items-center justify-center">
+            <span className="rounded-full border border-[#EFEFEF] bg-white px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
+              {dayLabel(message.created_at)}
+            </span>
+          </div>,
+        )
+        lastDay = key
+        previous = null
+      }
+      const sender = messageSenderId(message)
+      const own = sameId(sender, userId)
+      const deleted = Boolean(message.deleted_at)
+      const createdTime = messageTime(message.created_at)
+      const grouped =
+        Boolean(previous) &&
+        !deleted &&
+        !previous.deleted_at &&
+        sameId(messageSenderId(previous), sender) &&
+        createdTime - messageTime(previous.created_at) <= GROUP_WINDOW_MS
+      const resolved = own ? selfProfile : resolveProfile(sender)
+      const senderName = message.sender_name || resolved.name || 'Member'
+      const senderAvatar = message.sender_avatar ?? resolved.avatar ?? null
+      nodes.push(
+        <div
+          key={message.id}
+          className={cls(
+            'flex w-full items-start gap-2.5',
+            own ? 'justify-end' : 'justify-start',
+            grouped ? 'mt-1.5' : 'mt-4',
+          )}
+        >
+          {!own ? (
+            <div className="w-8 shrink-0">
+              {!grouped ? (
+                <ChatAvatar name={senderName} src={senderAvatar} variant="direct" size="sm" />
+              ) : null}
+            </div>
+          ) : null}
+          <div
+            className={cls(
+              'flex min-w-0 max-w-[84%] flex-col sm:max-w-[72%]',
+              own ? 'items-end' : 'items-start',
+            )}
+          >
+            {!own && showSenderNames && !grouped ? (
+              <span className="mb-1 pl-1 text-[11.5px] font-semibold text-[#319F43]">{senderName}</span>
+            ) : null}
+            {deleted ? (
+              <div
+                className={cls(
+                  'rounded-[16px] px-3.5 py-2.5 text-[13px] italic',
+                  own
+                    ? 'rounded-br-[5px] bg-[#F1ECE9] text-[#A0908A]'
+                    : 'rounded-bl-[5px] border border-[#EFEFEF] bg-white text-[#A3A3A3]',
+                )}
+              >
+                This message was deleted
+              </div>
+            ) : (
+              <div
+                className={cls(
+                  'whitespace-pre-wrap break-words rounded-[16px] px-3.5 py-2.5 text-[13.5px] leading-relaxed',
+                  own
+                    ? 'rounded-br-[5px] bg-[#3B1E0E] text-white shadow-[0_1px_2px_rgba(59,30,14,0.18)]'
+                    : 'rounded-bl-[5px] border border-[#EFEFEF] bg-white text-[#262626] shadow-[0_1px_2px_rgba(16,24,40,0.04)]',
+                )}
+              >
+                {message.content}
+              </div>
+            )}
+            <div className="mt-1 flex items-center gap-1.5 px-1 text-[10.5px] text-[#A3A3A3]">
+              <span>{formatBubbleTime(message.created_at)}</span>
+              {message.edited_at && !deleted ? <span>· Edited</span> : null}
+              {message.pending ? (
+                <span className="inline-flex items-center gap-1 font-medium text-[#F37A24]">
+                  <Clock size={10} /> Sending…
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </div>,
+      )
+      previous = message
+    })
+
+    const typingUser = typingUsers[0] || null
+
+    return (
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F8F8F8]">
+        <div className="flex h-[68px] shrink-0 items-center gap-3 border-b border-[#EFEFEF] bg-white px-4 sm:px-5">
+          <ChatAvatar
+            name={activeItem?.avatarName || chatName}
+            src={activeItem?.avatarSrc}
+            variant={avatarVariant}
+            size="md"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <h1 className="truncate text-[15px] font-semibold leading-tight text-[#1F1F1F]">
+                {chatName}
+              </h1>
+              {activeChannel?.channel_type === 'private' ? (
+                <Lock size={12} className="shrink-0 text-[#A3A3A3]" aria-label="Private channel" />
+              ) : null}
+              {activeDest.is_pinned ? (
+                <Pin size={12} className="shrink-0 text-[#F37A24]" aria-label="Pinned" />
+              ) : null}
+            </div>
+            <p className="mt-0.5 truncate text-[12px] text-[#8A8A8A]">
+              {typingActive ? (
+                <span className="font-medium text-[#319F43]">{typingLabel}</span>
+              ) : (
+                destSubtitle
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDetailsOpen(true)}
+            className="grid size-9 shrink-0 place-items-center rounded-full text-[#5C5C5C] transition hover:bg-[#F6F6F6] xl:hidden"
+            aria-label="Open chat details"
+          >
+            <PanelRightOpen size={18} />
+          </button>
+        </div>
+
+        <div className="relative min-h-0 flex-1">
+          <div
+            ref={scrollRef}
+            onScroll={handleScroll}
+            className="h-full overflow-y-auto overscroll-contain px-4 py-5 sm:px-7"
+          >
+            <div className="mx-auto w-full max-w-[820px]">
+              {messagesLoading && !messages.length ? (
+                <div className="space-y-5" aria-hidden="true">
+                  {[
+                    { own: false, width: 'w-[62%]', lines: ['w-[86%]', 'w-1/2'] },
+                    { own: true, width: 'w-[56%]', lines: ['w-[78%]'] },
+                    { own: false, width: 'w-[68%]', lines: ['w-[90%]', 'w-[64%]'] },
+                    { own: true, width: 'w-[44%]', lines: ['w-[72%]'] },
+                  ].map((row, index) => (
+                    <div
+                      key={index}
+                      className={cls('flex items-start gap-2.5', row.own ? 'justify-end' : 'justify-start')}
+                    >
+                      {!row.own ? (
+                        <div className="size-8 shrink-0 animate-pulse rounded-full bg-[#EAEAEA]" />
+                      ) : null}
+                      <div
+                        className={cls(
+                          'animate-pulse space-y-2 rounded-[16px] px-3.5 py-3',
+                          row.width,
+                          row.own
+                            ? 'rounded-br-[5px] bg-[#E9E2DD]'
+                            : 'rounded-bl-[5px] border border-[#EFEFEF] bg-white',
+                        )}
+                      >
+                        {row.lines.map((line, lineIndex) => (
+                          <div
+                            key={lineIndex}
+                            className={cls('h-2.5 rounded-full', line, row.own ? 'bg-[#D8CEC8]' : 'bg-[#EEEEEE]')}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : messagesError && !messages.length ? (
+                <div className="flex min-h-[320px] flex-col items-center justify-center text-center">
+                  <span className="grid size-12 place-items-center rounded-full bg-[#FEF2F2] text-[#D64545]">
+                    <MessagesSquare size={22} />
+                  </span>
+                  <h2 className="mt-3 text-[15px] font-semibold text-[#1F1F1F]">
+                    Couldn’t load messages
+                  </h2>
+                  <p className="mt-1 max-w-[320px] text-[13px] leading-relaxed text-[#7A7A7A]">
+                    {messagesError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setMessagesReloadKey((key) => key + 1)}
+                    className="mt-4 inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white transition hover:bg-[#E06A16]"
+                  >
+                    <RefreshCw size={14} /> Try again
+                  </button>
+                </div>
+              ) : !messages.length ? (
+                <div className="flex min-h-[320px] flex-col items-center justify-center px-4 text-center">
+                  <ChatAvatar
+                    name={activeItem?.avatarName || chatName}
+                    src={activeItem?.avatarSrc}
+                    variant={avatarVariant}
+                    size="lg"
+                  />
+                  <h2 className="mt-3.5 text-[16px] font-semibold text-[#1F1F1F]">
+                    {activeChannel
+                      ? `Welcome to #${chatName}`
+                      : isGroupConversation
+                        ? `Welcome to ${chatName}`
+                        : `Say hello to ${chatName}`}
+                  </h2>
+                  <p className="mt-1.5 max-w-[340px] text-[13px] leading-relaxed text-[#7A7A7A]">
+                    {activeChannel
+                      ? destCanPost
+                        ? 'This is the start of the channel. Send the first message to get things going.'
+                        : 'This is the start of the channel. Join it to take part in the conversation.'
+                      : isGroupConversation
+                        ? 'This is the start of the group. Send a message to get the conversation going.'
+                        : 'This is the start of your conversation. Send a message to get things going.'}
+                  </p>
+                  {destCanPost ? (
+                    <button
+                      type="button"
+                      onClick={() => textareaRef.current?.focus()}
+                      className="mt-4 inline-flex items-center gap-2 rounded-[12px] border border-[#EFEFEF] bg-white px-3.5 py-2 text-[12.5px] font-semibold text-[#3F3F3F] transition hover:border-[#F5C9A8] hover:text-[#F37A24]"
+                    >
+                      <Send size={13} /> Send a message
                     </button>
                   ) : null}
                 </div>
-
-                <div className="flex min-h-[26px] items-center gap-2 px-4 pt-1 text-xs text-muted sm:px-6" aria-live="polite">
-                  {typingNames.length ? (
-                    <>
-                      <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                        {[0, 1, 2].map((dot) => (
-                          <span
-                            key={dot}
-                            className="size-1.5 animate-bounce rounded-full bg-primary"
-                            style={{ animationDelay: `${dot * 140}ms` }}
-                          />
-                        ))}
-                      </span>
-                      <span className="truncate">
-                        {typingNames.length === 1
-                          ? `${typingNames[0]} is typing…`
-                          : `${typingNames.slice(0, 2).join(' and ')}${
-                              typingNames.length > 2 ? ` and ${typingNames.length - 2} more` : ''
-                            } are typing…`}
-                      </span>
-                    </>
+              ) : (
+                <>
+                  {hasMore ? (
+                    <div className="mb-2 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={loadOlder}
+                        disabled={loadingOlder}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#EFEFEF] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#5F5F5F] transition hover:border-[#F5C9A8] hover:text-[#F37A24] disabled:cursor-wait disabled:opacity-60"
+                      >
+                        {loadingOlder ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <RefreshCw size={13} />
+                        )}
+                        {loadingOlder ? 'Loading…' : 'Load earlier messages'}
+                      </button>
+                    </div>
                   ) : null}
-                </div>
-
-                <footer className="border-t border-border bg-surface p-3 pt-1.5 sm:px-5 sm:pb-4">
-                  {!canSend ? (
-                    <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-border bg-surface-2/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex items-start gap-3">
-                        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
-                          <LogIn size={17} aria-hidden="true" />
-                        </span>
-                        <div>
-                          <div className="text-sm font-semibold text-heading">
-                            Join #{activeChannel?.name} to send messages
-                          </div>
-                          <p className="mt-0.5 text-xs leading-5 text-muted">
-                            You can read along as a non-member. Join the channel to take part in the conversation.
-                          </p>
+                  {nodes}
+                  {typingActive ? (
+                    <div className="mt-4 flex items-end gap-2.5">
+                      <ChatAvatar
+                        name={typingUser?.name || 'Member'}
+                        variant="direct"
+                        size="sm"
+                      />
+                      <div className="rounded-[16px] rounded-bl-[5px] border border-[#EFEFEF] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+                        <p className="text-[11.5px] font-semibold text-[#319F43]">{typingLabel}</p>
+                        <div className="mt-1.5 flex items-center gap-1">
+                          {[0, 1, 2].map((dot) => (
+                            <span
+                              key={dot}
+                              className="size-1.5 animate-bounce rounded-full bg-[#A3A3A3]"
+                              style={{ animationDelay: `${dot * 140}ms` }}
+                            />
+                          ))}
                         </div>
                       </div>
-                      <Button icon={LogIn} loading={joining} onClick={joinChannel} className="shrink-0">
-                        Join channel
-                      </Button>
                     </div>
-                  ) : (
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault()
-                        sendMessage()
-                      }}
-                      className="rounded-xl border border-border bg-surface shadow-soft transition focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/15 dark:focus-within:border-indigo-500/60"
-                    >
-                      <div className="flex items-end gap-2 p-2">
-                        <textarea
-                          ref={textareaRef}
-                          rows={1}
-                          value={draft}
-                          onChange={(event) => handleDraftChange(event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                              event.preventDefault()
-                              sendMessage()
-                            }
-                          }}
-                          placeholder={`Message ${activeDest.kind === 'channel' ? '#' : ''}${activeTitle}`}
-                          aria-label="Write a message"
-                          maxLength={12000}
-                          className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2.5 py-2 text-sm leading-6 text-heading outline-none placeholder:text-muted"
-                        />
-                        <Button
-                          type="submit"
-                          icon={Send}
-                          loading={sending}
-                          disabled={!draft.trim()}
-                          className="mb-0.5 shrink-0"
-                          aria-label="Send message"
-                        >
-                          <span className="hidden sm:inline">Send</span>
-                        </Button>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 border-t border-border px-3.5 py-1.5 text-[11px] text-muted">
-                        <span className="hidden sm:inline">Enter to send · Shift + Enter for a new line</span>
-                        <span className="sm:hidden">Enter sends · Shift + Enter adds a line</span>
-                        {draft.length > 10000 ? (
-                          <span className="shrink-0 tabular-nums">{draft.length}/12000</span>
-                        ) : (
-                          <span className="hidden shrink-0 items-center gap-1 sm:inline-flex">
-                            <span
-                              className={cls(
-                                'size-1.5 rounded-full',
-                                connection === 'live' ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600',
-                              )}
-                              aria-hidden="true"
-                            />
-                            {connection === 'live' ? 'Real-time updates on' : 'Sending over HTTPS'}
-                          </span>
-                        )}
-                      </div>
-                    </form>
-                  )}
-                </footer>
-              </>
-            )}
-          </section>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </div>
+
+          {unseen > 0 && !messagesLoading ? (
+            <button
+              type="button"
+              onClick={jumpToLatest}
+              className="absolute bottom-4 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#1F1F1F] px-3.5 py-2 text-[12px] font-semibold text-white shadow-[0_10px_24px_rgba(16,24,40,0.22)] transition hover:bg-black"
+              aria-label={`Jump to ${unseen} new ${unseen === 1 ? 'message' : 'messages'}`}
+            >
+              <ArrowDown size={13} />
+              {unseen} new {unseen === 1 ? 'message' : 'messages'}
+            </button>
+          ) : null}
+        </div>
+
+        <div className="shrink-0 border-t border-[#EFEFEF] bg-white px-4 py-3.5 sm:px-6">
+          {destCanPost ? (
+            <>
+              <form
+                onSubmit={sendMessage}
+                className="flex items-end gap-2.5 rounded-[18px] border border-[#EAEAEA] bg-[#F8F8F8] p-2 pl-4 transition focus-within:border-[#F37A24] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(243,122,36,0.08)]"
+              >
+                <textarea
+                  ref={textareaRef}
+                  value={draft}
+                  onChange={handleDraftChange}
+                  onKeyDown={handleComposerKeyDown}
+                  rows={1}
+                  maxLength={4000}
+                  placeholder={placeholder}
+                  aria-label="Message"
+                  className="max-h-[168px] min-h-[38px] min-w-0 flex-1 resize-none self-center bg-transparent py-2 text-[13.5px] leading-relaxed text-[#1F1F1F] outline-none placeholder:text-[#A3A3A3]"
+                />
+                <button
+                  type="submit"
+                  disabled={!draft.trim() || sending}
+                  aria-label="Send message"
+                  className="grid size-10 shrink-0 place-items-center rounded-[14px] bg-[#F37A24] text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+                >
+                  {sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={16} />}
+                </button>
+              </form>
+              <p className="mt-2 hidden text-center text-[10.5px] text-[#B0B0B0] sm:block">
+                Enter to send · Shift + Enter for a new line
+              </p>
+            </>
+          ) : (
+            <div className="flex flex-col items-center justify-between gap-3 rounded-[16px] border border-[#F5D9C5] bg-[#FFF8F3] px-4 py-3 sm:flex-row">
+              <div className="flex items-center gap-2.5 text-center sm:text-left">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-[#F37A24] shadow-sm">
+                  <Lock size={16} />
+                </span>
+                <div>
+                  <p className="text-[13px] font-semibold text-[#1F1F1F]">
+                    You’re previewing #{chatName}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-[#8A7A70]">
+                    Join this channel to send messages and add notes.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={joinActiveChannel}
+                disabled={joining}
+                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white transition hover:bg-[#E06A16] disabled:opacity-60"
+              >
+                {joining ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <LogIn size={15} />
+                )}
+                {joining ? 'Joining…' : 'Join Channel'}
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+    )
+  }
+
+  const newChatTabs = [
+    { key: 'direct', label: 'Direct', icon: MessageCircle },
+    { key: 'group', label: 'Group', icon: Users },
+    { key: 'channel', label: 'Channel', icon: Hash },
+  ]
+  const fieldClass =
+    'h-11 w-full rounded-[12px] border border-[#EAEAEA] bg-[#F8F8F8] px-3.5 text-[13.5px] text-[#1F1F1F] outline-none transition placeholder:text-[#A3A3A3] focus:border-[#F37A24] focus:bg-white'
+  const areaClass =
+    'w-full resize-none rounded-[12px] border border-[#EAEAEA] bg-[#F8F8F8] px-3.5 py-2.5 text-[13.5px] leading-relaxed text-[#1F1F1F] outline-none transition placeholder:text-[#A3A3A3] focus:border-[#F37A24] focus:bg-white'
+
+  return (
+    <div
+      ref={rootRef}
+      className="flex h-[calc(100dvh-64px)] w-full flex-col overflow-hidden bg-[#F8F8F8] text-[#1F1F1F] [color-scheme:light]"
+      style={boxHeight ? { height: `${boxHeight}px` } : undefined}
+    >
+      {renderTopbar()}
+
+      {!organizationReady || (workspacesLoading && !workspaces.length) ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F8F8F8] p-6">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <Loader2 size={24} className="animate-spin text-[#F37A24]" />
+            <p className="text-[13px] font-medium text-[#6B6B6B]">Loading workspaces…</p>
+          </div>
+        </div>
+      ) : workspaceError ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F8F8F8] p-6">
+          <div className="w-full max-w-[420px] rounded-[20px] border border-[#F5D6D6] bg-white p-7 text-center shadow-[0_16px_40px_rgba(16,24,40,0.06)]">
+            <span className="mx-auto grid size-14 place-items-center rounded-[18px] bg-[#FEF2F2] text-[#D64545]">
+              <MessagesSquare size={26} />
+            </span>
+            <h2 className="mt-4 text-[18px] font-semibold text-[#1F1F1F]">Couldn’t load workspaces</h2>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A]">{workspaceError}</p>
+            <button
+              type="button"
+              onClick={() => loadWorkspaces(null)}
+              className="mt-5 inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16]"
+            >
+              <RefreshCw size={14} /> Try again
+            </button>
+          </div>
+        </div>
+      ) : !workspaceId ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F8F8F8] p-6">
+          <div className="w-full max-w-[420px] rounded-[20px] border border-[#EFEFEF] bg-white p-7 text-center shadow-[0_16px_40px_rgba(16,24,40,0.06)]">
+            <span className="mx-auto grid size-14 place-items-center rounded-[18px] bg-[#FFF4EC] text-[#F37A24]">
+              <MessagesSquare size={26} />
+            </span>
+            <h2 className="mt-4 text-[18px] font-semibold text-[#1F1F1F]">No workspace yet</h2>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A]">
+              Create a workspace to start channels, group chats and direct messages with your team.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={openWorkspaceModal}
+                className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16]"
+              >
+                <Plus size={16} strokeWidth={2.6} /> Create Workspace
+              </button>
+              <button
+                type="button"
+                onClick={() => loadWorkspaces(null)}
+                className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[#EFEFEF] bg-white px-4 text-[13px] font-semibold text-[#3F3F3F] transition hover:border-[#F5C9A8] hover:text-[#F37A24]"
+              >
+                <RefreshCw size={14} /> Refresh
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <aside className="hidden min-h-0 w-[290px] shrink-0 flex-col border-r border-[#EFEFEF] bg-white md:flex">
+            {renderSidebar()}
+          </aside>
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col">{renderCenter()}</main>
+          {activeDest ? (
+            <aside className="hidden min-h-0 w-[300px] shrink-0 overflow-y-auto border-l border-[#EFEFEF] bg-white xl:block">
+              {renderDetails()}
+            </aside>
+          ) : null}
         </div>
       )}
 
-      {/* Mobile navigation drawer */}
-      {navOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Channels and direct messages">
-          <div
-            className="absolute inset-0 bg-slate-950/50 backdrop-blur-[2px]"
-            onClick={() => setNavOpen(false)}
-            aria-hidden="true"
-          />
-          <aside className="absolute inset-y-0 left-0 flex w-[86%] max-w-[330px] flex-col bg-surface shadow-lift">
-            <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
-              <span className="text-sm font-semibold text-heading">Conversations</span>
-              <button
-                type="button"
-                onClick={() => setNavOpen(false)}
-                className="btn-icon -mr-1.5"
-                aria-label="Close conversations"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-            {renderSidebar()}
-          </aside>
-        </div>
-      ) : null}
-
-      {/* Members modal */}
-      <Modal
-        open={membersOpen}
-        onClose={() => setMembersOpen(false)}
-        title="Members"
-        description={activeDest ? `${activeTitle} · ${memberCountLabel}` : undefined}
-        size="md"
-      >
-        {membersLoading && !activeMembers.length ? (
-          <div className="space-y-3" aria-hidden="true">
-            {[0, 1, 2, 3, 4].map((item) => (
-              <div key={item} className="flex items-center gap-3">
-                <Skeleton className="size-8 rounded-full" />
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton className="h-3.5 w-32" />
-                  <Skeleton className="h-3 w-44" />
-                </div>
+      {/* Mobile conversation drawer */}
+      {mobileNavOpen
+        ? createPortal(
+            <div className="fixed inset-0 z-[80] md:hidden" role="dialog" aria-modal="true" aria-label="Conversations">
+              <div
+                className="absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]"
+                aria-hidden="true"
+                onClick={() => setMobileNavOpen(false)}
+              />
+              <div className="absolute inset-y-0 left-0 flex w-[86%] max-w-[320px] flex-col bg-white shadow-2xl">
+                {renderSidebar(true)}
               </div>
-            ))}
-          </div>
-        ) : activeMembers.length ? (
-          <ul className="space-y-1">
-            {activeMembers.map((member) => {
-              const id = memberUserId(member)
-              const presence = presenceMap[id]
-              const status = presence?.status
-              return (
-                <li
-                  key={member.id || id}
-                  className="flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-surface-2/70"
-                >
-                  <span className="relative inline-flex shrink-0">
-                    <Avatar name={member.name || member.email || 'Member'} size="sm" />
-                    <span
-                      className={cls(
-                        'absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-surface',
-                        presenceTone(status),
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {/* Mobile chat details drawer */}
+      {detailsOpen && activeDest
+        ? createPortal(
+            <div className="fixed inset-0 z-[80] xl:hidden" role="dialog" aria-modal="true" aria-label="Chat details">
+              <div
+                className="absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]"
+                aria-hidden="true"
+                onClick={() => setDetailsOpen(false)}
+              />
+              <div className="absolute inset-y-0 right-0 flex w-[90%] max-w-[360px] flex-col bg-white shadow-2xl">
+                <div className="flex h-[56px] shrink-0 items-center justify-between border-b border-[#EFEFEF] px-4">
+                  <span className="text-[14px] font-semibold text-[#1F1F1F]">Details</span>
+                  <button
+                    type="button"
+                    onClick={() => setDetailsOpen(false)}
+                    aria-label="Close details"
+                    className="grid size-8 place-items-center rounded-full text-[#6B6B6B] transition hover:bg-[#F6F6F6]"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto">{renderDetails()}</div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {/* Media lightbox */}
+      {lightbox && mediaBlobs[String(lightbox.id)]
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+              role="dialog"
+              aria-modal="true"
+              aria-label={lightbox.filename || 'Media preview'}
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) setLightbox(null)
+              }}
+            >
+              <div className="flex max-h-full w-full max-w-[900px] flex-col overflow-hidden rounded-[18px] bg-[#111111] shadow-2xl">
+                <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-white">
+                      {lightbox.filename || 'Shared image'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-white/55">
+                      Shared by {lightbox.sender_name || 'Member'}
+                      {lightbox.uploaded_at ? ` · ${formatListTime(lightbox.uploaded_at)}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => downloadFile(lightbox)}
+                      disabled={sameId(downloadingId, lightbox.id)}
+                      aria-label="Download image"
+                      className="grid size-9 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                    >
+                      {sameId(downloadingId, lightbox.id) ? (
+                        <Loader2 size={16} className="animate-spin" />
+                      ) : (
+                        <Download size={16} />
                       )}
-                      title={status ? humanize(status) : 'Offline'}
-                      aria-hidden="true"
-                    />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-semibold text-heading">
-                        {member.name || member.email || 'Member'}
-                      </span>
-                      {sameId(id, user?.id) ? (
-                        <span className="shrink-0 text-[11px] font-medium text-muted">You</span>
-                      ) : null}
-                    </div>
-                    <div className="truncate text-xs text-muted">{member.email || '—'}</div>
-                  </div>
-                  {member.role ? (
-                    <Badge
-                      tone={
-                        ['moderator', 'admin', 'owner'].includes(member.role) ? 'indigo' : 'slate'
-                      }
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLightbox(null)}
+                      aria-label="Close preview"
+                      className="grid size-9 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white"
                     >
-                      {humanize(member.role)}
-                    </Badge>
-                  ) : null}
-                </li>
-              )
-            })}
-          </ul>
-        ) : (
-          <EmptyState
-            icon={Users}
-            title="No members to show"
-            description="Member details aren’t available for this conversation."
-            className="py-8"
-          />
-        )}
-        {canManageWorkspace && activeDest && (activeDest.kind === 'conversation' || activeDest.channel_type === 'private') && dmMembers.length ? <div className="mt-5 border-t border-border pt-4">
-          <p className="mb-2 text-xs font-semibold text-heading">Add an employee</p>
-          <div className="flex gap-2">
-            <select className="select min-w-0 flex-1" value={memberToAdd} onChange={event => setMemberToAdd(event.target.value)} aria-label="Employee to add">
-              <option value="">Choose a workspace member</option>
-              {dmMembers.filter(member => !activeMembers.some(activeMember => sameId(memberUserId(activeMember), memberUserId(member)))).map(member => <option key={member.id} value={memberUserId(member)}>{member.name || member.email}</option>)}
-            </select>
-            <Button size="sm" loading={memberAddBusy} disabled={!memberToAdd} onClick={addDestinationMember}>Add</Button>
-          </div>
-        </div> : null}
-      </Modal>
-
-      {/* Saved messages modal */}
-      <Modal
-        open={savedOpen}
-        onClose={() => setSavedOpen(false)}
-        title="Saved messages"
-        description="Bookmarked messages from across your workspaces."
-        size="lg"
-      >
-        <div className="mb-4">
-          <SearchInput
-            value={savedFilter}
-            onChange={setSavedFilter}
-            placeholder="Filter saved messages…"
-            ariaLabel="Filter saved messages"
-          />
-        </div>
-        <ErrorAlert message={savedError} onDismiss={() => setSavedError('')} />
-
-        {savedLoading && !savedItems.length ? (
-          <div className="space-y-3" aria-hidden="true">
-            {[0, 1, 2].map((item) => (
-              <div key={item} className="space-y-2 rounded-xl border border-border p-3.5">
-                <Skeleton className="h-3.5 w-28" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-2/3" />
+                      <X size={18} />
+                    </button>
+                  </div>
+                </div>
+                <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-black/40 p-3">
+                  <img
+                    src={mediaBlobs[String(lightbox.id)]}
+                    alt={lightbox.filename || 'Shared image'}
+                    className="max-h-[72vh] w-auto max-w-full rounded-[10px] object-contain"
+                  />
+                </div>
               </div>
-            ))}
-          </div>
-        ) : filteredSaved.length ? (
-          <ul className="space-y-2.5">
-            {filteredSaved.map((item) => (
-              <li key={item.id} className="rounded-xl border border-border bg-surface-2/40 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-xs font-semibold text-heading">
-                    {item.sender_name || 'Unknown'}
-                  </span>
-                  <span className="shrink-0 text-[11px] tabular-nums text-muted">
-                    {formatRelative(item.saved_at)}
-                  </span>
-                </div>
-                <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6 text-body">
-                  {item.content}
-                </p>
-                {item.note ? (
-                  <p className="mt-1.5 rounded-lg bg-surface px-2.5 py-1.5 text-xs text-muted">
-                    Note: {item.note}
-                  </p>
-                ) : null}
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
-                    <Hash size={12} className="shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {item.channel_name
-                        ? `# ${item.channel_name}`
-                        : item.conversation_name || 'Conversation'}
-                    </span>
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {canOpenSaved(item) ? (
-                      <Button
-                        size="sm"
-                        variant="soft"
-                        icon={CornerUpLeft}
-                        onClick={() => openSavedItem(item)}
-                      >
-                        Open
-                      </Button>
-                    ) : null}
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      icon={Trash2}
-                      onClick={() => removeSaved(item)}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState
-            icon={Bookmark}
-            title={savedFilter.trim() ? 'No saved messages match' : 'No saved messages yet'}
-            description={
-              savedFilter.trim()
-                ? 'Try a different keyword or clear the filter.'
-                : 'Hover a message and choose the bookmark icon to keep it here for quick reference.'
-            }
-            className="py-8"
-          />
-        )}
-      </Modal>
+            </div>,
+            document.body,
+          )
+        : null}
 
-      {/* Create workspace modal */}
-      <Modal
-        open={workspaceModal}
-        onClose={workspaceSaving ? undefined : () => setWorkspaceModal(false)}
-        title="Create workspace"
-        description="Workspaces group channels and conversations for a team or initiative."
-        size="md"
+      {/* Delete confirmation */}
+      <OverlayModal
+        open={deleteOpen}
+        onClose={() => {
+          if (!deleting) setDeleteOpen(false)
+        }}
+        busy={deleting}
+        label={activeChannel ? 'Delete channel' : 'Delete group'}
+        width="max-w-[410px]"
       >
-        <ErrorAlert message={workspaceFormError} onDismiss={() => setWorkspaceFormError('')} />
-        <form onSubmit={submitWorkspace} noValidate>
-          <div className="space-y-4">
-            <Field label="Workspace name" htmlFor="ws-name" required>
+        <div className="p-6 text-center">
+          <span className="mx-auto grid size-12 place-items-center rounded-full bg-[#FEF2F2] text-[#D64545]">
+            <Trash2 size={20} />
+          </span>
+          <h3 className="mt-3 text-[16px] font-semibold text-[#1F1F1F]">
+            {activeChannel ? 'Delete this channel?' : 'Delete this group?'}
+          </h3>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A]">
+            {activeChannel ? `#${activeTitle}` : activeTitle} and all of its messages, notes and shared files
+            will be permanently removed for everyone. This can’t be undone.
+          </p>
+          <div className="mt-5 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDeleteOpen(false)}
+              disabled={deleting}
+              className="h-10 rounded-[12px] px-4 text-[13px] font-semibold text-[#5F5F5F] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmDeleteChat}
+              disabled={deleting}
+              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#D64545] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(214,69,69,0.25)] transition hover:bg-[#BF3A3A] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {deleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={14} />}
+              {deleting ? 'Deleting…' : activeChannel ? 'Delete Channel' : 'Delete Group'}
+            </button>
+          </div>
+        </div>
+      </OverlayModal>
+
+      {/* New chat */}
+      <OverlayModal
+        open={newChatOpen}
+        onClose={closeNewChat}
+        busy={newChatSaving}
+        label="New chat"
+        width="max-w-[540px]"
+      >
+        <form onSubmit={submitNewChat}>
+          <div className="flex items-start justify-between gap-3 px-5 pb-4 pt-5">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#1F1F1F]">New Chat</h2>
+              <p className="mt-1 text-[12.5px] text-[#8A8A8A]">
+                Start a direct message, create a group, or open a channel.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={closeNewChat}
+              disabled={newChatSaving}
+              aria-label="Close new chat"
+              className="grid size-8 shrink-0 place-items-center rounded-full text-[#8A8A8A] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+            >
+              <X size={17} />
+            </button>
+          </div>
+
+          <div className="px-5 pb-4">
+            <div
+              className="flex items-center gap-1 rounded-[13px] bg-[#F4F4F4] p-1"
+              role="tablist"
+              aria-label="Chat type"
+            >
+              {newChatTabs.map((tab) => {
+                const Icon = tab.icon
+                const selected = newChatTab === tab.key
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    disabled={newChatSaving}
+                    onClick={() => switchNewChatTab(tab.key)}
+                    className={cls(
+                      'inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[12.5px] font-semibold transition disabled:opacity-60',
+                      selected
+                        ? 'bg-white text-[#F37A24] shadow-[0_1px_3px_rgba(16,24,40,0.08)]'
+                        : 'text-[#7A7A7A] hover:text-[#3F3F3F]',
+                    )}
+                  >
+                    <Icon size={14} /> {tab.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-4 border-t border-[#F2F2F2] px-5 py-4">
+            {newChatTab !== 'direct' ? (
+              <div>
+                <label
+                  htmlFor="new-chat-name"
+                  className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+                >
+                  {newChatTab === 'group' ? 'Group name' : 'Channel name'}
+                </label>
+                <input
+                  id="new-chat-name"
+                  value={newChatName}
+                  onChange={(event) => {
+                    setNewChatName(event.target.value)
+                    if (newChatError) setNewChatError('')
+                  }}
+                  disabled={newChatSaving}
+                  maxLength={80}
+                  autoComplete="off"
+                  placeholder={newChatTab === 'group' ? 'e.g. Design Team' : 'e.g. product-updates'}
+                  className={fieldClass}
+                />
+              </div>
+            ) : null}
+
+            {newChatTab === 'channel' ? (
+              <div>
+                <span className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]">Channel type</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    {
+                      key: 'public',
+                      label: 'Public',
+                      desc: 'Anyone in the workspace can join.',
+                      icon: Globe,
+                    },
+                    {
+                      key: 'private',
+                      label: 'Private',
+                      desc: 'Invite-only channel.',
+                      icon: Lock,
+                    },
+                  ].map((option) => {
+                    const Icon = option.icon
+                    const selected = newChatType === option.key
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={newChatSaving}
+                        onClick={() => setNewChatType(option.key)}
+                        className={cls(
+                          'rounded-[13px] border px-3 py-2.5 text-left transition disabled:opacity-60',
+                          selected
+                            ? 'border-[#F37A24] bg-[#FFF8F3] shadow-[0_0_0_3px_rgba(243,122,36,0.08)]'
+                            : 'border-[#EAEAEA] bg-white hover:border-[#F5C9A8]',
+                        )}
+                      >
+                        <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1F1F1F]">
+                          <Icon size={14} className={selected ? 'text-[#F37A24]' : 'text-[#8A8A8A]'} />
+                          {option.label}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-[#8A8A8A]">
+                          {option.desc}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {newChatTab !== 'direct' ? (
+              <div>
+                <label
+                  htmlFor="new-chat-description"
+                  className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+                >
+                  Description <span className="font-normal text-[#A3A3A3]">(optional)</span>
+                </label>
+                <textarea
+                  id="new-chat-description"
+                  value={newChatDescription}
+                  onChange={(event) => setNewChatDescription(event.target.value)}
+                  disabled={newChatSaving}
+                  rows={2}
+                  maxLength={1000}
+                  placeholder={
+                    newChatTab === 'group'
+                      ? 'What is this group about?'
+                      : 'What can members expect here?'
+                  }
+                  className={cls(areaClass, 'min-h-[68px]')}
+                />
+              </div>
+            ) : null}
+
+            {newChatTab !== 'channel' ? (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-[#4A4A4A]">
+                    {newChatTab === 'direct' ? 'Choose a person' : 'Add members'}
+                  </span>
+                  <span className="text-[11px] text-[#A3A3A3]">
+                    {newChatTab === 'direct'
+                      ? newChatSelected.length
+                        ? '1 selected'
+                        : 'Pick one'
+                      : `${newChatSelected.length} selected · min 2`}
+                  </span>
+                </div>
+                <div className="relative mb-2">
+                  <Search
+                    size={15}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9A9A9A]"
+                  />
+                  <input
+                    value={newChatQuery}
+                    onChange={(event) => setNewChatQuery(event.target.value)}
+                    placeholder="Search people…"
+                    aria-label="Search people"
+                    autoComplete="off"
+                    className="h-10 w-full rounded-[12px] border border-[#EAEAEA] bg-[#F8F8F8] pl-9 pr-3 text-[13px] text-[#1F1F1F] outline-none transition placeholder:text-[#A3A3A3] focus:border-[#F37A24] focus:bg-white"
+                  />
+                </div>
+                {newChatCandidates.length ? (
+                  <div className="max-h-[190px] space-y-0.5 overflow-y-auto rounded-[13px] border border-[#EFEFEF] p-1">
+                    {newChatCandidates.map((member) => {
+                      const selected = newChatSelected.some((id) => sameId(id, member.user))
+                      const memberName = member.name || member.email || 'Member'
+                      return (
+                        <button
+                          key={member.id || member.user}
+                          type="button"
+                          onClick={() => toggleNewChatMember(member.user)}
+                          disabled={newChatSaving}
+                          aria-pressed={selected}
+                          className={cls(
+                            'flex w-full items-center gap-3 rounded-[11px] border px-2.5 py-2 text-left transition disabled:opacity-60',
+                            selected
+                              ? 'border-[#F5C9A8] bg-[#FFF8F3]'
+                              : 'border-transparent hover:bg-[#F8F8F8]',
+                          )}
+                        >
+                          <ChatAvatar
+                            name={memberName}
+                            src={member.avatar || null}
+                            variant="direct"
+                            size="sm"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-medium text-[#1F1F1F]">
+                              {memberName}
+                            </span>
+                            {member.email ? (
+                              <span className="block truncate text-[11.5px] text-[#9A9A9A]">
+                                {member.email}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span
+                            className={cls(
+                              'grid size-[18px] shrink-0 place-items-center border transition',
+                              newChatTab === 'direct' ? 'rounded-full' : 'rounded-[6px]',
+                              selected
+                                ? 'border-[#F37A24] bg-[#F37A24] text-white'
+                                : 'border-[#D9D9D9] bg-white text-transparent',
+                            )}
+                          >
+                            <Check size={12} strokeWidth={3} />
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-1.5 rounded-[13px] border border-dashed border-[#E5E5E5] px-3 py-6 text-center">
+                    <UserPlus size={18} className="text-[#C4C4C4]" />
+                    <p className="text-[12px] text-[#9A9A9A]">
+                      {workspaceMembers.some((member) => !sameId(member.user, userId))
+                        ? 'No members match your search.'
+                        : 'No other members in this workspace yet.'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-start gap-2.5 rounded-[13px] bg-[#FFF8F3] px-3.5 py-3 text-[12px] leading-relaxed text-[#8A6A55]">
+                {newChatType === 'private' ? (
+                  <Lock size={15} className="mt-0.5 shrink-0 text-[#F37A24]" />
+                ) : (
+                  <Globe size={15} className="mt-0.5 shrink-0 text-[#F37A24]" />
+                )}
+                <span>
+                  {newChatType === 'private'
+                    ? 'Private channels are invite-only. You can add people once the channel is created.'
+                    : 'Public channels are visible to everyone in the workspace. Anyone can join and read along.'}
+                </span>
+              </div>
+            )}
+
+            {newChatError ? (
+              <p
+                role="alert"
+                className="rounded-[12px] border border-[#F5D6D6] bg-[#FEF6F6] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#B23B3B]"
+              >
+                {newChatError}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-[#F2F2F2] px-5 py-4">
+            <button
+              type="button"
+              onClick={closeNewChat}
+              disabled={newChatSaving}
+              className="h-10 rounded-[12px] px-4 text-[13px] font-semibold text-[#5F5F5F] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={newChatSaving}
+              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {newChatSaving ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : newChatTab === 'direct' ? (
+                <MessageCircle size={15} />
+              ) : newChatTab === 'group' ? (
+                <Users size={15} />
+              ) : (
+                <Hash size={15} />
+              )}
+              {newChatSaving
+                ? 'Working…'
+                : newChatTab === 'direct'
+                  ? 'Start Chat'
+                  : newChatTab === 'group'
+                    ? 'Create Group'
+                    : 'Create Channel'}
+            </button>
+          </div>
+        </form>
+      </OverlayModal>
+
+      {/* Create workspace */}
+      <OverlayModal
+        open={workspaceModal}
+        onClose={() => {
+          if (!workspaceSaving) setWorkspaceModal(false)
+        }}
+        busy={workspaceSaving}
+        label="Create workspace"
+        width="max-w-[460px]"
+      >
+        <form onSubmit={submitWorkspace}>
+          <div className="flex items-start justify-between gap-3 px-5 pb-4 pt-5">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#1F1F1F]">Create Workspace</h2>
+              <p className="mt-1 text-[12.5px] text-[#8A8A8A]">
+                Workspaces keep channels and conversations separate.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (!workspaceSaving) setWorkspaceModal(false)
+              }}
+              disabled={workspaceSaving}
+              aria-label="Close create workspace"
+              className="grid size-8 shrink-0 place-items-center rounded-full text-[#8A8A8A] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+            >
+              <X size={17} />
+            </button>
+          </div>
+
+          <div className="space-y-4 border-t border-[#F2F2F2] px-5 py-4">
+            <div>
+              <label
+                htmlFor="workspace-name"
+                className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+              >
+                Name
+              </label>
               <input
-                id="ws-name"
-                className="input"
+                id="workspace-name"
                 value={workspaceForm.name}
                 onChange={(event) => {
-                  const name = event.target.value
-                  setWorkspaceForm((form) => ({
-                    ...form,
-                    name,
-                    slug: workspaceSlugEdited ? form.slug : slugify(name),
+                  const value = event.target.value
+                  setWorkspaceForm((prev) => ({
+                    ...prev,
+                    name: value,
+                    slug: workspaceSlugEdited ? prev.slug : slugify(value),
                   }))
+                  if (workspaceFormError) setWorkspaceFormError('')
                 }}
-                placeholder="e.g. Product team"
+                disabled={workspaceSaving}
                 maxLength={120}
-                data-autofocus
+                autoFocus
+                autoComplete="off"
+                placeholder="e.g. Acme Inc"
+                className={fieldClass}
               />
-            </Field>
-            <Field
-              label="Slug"
-              htmlFor="ws-slug"
-              hint="Used in links. Lowercase letters, numbers, and hyphens."
-              required
-            >
+            </div>
+
+            <div>
+              <label
+                htmlFor="workspace-slug"
+                className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+              >
+                Slug
+              </label>
               <input
-                id="ws-slug"
-                className="input"
+                id="workspace-slug"
                 value={workspaceForm.slug}
                 onChange={(event) => {
                   setWorkspaceSlugEdited(true)
-                  setWorkspaceForm((form) => ({ ...form, slug: event.target.value }))
+                  const value = event.target.value
+                    .toLowerCase()
+                    .replace(/[^a-z0-9-]+/g, '-')
+                    .replace(/^-+/, '')
+                  setWorkspaceForm((prev) => ({ ...prev, slug: value }))
+                  if (workspaceFormError) setWorkspaceFormError('')
                 }}
-                placeholder="product-team"
+                disabled={workspaceSaving}
                 maxLength={60}
+                autoComplete="off"
+                placeholder="acme-inc"
+                className={fieldClass}
               />
-            </Field>
-            <Field label="Description" htmlFor="ws-desc">
+              <p className="mt-1 text-[11px] text-[#A3A3A3]">
+                Lowercase letters, numbers and hyphens. Used to identify the workspace.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="workspace-description"
+                className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+              >
+                Description <span className="font-normal text-[#A3A3A3]">(optional)</span>
+              </label>
               <textarea
-                id="ws-desc"
-                rows={2}
-                className="textarea"
+                id="workspace-description"
                 value={workspaceForm.description}
                 onChange={(event) =>
-                  setWorkspaceForm((form) => ({ ...form, description: event.target.value }))
+                  setWorkspaceForm((prev) => ({ ...prev, description: event.target.value }))
                 }
-                placeholder="What will this workspace be used for?"
-                maxLength={500}
-              />
-            </Field>
-          </div>
-          <FormActions
-            onCancel={() => setWorkspaceModal(false)}
-            busy={workspaceSaving}
-            submitLabel="Create workspace"
-          />
-        </form>
-      </Modal>
-
-      {/* Create channel modal */}
-      <Modal
-        open={channelModal}
-        onClose={channelSaving ? undefined : () => setChannelModal(false)}
-        title="Create channel"
-        description="Channels keep project and team conversations organized and searchable."
-        size="md"
-      >
-        <ErrorAlert message={channelFormError} onDismiss={() => setChannelFormError('')} />
-        <form onSubmit={submitChannel} noValidate>
-          <div className="space-y-4">
-            <Field label="Channel name" htmlFor="channel-name" required>
-              <input
-                id="channel-name"
-                className="input"
-                value={channelForm.name}
-                onChange={(event) => setChannelForm((form) => ({ ...form, name: event.target.value }))}
-                placeholder="e.g. design-review"
-                maxLength={80}
-                data-autofocus
-              />
-            </Field>
-            <Field
-              label="Visibility"
-              htmlFor="channel-type"
-              hint={
-                channelForm.channel_type === 'private'
-                  ? 'Private channels are visible only to invited members.'
-                  : 'Public channels are visible to everyone in this workspace. Members join before posting.'
-              }
-            >
-              <select
-                id="channel-type"
-                className="select"
-                value={channelForm.channel_type}
-                onChange={(event) =>
-                  setChannelForm((form) => ({ ...form, channel_type: event.target.value }))
-                }
-              >
-                <option value="public">Public — anyone in the workspace can find and join</option>
-                <option value="private">Private — invite-only channel</option>
-              </select>
-            </Field>
-            <Field label="Description" htmlFor="channel-desc">
-              <textarea
-                id="channel-desc"
+                disabled={workspaceSaving}
                 rows={2}
-                className="textarea"
-                value={channelForm.description}
-                onChange={(event) =>
-                  setChannelForm((form) => ({ ...form, description: event.target.value }))
-                }
-                placeholder="What is this channel about?"
                 maxLength={500}
+                placeholder="What does your team use this workspace for?"
+                className={cls(areaClass, 'min-h-[68px]')}
               />
-            </Field>
-          </div>
-          <FormActions
-            onCancel={() => setChannelModal(false)}
-            busy={channelSaving}
-            submitLabel="Create channel"
-          />
-        </form>
-      </Modal>
-
-      {/* New message modal */}
-      <Modal
-        open={addEmployeesOpen}
-        onClose={addEmployeesSaving ? undefined : () => setAddEmployeesOpen(false)}
-        title="Add employees to workspace"
-        description="Select active employees in this organization. They can then join public channels, be added to private channels, and message workspace members."
-        size="md"
-      >
-        <form onSubmit={addEmployeesToWorkspace}>
-          <ErrorAlert message={addEmployeesError} onDismiss={() => setAddEmployeesError('')} />
-          {addEmployeesLoading ? <div className="py-6 text-sm text-muted">Loading employees…</div> : <div className="max-h-72 space-y-1 overflow-y-auto rounded-xl border border-border p-2">
-            {organizationEmployees.filter(employee => employee.user_id && !workspaceMemberIds.has(String(employee.user_id))).map(employee => {
-              const selected = workspaceEmployeeSelection.includes(employee.user_id)
-              return <label key={employee.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 hover:bg-surface-2">
-                <input type="checkbox" checked={selected} onChange={() => setWorkspaceEmployeeSelection(currentSelection => selected ? currentSelection.filter(id => id !== employee.user_id) : [...currentSelection, employee.user_id])} />
-                <span className="min-w-0"><span className="block truncate text-sm font-medium text-heading">{employee.display_name || [employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.work_email}</span><span className="block truncate text-xs text-muted">{employee.work_email}</span></span>
-              </label>
-            })}
-            {!organizationEmployees.filter(employee => employee.user_id && !workspaceMemberIds.has(String(employee.user_id))).length ? <p className="p-3 text-sm text-muted">All active employees are already in this workspace.</p> : null}
-          </div>}
-          <div className="mt-6 flex flex-col-reverse gap-2 border-t border-border pt-5 sm:flex-row sm:justify-end">
-            <Button variant="secondary" type="button" onClick={() => setAddEmployeesOpen(false)} disabled={addEmployeesSaving}>Cancel</Button>
-            <Button type="submit" loading={addEmployeesSaving} disabled={!workspaceEmployeeSelection.length || addEmployeesLoading}>Add selected employees</Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* New message modal */}
-      <Modal
-        open={dmModal}
-        onClose={dmSaving ? undefined : () => setDmModal(false)}
-        title="New message"
-        description="Start a direct conversation or bring a few teammates into a group."
-        size="md"
-      >
-        <ErrorAlert message={dmError} onDismiss={() => setDmError('')} />
-        <div className="mb-4">
-          <Tabs
-            items={[
-              { key: 'direct', label: 'Direct message', icon: MessageCircle },
-              { key: 'group', label: 'Group conversation', icon: Users },
-            ]}
-            value={dmTab}
-            onChange={(key) => {
-              setDmTab(key)
-              setDmSelected([])
-              setDmError('')
-            }}
-            variant="pills"
-            ariaLabel="Conversation type"
-          />
-        </div>
-        <form onSubmit={submitDm} noValidate>
-          {dmTab === 'group' ? (
-            <div className="mb-4 grid gap-3 sm:grid-cols-2">
-              <Field label="Group name" htmlFor="dm-group-name" required>
-                <input
-                  id="dm-group-name"
-                  className="input"
-                  value={dmGroupName}
-                  onChange={(event) => setDmGroupName(event.target.value)}
-                  placeholder="e.g. Launch squad"
-                  maxLength={120}
-                />
-              </Field>
-              <Field label="Description" htmlFor="dm-group-desc">
-                <input
-                  id="dm-group-desc"
-                  className="input"
-                  value={dmGroupDescription}
-                  onChange={(event) => setDmGroupDescription(event.target.value)}
-                  placeholder="Optional"
-                  maxLength={1000}
-                />
-              </Field>
             </div>
-          ) : null}
 
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-heading">
-              {dmTab === 'direct' ? 'Choose a teammate' : 'Choose at least two teammates'}
-            </span>
-            <span className="text-[11px] tabular-nums text-muted">{dmSelected.length} selected</span>
-          </div>
-          <SearchInput
-            value={dmQuery}
-            onChange={setDmQuery}
-            placeholder="Search workspace members…"
-            ariaLabel="Search workspace members"
-          />
-
-          <div className="mt-2 max-h-64 overflow-y-auto rounded-xl border border-border">
-            {dmMembersLoading ? (
-              <div className="space-y-3 p-3" aria-hidden="true">
-                {[0, 1, 2, 3].map((item) => (
-                  <div key={item} className="flex items-center gap-3">
-                    <Skeleton className="size-8 rounded-full" />
-                    <div className="flex-1 space-y-1.5">
-                      <Skeleton className="h-3.5 w-32" />
-                      <Skeleton className="h-3 w-44" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : dmMembersError ? (
-              <p className="p-4 text-sm text-rose-600 dark:text-rose-400">{dmMembersError}</p>
-            ) : dmVisibleMembers.length ? (
-              dmVisibleMembers.map((member) => {
-                const selected = dmSelected.includes(member.user)
-                return (
-                  <button
-                    key={member.id || member.user}
-                    type="button"
-                    onClick={() => toggleDmMember(member.user)}
-                    aria-pressed={selected}
-                    className={cls(
-                      'flex w-full items-center gap-3 border-b border-border px-3 py-2.5 text-left transition last:border-b-0',
-                      selected ? 'bg-indigo-50/70 dark:bg-indigo-500/10' : 'hover:bg-surface-2/60',
-                    )}
-                  >
-                    <Avatar name={member.name || member.email || 'Member'} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-heading">
-                        {member.name || member.email || 'Member'}
-                      </span>
-                      <span className="block truncate text-xs text-muted">{member.email || '—'}</span>
-                    </span>
-                    <span
-                      className={cls(
-                        'grid size-5 shrink-0 place-items-center border transition',
-                        dmTab === 'direct' ? 'rounded-full' : 'rounded-md',
-                        selected
-                          ? 'border-primary bg-primary text-white'
-                          : 'border-border-strong bg-surface text-transparent',
-                      )}
-                      aria-hidden="true"
-                    >
-                      <Check size={13} />
-                    </span>
-                  </button>
-                )
-              })
-            ) : (
-              <p className="p-4 text-center text-sm leading-6 text-muted">
-                {dmQuery.trim()
-                  ? 'No members match your search.'
-                  : 'No other active members in this workspace yet. Invite teammates to start messaging.'}
+            {workspaceFormError ? (
+              <p
+                role="alert"
+                className="rounded-[12px] border border-[#F5D6D6] bg-[#FEF6F6] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#B23B3B]"
+              >
+                {workspaceFormError}
               </p>
-            )}
+            ) : null}
           </div>
 
-          <FormActions
-            onCancel={() => setDmModal(false)}
-            busy={dmSaving}
-            submitLabel={dmTab === 'direct' ? 'Start conversation' : 'Create group'}
-          />
+          <div className="flex items-center justify-end gap-2 border-t border-[#F2F2F2] px-5 py-4">
+            <button
+              type="button"
+              onClick={() => {
+                if (!workspaceSaving) setWorkspaceModal(false)
+              }}
+              disabled={workspaceSaving}
+              className="h-10 rounded-[12px] px-4 text-[13px] font-semibold text-[#5F5F5F] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={workspaceSaving}
+              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {workspaceSaving ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Plus size={16} strokeWidth={2.6} />
+              )}
+              {workspaceSaving ? 'Creating…' : 'Create Workspace'}
+            </button>
+          </div>
         </form>
-      </Modal>
-
-      {/* Delete confirmation */}
-      <ConfirmDialog
-        open={Boolean(confirmDelete)}
-        onClose={() => {
-          if (!deleting) setConfirmDelete(null)
-        }}
-        onConfirm={runDelete}
-        title="Delete this message?"
-        description={
-          confirmDelete
-            ? `“${(confirmDelete.content || '').slice(0, 140)}${
-                (confirmDelete.content || '').length > 140 ? '…' : ''
-              }” will be removed for everyone in ${activeTitle || 'this conversation'}. This can’t be undone.`
-            : ''
-        }
-        confirmLabel="Delete message"
-        tone="danger"
-        busy={deleting}
-      />
+      </OverlayModal>
     </div>
   )
 }
-
