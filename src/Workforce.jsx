@@ -820,6 +820,7 @@ function DepartmentFormModal({ onClose, onCreated }) {
   const [form, setForm] = useState({ name: '', code: '', description: '', location: '', parent_department: '', department_head: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [codeEdited, setCodeEdited] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -833,7 +834,14 @@ function DepartmentFormModal({ onClose, onCreated }) {
     }
   }, [])
 
-  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+  const set = (key) => (event) => {
+    const value = event.target.value
+    setForm((current) => ({
+      ...current,
+      [key]: value,
+      ...(key === 'name' && !codeEdited ? { code: value.replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase() } : {}),
+    }))
+  }
 
   const submit = async (event) => {
     event.preventDefault()
@@ -866,7 +874,7 @@ function DepartmentFormModal({ onClose, onCreated }) {
             <input id="dept-name" className="input" placeholder="Engineering" value={form.name} onChange={set('name')} />
           </Field>
           <Field label="Code" htmlFor="dept-code" required hint="Short unique identifier, e.g. ENG.">
-            <input id="dept-code" className="input font-mono uppercase" placeholder="ENG" value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))} maxLength={24} />
+            <input id="dept-code" className="input font-mono uppercase" placeholder="ENG" value={form.code} onChange={(event) => { setCodeEdited(true); setForm((current) => ({ ...current, code: event.target.value.toUpperCase() })) }} maxLength={24} />
           </Field>
           <Field label="Department head" htmlFor="dept-head">
             <select id="dept-head" className="select" value={form.department_head} onChange={set('department_head')}>
@@ -1183,6 +1191,7 @@ function TeamFormModal({ onClose, onCreated }) {
   const [form, setForm] = useState({ name: '', code: '', description: '', department: '', team_leader: '', assistant_leader: '', color: '#4f46e5' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [codeEdited, setCodeEdited] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -1196,7 +1205,14 @@ function TeamFormModal({ onClose, onCreated }) {
     }
   }, [])
 
-  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+  const set = (key) => (event) => {
+    const value = event.target.value
+    setForm((current) => ({
+      ...current,
+      [key]: value,
+      ...(key === 'name' && !codeEdited ? { code: value.replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase() } : {}),
+    }))
+  }
 
   const submit = async (event) => {
     event.preventDefault()
@@ -1229,7 +1245,7 @@ function TeamFormModal({ onClose, onCreated }) {
             <input id="team-name" className="input" placeholder="Platform Engineering" value={form.name} onChange={set('name')} />
           </Field>
           <Field label="Team code" htmlFor="team-code" required hint="Short unique identifier, e.g. PLAT.">
-            <input id="team-code" className="input font-mono uppercase" placeholder="PLAT" value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))} maxLength={24} />
+            <input id="team-code" className="input font-mono uppercase" placeholder="PLAT" value={form.code} onChange={(event) => { setCodeEdited(true); setForm((current) => ({ ...current, code: event.target.value.toUpperCase() })) }} maxLength={24} />
           </Field>
           <Field label="Department" htmlFor="team-dept">
             <select id="team-dept" className="select" value={form.department} onChange={set('department')}>

@@ -69,6 +69,7 @@ const Analytics = lazyWithPreload(() => import('./Analytics'))
 const Billing = lazyWithPreload(() => import('./Billing'))
 const PlatformAdmin = lazyWithPreload(() => import('./PlatformAdmin'))
 const Legal = lazyWithPreload(() => import('./Legal'))
+const ProfilePage = lazyWithPreload(() => import('./Profile'))
 
 const SECTION_PRELOADERS = {
   projects: Projects,
@@ -76,6 +77,7 @@ const SECTION_PRELOADERS = {
   communication: Communication,
   analytics: Analytics,
   billing: Billing,
+  profile: ProfilePage,
 }
 
 /* ------------------------------------------------------------------ */
@@ -895,7 +897,7 @@ function ClientLayout() {
     <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:ml-64 lg:px-10">
       <PageHeader eyebrow={current?.name || 'Client portal'} title={section === 'dashboard' ? `Welcome, ${user?.first_name || 'there'}` : humanize(section)} description="Only projects and resources explicitly shared with your client account appear here." />
       {error ? <ErrorAlert message={error} /> : null}
-      {section === 'profile' ? <div className="surface max-w-2xl p-5"><div className="font-semibold text-heading">{[user?.first_name,user?.last_name].filter(Boolean).join(' ') || user?.email}</div><div className="mt-1 text-sm text-muted">{user?.email}</div></div> : loading ? <WorkspaceLoading /> : !shownProjects.length ? <div className="surface p-8 text-center"><h2 className="text-lg font-semibold text-heading">No shared {section === 'tasks' ? 'tasks' : section === 'milestones' ? 'milestones' : 'projects'} yet</h2><p className="mt-2 text-sm text-muted">An organization member must explicitly share project access with your account.</p></div> : <div className="grid gap-4 lg:grid-cols-2">{shownProjects.map(project => <article key={project.id} className="surface p-5"><div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold text-heading">{project.name}</h2><StatusBadge status={project.status} /></div>{project.can_view_details && project.description ? <p className="mt-3 text-sm leading-6 text-muted">{project.description}</p> : null}{project.can_view_details ? <p className="mt-3 text-xs text-muted">Deadline: {project.deadline || 'Not set'}</p> : null}{project.tasks?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><ul className="mt-2 space-y-3">{project.tasks.map(task => <li key={task.id} className="rounded-lg border border-border p-3"><div className="flex items-center justify-between gap-3 text-sm"><span className="text-body">{task.title}</span><span className="text-xs text-muted">{task.status__name} · {task.due_date || 'No due date'}</span></div>{project.can_comment ? <div className="mt-2 flex gap-2"><input className="input min-w-0 flex-1" aria-label={`Comment on ${task.title}`} value={drafts[task.id] || ''} onChange={event => setDrafts(current => ({ ...current, [task.id]: event.target.value }))} placeholder="Write a comment"/><Button size="sm" icon={Send} loading={commentBusy===task.id} disabled={!String(drafts[task.id]||'').trim()} onClick={() => sendComment(project,task)}>Send</Button></div> : null}</li>)}</ul></div> : null}{project.documents?.length || project.can_upload ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared documents</h3>{project.documents?.map(doc=><button key={doc.id} type="button" className="mt-2 block text-left text-sm text-primary hover:underline" onClick={() => downloadClientDocument(project, doc)}>{doc.title}</button>)}{project.can_upload ? <label className="mt-3 block text-xs text-muted">Upload a project file<input type="file" className="mt-2 block" onChange={event => uploadClientDocument(project, event.target.files?.[0])}/></label> : null}</div> : null}{project.milestones?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared milestones</h3>{project.milestones.map(milestone=><p key={milestone.id} className="mt-2 text-sm text-body">{milestone.name} · {milestone.status} · {milestone.deadline || 'No deadline'}</p>)}</div> : null}</article>)}</div>}
+      {section === 'profile' ? <ProfilePage /> : loading ? <WorkspaceLoading /> : !shownProjects.length ? <div className="surface p-8 text-center"><h2 className="text-lg font-semibold text-heading">No shared {section === 'tasks' ? 'tasks' : section === 'milestones' ? 'milestones' : 'projects'} yet</h2><p className="mt-2 text-sm text-muted">An organization member must explicitly share project access with your account.</p></div> : <div className="grid gap-4 lg:grid-cols-2">{shownProjects.map(project => <article key={project.id} className="surface p-5"><div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold text-heading">{project.name}</h2><StatusBadge status={project.status} /></div>{project.can_view_details && project.description ? <p className="mt-3 text-sm leading-6 text-muted">{project.description}</p> : null}{project.can_view_details ? <p className="mt-3 text-xs text-muted">Deadline: {project.deadline || 'Not set'}</p> : null}{project.tasks?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><ul className="mt-2 space-y-3">{project.tasks.map(task => <li key={task.id} className="rounded-lg border border-border p-3"><div className="flex items-center justify-between gap-3 text-sm"><span className="text-body">{task.title}</span><span className="text-xs text-muted">{task.status__name} · {task.due_date || 'No due date'}</span></div>{project.can_comment ? <div className="mt-2 flex gap-2"><input className="input min-w-0 flex-1" aria-label={`Comment on ${task.title}`} value={drafts[task.id] || ''} onChange={event => setDrafts(current => ({ ...current, [task.id]: event.target.value }))} placeholder="Write a comment"/><Button size="sm" icon={Send} loading={commentBusy===task.id} disabled={!String(drafts[task.id]||'').trim()} onClick={() => sendComment(project,task)}>Send</Button></div> : null}</li>)}</ul></div> : null}{project.documents?.length || project.can_upload ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared documents</h3>{project.documents?.map(doc=><button key={doc.id} type="button" className="mt-2 block text-left text-sm text-primary hover:underline" onClick={() => downloadClientDocument(project, doc)}>{doc.title}</button>)}{project.can_upload ? <label className="mt-3 block text-xs text-muted">Upload a project file<input type="file" className="mt-2 block" onChange={event => uploadClientDocument(project, event.target.files?.[0])}/></label> : null}</div> : null}{project.milestones?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared milestones</h3>{project.milestones.map(milestone=><p key={milestone.id} className="mt-2 text-sm text-body">{milestone.name} · {milestone.status} · {milestone.deadline || 'No deadline'}</p>)}</div> : null}</article>)}</div>}
     </main>
   </div>
 }
@@ -940,6 +942,7 @@ const NAV_GROUPS = [
 const SECTION_META = Object.fromEntries(
   NAV_GROUPS.flatMap((group) => group.items.map((item) => [item.key, { label: item.label, group: group.label }])),
 )
+SECTION_META.profile = { label: 'My profile', group: 'Account' }
 
 const WORKFORCE_SECTIONS = new Set([
   'overview',
@@ -976,19 +979,9 @@ function slugify(value) {
 }
 
 function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }) {
-  const { user, logout } = useAuth()
   const { organizations, current, switchOrganization } = useOrganization()
-  const navigate = useNavigate()
   const basePath = portal === 'employee' ? '/employee' : '/business'
   const navGroups = portal === 'employee' ? EMPLOYEE_NAV_GROUPS : NAV_GROUPS
-
-  const signOut = async () => {
-    try {
-      await logout()
-    } finally {
-      navigate('/login', { replace: true })
-    }
-  }
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-slate-300">
@@ -1074,24 +1067,6 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
         ))}
       </nav>
 
-      <div className="border-t border-white/10 p-4">
-        <div className="flex items-center gap-3">
-          <Avatar name={displayName(user, 'User')} size="md" tone={0} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold text-white">{displayName(user, 'Your account')}</div>
-            <div className="truncate text-xs text-slate-400">{user?.email}</div>
-          </div>
-          <button
-            type="button"
-            onClick={signOut}
-            title="Sign out"
-            aria-label="Sign out"
-            className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-sidebar-hover hover:text-white"
-          >
-            <LogOut size={17} />
-          </button>
-        </div>
-      </div>
     </div>
   )
 }
@@ -1250,8 +1225,48 @@ function EmployeeSectionShell({ section, children }) {
   )
 }
 
+function HeaderAccountMenu({ user, role, basePath, onSignOut }) {
+  const name = user?.username || displayName(user, 'Your account')
+  const menuRef = useRef(null)
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) menuRef.current.open = false
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && menuRef.current) menuRef.current.open = false
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [])
+
+  return (
+    <details ref={menuRef} className="group relative">
+      <summary className="flex list-none cursor-pointer items-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden" aria-label="Account menu" title="Account">
+        <Avatar name={name} src={user?.avatar} size="sm" />
+        <span className="flex max-w-[150px] flex-col items-start leading-tight">
+          <span className="truncate text-sm font-medium text-heading">{name}</span>
+          {role ? <span className="truncate text-[11px] text-muted">{role}</span> : null}
+        </span>
+      </summary>
+      <div className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-border bg-surface p-3 shadow-xl">
+        <div className="flex items-center gap-3 border-b border-border px-1 pb-3">
+          <Avatar name={name} src={user?.avatar} size="md" />
+          <div className="min-w-0"><div className="truncate text-sm font-semibold text-heading">{name}</div><div className="truncate text-xs text-muted">{user?.email}</div></div>
+        </div>
+        <Link to={`${basePath}/profile`} className="mt-2 block rounded-lg px-3 py-2 text-sm font-medium text-body hover:bg-surface-2">My profile</Link>
+        <button type="button" onClick={onSignOut} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-body hover:bg-surface-2"><LogOut size={16} />Sign out</button>
+      </div>
+    </details>
+  )
+}
+
 function AppShell({ portal = 'business' }) {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const { organizations, current, ready, refresh } = useOrganization()
   const navigate = useNavigate()
   const location = useLocation()
@@ -1269,9 +1284,17 @@ function AppShell({ portal = 'business' }) {
   const nameRef = useRef(null)
   const basePath = portal === 'employee' ? '/employee' : '/business'
   const isEmployeePortal = portal === 'employee'
-  const employeeSections = new Set(EMPLOYEE_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)))
+  const employeeSections = new Set([...EMPLOYEE_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)), 'profile'])
 
   const meta = SECTION_META[section] || { label: 'Not found', group: 'Workspace' }
+
+  const signOut = async () => {
+    try {
+      await logout()
+    } finally {
+      navigate('/login', { replace: true })
+    }
+  }
 
   useEffect(() => {
     setMobileOpen(false)
@@ -1345,6 +1368,7 @@ function AppShell({ portal = 'business' }) {
       if (section === 'documents') return <Documents />
       if (section === 'analytics') return <Analytics />
       if (section === 'billing') return <Billing />
+      if (section === 'profile') return <ProfilePage />
       if (portal === 'employee' && section === 'overview') return <EmployeeDashboard user={user} section={section} />
       if (WORKFORCE_SECTIONS.has(section)) return <Workforce section={section} user={user} />
       return <SectionNotFound />
@@ -1388,7 +1412,10 @@ function AppShell({ portal = 'business' }) {
                 <div className="truncate text-sm font-semibold text-heading">{current?.name || 'Collab'}</div>
                 <div className="truncate text-xs text-muted">{meta.label}</div>
               </div>
-              <ThemeToggle theme={theme} onToggle={toggleTheme} className="-mr-1.5" />
+              <div className="flex items-center gap-2">
+                <ThemeToggle theme={theme} onToggle={toggleTheme} className="-mr-1.5" />
+                <HeaderAccountMenu user={user} role={current?.role} basePath={basePath} onSignOut={signOut} />
+              </div>
             </header>
 
             {/* Desktop top bar */}
@@ -1404,14 +1431,8 @@ function AppShell({ portal = 'business' }) {
               </nav>
               <div className="flex shrink-0 items-center gap-2">
                 <ThemeToggle theme={theme} onToggle={toggleTheme} />
-                {current?.role ? <span className="badge badge-indigo">{current.role}</span> : null}
                 <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
-                <div className="flex items-center gap-2.5">
-                  <Avatar name={displayName(user, 'User')} size="sm" />
-                  <div className="leading-tight">
-                    <div className="max-w-[140px] truncate text-sm font-medium text-heading">{displayName(user, 'Your account')}</div>
-                  </div>
-                </div>
+                <HeaderAccountMenu user={user} role={current?.role} basePath={basePath} onSignOut={signOut} />
               </div>
             </header>
           </>

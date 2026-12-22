@@ -1,9 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, LogOut, Moon, Settings, Sun, User } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { Bell, LogOut, Moon, Settings, Sun } from 'lucide-react'
 import { cls, displayName } from '../lib/format'
 import { useAuth } from '../context/AuthContext'
 import { useOrganization } from '../context/OrganizationContext'
-import { useTheme } from './ui'
+import { Avatar, useTheme } from './ui'
 
 export const EMPLOYEE_NAV_ITEMS = [
   { key: 'overview', label: 'Dashboard' },
@@ -21,19 +22,28 @@ export function employeeSectionPath(key) {
   return key === 'overview' ? '/employee/dashboard' : `/employee/${key}`
 }
 
-function initials(name) {
-  const parts = String(name || '').trim().split(/\s+/).filter(Boolean)
-  if (!parts.length) return '?'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-}
-
 export default function EmployeeHeader({ section = 'overview', badge = 0, className = '' }) {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
   const { organizations, current, switchOrganization } = useOrganization()
   const { theme, toggle: toggleTheme } = useTheme()
-  const name = displayName(user, 'Employee')
+  const name = user?.username || displayName(user, 'Employee')
+  const menuRef = useRef(null)
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) menuRef.current.open = false
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && menuRef.current) menuRef.current.open = false
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [])
 
   const signOut = async () => {
     try {
@@ -107,24 +117,30 @@ export default function EmployeeHeader({ section = 'overview', badge = 0, classN
         </button>
 
         {/* User menu */}
-        <details className="group relative">
+        <details ref={menuRef} className="group relative">
           <summary
-            className="flex size-10 cursor-pointer list-none items-center justify-center rounded-full border border-white bg-white/95 text-[#23252f] shadow-[0_4px_15px_rgba(0,0,0,0.03)] transition hover:bg-white [&::-webkit-details-marker]:hidden"
+            className="flex cursor-pointer list-none items-center gap-2 rounded-full border border-white bg-white/95 py-1 pl-1 pr-3 text-[#23252f] shadow-[0_4px_15px_rgba(0,0,0,0.03)] transition hover:bg-white [&::-webkit-details-marker]:hidden"
             aria-label="Account menu"
             title="Account"
           >
-            <User className="size-[18px]" />
+            <Avatar name={name} src={user?.avatar} size="sm" className="size-8" />
+            <span className="flex max-w-[140px] flex-col items-start leading-tight">
+              <span className="truncate text-[13px] font-medium">{name}</span>
+              {current?.role ? <span className="truncate text-[11px] text-[#5c5e6b]">{current.role}</span> : null}
+            </span>
           </summary>
           <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-white bg-white p-4 shadow-[0_18px_45px_rgba(24,20,58,0.16)]">
             <div className="flex items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#835af5] to-[#432c85] text-sm font-semibold uppercase text-white">
-                {initials(name)}
-              </span>
+              <Avatar name={name} src={user?.avatar} size="md" className="size-10 bg-gradient-to-br from-[#835af5] to-[#432c85] text-sm text-white" />
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold text-[#14151a]">{name}</div>
                 <div className="truncate text-xs text-[#5c5e6b]">{user?.email}</div>
               </div>
             </div>
+
+            <Link to="/employee/profile" className="mt-3 block rounded-xl px-3 py-2 text-center text-[13px] font-semibold text-[#2f285f] transition hover:bg-[#f5f3fc]">
+              My profile
+            </Link>
 
             {organizations.length > 1 ? (
               <label className="mt-3 block text-[11px] font-medium text-[#7a7d8c]">
