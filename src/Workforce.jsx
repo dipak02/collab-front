@@ -26,6 +26,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import api from './lib/api'
+import { useOrganization } from './context/OrganizationContext'
 import {
   cls,
   compact,
@@ -2045,6 +2046,8 @@ function ShiftsPage() {
 /* ------------------------------------------------------------------ */
 
 function AttendancePage() {
+  const { current } = useOrganization()
+  const isOwner = current?.role_slug === 'owner'
   const { rows, loading, error, load } = useCollection('/v1/attendance/')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
@@ -2055,6 +2058,7 @@ function AttendancePage() {
   const today = todayISO()
   const todayRows = useMemo(() => rows.filter((row) => row.work_date === today), [rows, today])
   const checkedInNow = todayRows.filter((row) => row.check_in && !row.check_out).length
+  const canCheckOut = todayRows.some((row) => row.is_current_user && row.check_in && !row.check_out)
 
   const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
   const filtered = useMemo(
@@ -2143,16 +2147,16 @@ function AttendancePage() {
         eyebrow="Time & attendance"
         title="Attendance"
         description="Track daily attendance, check-in and check-out times, and worked hours."
-        actions={
+        actions={!isOwner ? (
           <>
-            <Button icon={LogIn} loading={checkBusy === 'in'} disabled={Boolean(checkBusy)} onClick={() => punch('in')}>
+            <Button icon={LogIn} loading={checkBusy === 'in'} disabled={Boolean(checkBusy) || canCheckOut} onClick={() => punch('in')}>
               Check in
             </Button>
-            <Button variant="secondary" icon={LogOut} loading={checkBusy === 'out'} disabled={Boolean(checkBusy)} onClick={() => punch('out')}>
+            <Button variant="secondary" icon={LogOut} loading={checkBusy === 'out'} disabled={Boolean(checkBusy) || !canCheckOut} onClick={() => punch('out')}>
               Check out
             </Button>
           </>
-        }
+        ) : null}
       />
 
       <ErrorAlert message={actionError} onDismiss={() => setActionError('')} />
@@ -2310,10 +2314,9 @@ function LeaveFormModal({ leaveTypes, onClose, onCreated }) {
   )
 }
 
-function LeaveActions({ row, onDecide, onCancel }) {
-  const pending = row.status === 'pending'
-  const cancellable = row.status === 'pending' || row.status === 'approved'
-  if (!pending && !cancellable) return <span className="text-muted">—</span>
+function LeaveActions({ row, onDecide, canReview }) {
+  const pending = canReview && row.status === 'pending'
+  if (!pending) return null
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {pending ? (
@@ -2334,21 +2337,22 @@ function LeaveActions({ row, onDecide, onCancel }) {
           </button>
         </>
       ) : null}
-      {cancellable ? (
-        <Button size="sm" variant="secondary" onClick={() => onCancel(row)}>
-          Cancel
-        </Button>
-      ) : null}
     </div>
   )
 }
 
 function LeavePage() {
+  const { current } = useOrganization()
+  const isLeaveManager = current?.role_slug === 'owner'
   const { rows, loading, error, load } = useCollection('/v1/leave/requests/')
   const [leaveTypes, setLeaveTypes] = useState([])
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [leaveTypeOpen, setLeaveTypeOpen] = useState(false)
+  const [leaveTypeForm, setLeaveTypeForm] = useState({ name: '', description: '', days_allowed: 0, is_paid: true })
+  const [leaveTypeBusy, setLeaveTypeBusy] = useState(false)
+  const [leaveTypeError, setLeaveTypeError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const [actionError, setActionError] = useState('')
 
@@ -2356,8 +2360,6 @@ function LeavePage() {
   const [decisionComment, setDecisionComment] = useState('')
   const [decisionBusy, setDecisionBusy] = useState(false)
   const [decisionError, setDecisionError] = useState('')
-  const [cancelTarget, setCancelTarget] = useState(null)
-  const [cancelBusy, setCancelBusy] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -2399,8 +2401,31 @@ function LeavePage() {
 
   const refresh = async () => {
     setRefreshing(true)
-    await load({ silent: true })
+    const requests = [load({ silent: true })]
+    if (isLeaveManager) requests.push(api.get('/v1/leave/types/').then(({ data }) => setLeaveTypes(getList(data))))
+    await Promise.allSettled(requests)
     setRefreshing(false)
+  }
+
+  const createLeaveType = async (event) => {
+    event.preventDefault()
+    setLeaveTypeError('')
+    if (!leaveTypeForm.name.trim()) {
+      setLeaveTypeError('Enter a leave type name.')
+      return
+    }
+    setLeaveTypeBusy(true)
+    try {
+      const { data } = await api.post('/v1/leave/types/', compact({ ...leaveTypeForm, name: leaveTypeForm.name.trim(), description: leaveTypeForm.description.trim(), days_allowed: Number(leaveTypeForm.days_allowed) }))
+      setLeaveTypes((items) => [...items, unwrap(data)])
+      setLeaveTypeForm({ name: '', description: '', days_allowed: 0, is_paid: true })
+      setLeaveTypeOpen(false)
+      toast.success('Leave type configured.')
+    } catch (err) {
+      setLeaveTypeError(errorMessage(err, 'Unable to configure this leave type.'))
+    } finally {
+      setLeaveTypeBusy(false)
+    }
   }
 
   const openDecision = (row, type) => {
@@ -2416,10 +2441,14 @@ function LeavePage() {
 
   const submitDecision = async () => {
     if (!decision) return
+    if (decision.type === 'rejected' && !decisionComment.trim()) {
+      setDecisionError('Enter a reason before rejecting this request.')
+      return
+    }
     setDecisionBusy(true)
     setDecisionError('')
     try {
-      await api.post(`/v1/leave/requests/${decision.row.id}/decision/`, { decision: decision.type, comment: decisionComment.trim() })
+      await api.post(`/v1/leave/requests/${decision.row.id}/decision/`, { decision: decision.type, reason: decisionComment.trim() })
       toast.success(decision.type === 'approved' ? 'Leave request approved.' : 'Leave request rejected.')
       setDecision(null)
       await load({ silent: true })
@@ -2427,25 +2456,6 @@ function LeavePage() {
       setDecisionError(errorMessage(err, 'Unable to update this leave request.'))
     } finally {
       setDecisionBusy(false)
-    }
-  }
-
-  const confirmCancel = async () => {
-    if (!cancelTarget) return
-    setCancelBusy(true)
-    setActionError('')
-    try {
-      await api.post(`/v1/leave/requests/${cancelTarget.id}/cancel/`, {})
-      toast.success('Leave request cancelled.')
-      setCancelTarget(null)
-      await load({ silent: true })
-    } catch (err) {
-      const message = errorMessage(err, 'Unable to cancel this leave request.')
-      setActionError(message)
-      toast.error(message)
-      setCancelTarget(null)
-    } finally {
-      setCancelBusy(false)
     }
   }
 
@@ -2473,6 +2483,7 @@ function LeavePage() {
             {formatDate(row.start_date)} – {formatDate(row.end_date)}
           </div>
           {row.reason ? <div className="max-w-[220px] truncate text-xs text-muted">{row.reason}</div> : null}
+          {row.rejection_reason ? <div className="max-w-[220px] text-xs text-danger">Rejection reason: {row.rejection_reason}</div> : null}
         </div>
       ),
     },
@@ -2484,7 +2495,7 @@ function LeavePage() {
       cellClassName: 'text-right',
       render: (row) => (
         <div className="flex justify-end">
-          <LeaveActions row={row} onDecide={openDecision} onCancel={setCancelTarget} />
+        <LeaveActions row={row} onDecide={openDecision} canReview={isLeaveManager} />
         </div>
       ),
     },
@@ -2509,8 +2520,9 @@ function LeavePage() {
           {formatDate(row.start_date)} – {formatDate(row.end_date)}
         </div>
         {row.reason ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">{row.reason}</p> : null}
+        {row.rejection_reason ? <p className="mt-2 text-sm text-danger">Rejection reason: {row.rejection_reason}</p> : null}
         <div className="mt-4 border-t border-border pt-3">
-          <LeaveActions row={row} onDecide={openDecision} onCancel={setCancelTarget} />
+          <LeaveActions row={row} onDecide={openDecision} canReview={isLeaveManager} />
         </div>
       </article>
     )
@@ -2521,13 +2533,52 @@ function LeavePage() {
       <PageHeader
         eyebrow="Time & attendance"
         title="Leave requests"
-        description="Employees can submit leave requests; HR can approve, reject, or cancel them."
-        actions={
+        description={isLeaveManager ? 'Review employee leave requests and configure the leave types available to your organization.' : 'Submit leave requests and track their approval status.'}
+        actions={!isLeaveManager ? (
           <Button icon={Plus} onClick={() => setCreateOpen(true)}>
             Request leave
           </Button>
-        }
+        ) : null}
       />
+
+      {isLeaveManager ? (
+        <section className="surface mb-5 p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+            <h2 className="text-base font-semibold text-heading">Leave types</h2>
+            <p className="mt-1 text-sm text-muted">Configure the leave options employees can choose when submitting a request.</p>
+            </div>
+            <Button icon={Plus} onClick={() => { setLeaveTypeError(''); setLeaveTypeOpen(true) }}>Add leave type</Button>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {leaveTypes.length ? leaveTypes.map((type) => <Badge key={type.id} tone={type.status === 'active' ? 'green' : 'slate'}>{type.name} · {type.days_allowed ? `${type.days_allowed} days` : 'No day limit'} · {type.is_paid ? 'Paid' : 'Unpaid'}</Badge>) : <p className="text-sm text-muted">No leave types configured yet.</p>}
+          </div>
+        </section>
+      ) : null}
+
+      {isLeaveManager && leaveTypeOpen ? (
+        <Modal open onClose={leaveTypeBusy ? undefined : () => setLeaveTypeOpen(false)} title="Add leave type" description="Set the employee day allowance and whether this leave is paid.">
+          <ErrorAlert message={leaveTypeError} onDismiss={() => setLeaveTypeError('')} />
+          <form onSubmit={createLeaveType} noValidate>
+            <div className="space-y-4">
+              <Field label="Name" htmlFor="leave-type-name" required>
+                <input id="leave-type-name" className="input" value={leaveTypeForm.name} onChange={(event) => setLeaveTypeForm((form) => ({ ...form, name: event.target.value }))} maxLength={100} placeholder="Annual leave" />
+              </Field>
+              <Field label="Description" htmlFor="leave-type-description">
+                <textarea id="leave-type-description" className="textarea" rows={2} value={leaveTypeForm.description} onChange={(event) => setLeaveTypeForm((form) => ({ ...form, description: event.target.value }))} maxLength={500} placeholder="Optional details" />
+              </Field>
+              <Field label="Days allowed per year" htmlFor="leave-type-days" hint="Enter 0 for no day limit." required>
+                <input id="leave-type-days" type="number" min="0" step="1" className="input" value={leaveTypeForm.days_allowed} onChange={(event) => setLeaveTypeForm((form) => ({ ...form, days_allowed: event.target.value }))} />
+              </Field>
+              <label className="flex items-center gap-2 text-sm text-body">
+                <input type="checkbox" checked={leaveTypeForm.is_paid} onChange={(event) => setLeaveTypeForm((form) => ({ ...form, is_paid: event.target.checked }))} />
+                Paid leave
+              </label>
+            </div>
+            <FormActions onCancel={() => setLeaveTypeOpen(false)} busy={leaveTypeBusy} submitLabel="Save leave type" />
+          </form>
+        </Modal>
+      ) : null}
 
       <ErrorAlert message={actionError} onDismiss={() => setActionError('')} />
 
@@ -2578,7 +2629,11 @@ function LeavePage() {
           icon: CalendarOff,
           title: rows.length ? 'No matching leave requests' : 'No leave requests yet',
           description: rows.length ? 'Try a different search term or clear the filters.' : 'Submit a leave request to get started.',
-          action: rows.length ? (
+          action: !rows.length && !isLeaveManager ? (
+            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+              Request leave
+            </Button>
+          ) : rows.length ? (
             <Button
               variant="secondary"
               onClick={() => {
@@ -2588,15 +2643,11 @@ function LeavePage() {
             >
               Clear filters
             </Button>
-          ) : (
-            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-              Request leave
-            </Button>
-          ),
+          ) : null,
         }}
       />
 
-      {createOpen ? (
+      {!isLeaveManager && createOpen ? (
         <LeaveFormModal
           leaveTypes={leaveTypes}
           onClose={() => setCreateOpen(false)}
@@ -2623,7 +2674,7 @@ function LeavePage() {
       >
         <div className="mt-4">
           {decisionError ? <ErrorAlert message={decisionError} onDismiss={() => setDecisionError('')} /> : null}
-          <Field label="Comment" htmlFor="leave-decision-comment" hint="Optional note shared with the requester.">
+          <Field label={decision?.type === 'rejected' ? 'Reason for rejection' : 'Comment'} htmlFor="leave-decision-comment" required={decision?.type === 'rejected'} hint={decision?.type === 'rejected' ? 'The employee will receive this reason.' : 'Optional note.'}>
             <textarea
               id="leave-decision-comment"
               className="textarea"
@@ -2631,27 +2682,12 @@ function LeavePage() {
               placeholder={decision?.type === 'approved' ? 'Add an optional note…' : 'Let them know why this was rejected…'}
               value={decisionComment}
               onChange={(event) => setDecisionComment(event.target.value)}
+              required={decision?.type === 'rejected'}
             />
           </Field>
         </div>
       </ConfirmDialog>
 
-      <ConfirmDialog
-        open={Boolean(cancelTarget)}
-        onClose={() => {
-          if (!cancelBusy) setCancelTarget(null)
-        }}
-        onConfirm={confirmCancel}
-        title="Cancel leave request"
-        description={
-          cancelTarget
-            ? `Cancel the ${leaveTypeName(cancelTarget)} request for ${formatDate(cancelTarget.start_date)} – ${formatDate(cancelTarget.end_date)}?`
-            : ''
-        }
-        confirmLabel="Cancel request"
-        cancelLabel="Keep request"
-        busy={cancelBusy}
-      />
     </div>
   )
 }
@@ -2727,11 +2763,14 @@ function AvailabilityFormModal({ onClose, onCreated }) {
 }
 
 function AvailabilityPage() {
+  const { current } = useOrganization()
+  const isOrganizationManager = ['owner', 'admin', 'hr-manager'].includes(current?.role_slug)
   const { rows, loading, error, load } = useCollection('/v1/availability/')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const isOnLeave = rows.some((row) => row.status === 'on_leave')
 
   const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
   const filtered = useMemo(
@@ -2802,12 +2841,12 @@ function AvailabilityPage() {
       <PageHeader
         eyebrow="Time & attendance"
         title="Availability"
-        description="Set a time-bounded availability status so teammates know when you can collaborate."
-        actions={
+        description={isOrganizationManager ? 'View employee availability and the time range or message they have shared.' : isOnLeave ? 'Your availability is automatically set to On Leave for the duration of your approved leave.' : 'Set a time-bounded availability status so teammates know when you can collaborate.'}
+        actions={!isOrganizationManager && !isOnLeave ? (
           <Button icon={Plus} onClick={() => setCreateOpen(true)}>
             Update availability
           </Button>
-        }
+        ) : null}
       />
       <CollectionToolbar
         query={query}
@@ -2842,11 +2881,11 @@ function AvailabilityPage() {
             >
               Clear filters
             </Button>
-          ) : (
+          ) : !isOrganizationManager && !isOnLeave ? (
             <Button icon={Plus} onClick={() => setCreateOpen(true)}>
               Update availability
             </Button>
-          ),
+          ) : null,
         }}
       />
       {createOpen ? (
