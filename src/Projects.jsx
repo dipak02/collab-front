@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Activity,
@@ -28,8 +28,7 @@ import {
 } from 'lucide-react'
 import api from './lib/api'
 import { useOrganization } from './context/OrganizationContext'
-import TaskWorkspace from './TaskWorkspace'
-import ProjectClientSharing from './ProjectClientSharing'
+import { lazyWithPreload } from './lib/lazy'
 import {
   cls,
   compact,
@@ -66,6 +65,9 @@ import {
   toast,
 } from './components/ui'
 
+const TaskWorkspace = lazyWithPreload(() => import('./TaskWorkspace'))
+const ProjectClientSharing = lazyWithPreload(() => import('./ProjectClientSharing'))
+
 const PROJECT_STATUSES = ['planning', 'not_started', 'in_progress', 'on_hold', 'completed', 'cancelled']
 const PRIORITIES = ['low', 'medium', 'high', 'critical']
 const VISIBILITIES = ['private', 'team', 'organization']
@@ -73,6 +75,14 @@ const MILESTONE_STATUSES = ['not_started', 'in_progress', 'at_risk', 'completed'
 const EXPENSE_STATUSES = ['draft', 'pending', 'approved', 'rejected', 'voided']
 const PRIORITY_TONES = { low: 'slate', medium: 'blue', high: 'orange', critical: 'rose', urgent: 'rose' }
 const TASK_VIEWS = { kanban: 'Kanban', list: 'List', gantt: 'Gantt', calendar: 'Calendar' }
+
+function TabPanelLoading({ label = 'Loading project section…' }) {
+  return (
+    <div className="surface flex items-center gap-3 p-6 text-sm text-muted" role="status" aria-live="polite">
+      <Spinner /> {label}
+    </div>
+  )
+}
 
 const initialForm = {
   name: '',
@@ -384,6 +394,7 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
   const [showCreate, setShowCreate] = useState(false)
+  const [viewing, setViewing] = useState(null)
   const [form, setForm] = useState(blankMilestone)
   const [createError, setCreateError] = useState('')
   const [creating, setCreating] = useState(false)
@@ -536,7 +547,7 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
                     <th>Priority</th>
                     <th>Deadline</th>
                     <th>Progress</th>
-                    <th className="text-right">Action</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -545,7 +556,11 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
                     const done = milestone.status === 'completed'
                     const progress = done ? 100 : Math.max(0, Math.min(100, Number(milestone.progress) || 0))
                     return (
-                      <tr key={milestone.id}>
+                      <tr
+                        key={milestone.id}
+                        className="cursor-pointer transition-colors hover:bg-surface-2/60"
+                        onClick={() => setViewing(milestone)}
+                      >
                         <td>
                           <div className="flex items-start gap-2.5">
                             <span className={cls('mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg', done ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300')}>
@@ -576,17 +591,22 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
                             <span className="w-9 text-xs font-semibold tabular-nums text-body">{progress}%</span>
                           </div>
                         </td>
-                        <td className="text-right">
-                          <Button
-                            size="sm"
-                            variant={done ? 'ghost' : 'secondary'}
-                            icon={done ? RotateCcw : Check}
-                            loading={busyId === milestone.id}
-                            disabled={Boolean(busyId) || milestone.status === 'cancelled'}
-                            onClick={() => toggleComplete(milestone)}
-                          >
-                            {done ? 'Reopen' : 'Complete'}
-                          </Button>
+                        <td className="text-right" onClick={(event) => event.stopPropagation()}>
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <Button size="sm" variant="soft" icon={Eye} onClick={() => setViewing(milestone)}>
+                              View
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant={done ? 'secondary' : 'primary'}
+                              icon={done ? RotateCcw : Check}
+                              loading={busyId === milestone.id}
+                              disabled={Boolean(busyId) || milestone.status === 'cancelled'}
+                              onClick={() => toggleComplete(milestone)}
+                            >
+                              {done ? 'Reopen' : 'Complete'}
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     )
@@ -622,17 +642,22 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
                     <ProgressBar value={progress} tone={done ? 'green' : 'indigo'} className="flex-1 !h-1.5" label={`${milestone.name} progress`} />
                     <span className="text-xs font-semibold tabular-nums text-body">{progress}%</span>
                   </div>
-                  <Button
-                    size="sm"
-                    variant={done ? 'secondary' : 'soft'}
-                    icon={done ? RotateCcw : Check}
-                    loading={busyId === milestone.id}
-                    disabled={Boolean(busyId) || milestone.status === 'cancelled'}
-                    onClick={() => toggleComplete(milestone)}
-                    className="mt-3 w-full"
-                  >
-                    {done ? 'Reopen milestone' : 'Mark complete'}
-                  </Button>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <Button size="sm" variant="soft" icon={Eye} onClick={() => setViewing(milestone)} className="flex-1">
+                      View details
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={done ? 'secondary' : 'primary'}
+                      icon={done ? RotateCcw : Check}
+                      loading={busyId === milestone.id}
+                      disabled={Boolean(busyId) || milestone.status === 'cancelled'}
+                      onClick={() => toggleComplete(milestone)}
+                      className="flex-1"
+                    >
+                      {done ? 'Reopen milestone' : 'Mark complete'}
+                    </Button>
+                  </div>
                 </article>
               )
             })}
@@ -776,6 +801,104 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
           </form>
         </Modal>
       ) : null}
+
+      <Modal
+        open={Boolean(viewing)}
+        onClose={() => setViewing(null)}
+        title={viewing?.name || 'Milestone details'}
+        description={viewing ? `Milestone${viewing.code ? ` · ${viewing.code}` : ''}` : ''}
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={() => setViewing(null)}>
+            Close
+          </Button>
+        }
+      >
+        {viewing
+          ? (() => {
+              const done = viewing.status === 'completed'
+              const progress = done ? 100 : Math.max(0, Math.min(100, Number(viewing.progress) || 0))
+              const overdue =
+                viewing.deadline &&
+                viewing.deadline < todayISO() &&
+                !['completed', 'cancelled'].includes(viewing.status)
+              return (
+                <div className="space-y-5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={viewing.status} />
+                    <PriorityBadge priority={viewing.priority} />
+                    {viewing.code ? <Badge tone="indigo">{viewing.code}</Badge> : null}
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between text-xs text-muted">
+                      <span>Progress</span>
+                      <span className="font-semibold tabular-nums text-heading">{progress}%</span>
+                    </div>
+                    <ProgressBar
+                      value={progress}
+                      tone={done ? 'green' : progress >= 70 ? 'indigo' : 'blue'}
+                      label={`${viewing.name || 'Milestone'} progress`}
+                    />
+                  </div>
+
+                  <dl className="grid gap-x-6 gap-y-3.5 rounded-xl border border-border bg-surface-2/40 p-4 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-xs text-muted">Start date</dt>
+                      <dd className="mt-0.5 font-medium tabular-nums text-heading">
+                        {viewing.start_date ? formatDate(viewing.start_date) : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">Deadline</dt>
+                      <dd
+                        className={cls(
+                          'mt-0.5 font-medium tabular-nums',
+                          overdue ? 'text-rose-600 dark:text-rose-400' : 'text-heading',
+                        )}
+                      >
+                        {viewing.deadline ? formatDate(viewing.deadline) : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">Responsible employee</dt>
+                      <dd className="mt-0.5 font-medium text-heading">
+                        {viewing.responsible_employee
+                          ? employeeName(viewing.responsible_employee) || 'Employee'
+                          : 'Unassigned'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">Responsible team</dt>
+                      <dd className="mt-0.5 font-medium text-heading">
+                        {viewing.responsible_team ? teamName(viewing.responsible_team) || 'Team' : 'No team'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">Completed at</dt>
+                      <dd className="mt-0.5 font-medium tabular-nums text-heading">
+                        {viewing.completed_at ? formatDateTime(viewing.completed_at) : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">Last updated</dt>
+                      <dd className="mt-0.5 font-medium tabular-nums text-heading">
+                        {viewing.updated_at ? formatDateTime(viewing.updated_at) : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Description</h3>
+                    <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-body">
+                      {viewing.description || 'No description provided.'}
+                    </p>
+                  </div>
+                </div>
+              )
+            })()
+          : null}
+      </Modal>
     </section>
   )
 }
@@ -1051,6 +1174,7 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
   const [rejecting, setRejecting] = useState(null)
   const [rejectNote, setRejectNote] = useState('')
   const [voiding, setVoiding] = useState(null)
+  const [viewing, setViewing] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1170,34 +1294,46 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
   const expenseActions = (expense, compactMode = false) => {
     const busy = busyId === expense.id || Boolean(busyId)
     return (
-      <div className={cls('flex flex-wrap gap-2', compactMode ? '' : 'justify-end')}>
+      <div
+        className={cls('flex flex-wrap gap-2', compactMode ? '' : 'justify-end')}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <Button size="sm" variant="soft" icon={Eye} onClick={() => setViewing(expense)}>
+          View
+        </Button>
         {expense.status === 'draft' ? (
-          <Button size="sm" variant="secondary" icon={Send} loading={busyId === expense.id} disabled={busy} onClick={() => runAction(expense, 'submit')}>
+          <Button size="sm" variant="soft" icon={Send} loading={busyId === expense.id} disabled={busy} onClick={() => runAction(expense, 'submit')}>
             Submit
           </Button>
         ) : null}
         {expense.status === 'pending' ? (
           <>
-            <Button size="sm" variant="secondary" icon={Check} disabled={busy} onClick={() => runAction(expense, 'approve')}>
+            <Button size="sm" variant="primary" icon={Check} disabled={busy} onClick={() => runAction(expense, 'approve')}>
               Approve
             </Button>
             <Button
               size="sm"
-              variant="ghost"
+              variant="danger"
               icon={X}
               disabled={busy}
               onClick={() => {
                 setRejectNote('')
                 setRejecting(expense)
               }}
-              className="!text-rose-600 hover:!bg-rose-50 dark:!text-rose-400 dark:hover:!bg-rose-500/15"
             >
               Reject
             </Button>
           </>
         ) : null}
         {['draft', 'pending', 'rejected'].includes(expense.status) ? (
-          <Button size="sm" variant="ghost" icon={Ban} disabled={busy} onClick={() => setVoiding(expense)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={Ban}
+            disabled={busy}
+            onClick={() => setVoiding(expense)}
+            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+          >
             Void
           </Button>
         ) : null}
@@ -1282,7 +1418,11 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
                 </thead>
                 <tbody>
                   {visible.map((expense) => (
-                    <tr key={expense.id}>
+                    <tr
+                      key={expense.id}
+                      className="cursor-pointer transition-colors hover:bg-surface-2/60"
+                      onClick={() => setViewing(expense)}
+                    >
                       <td>
                         <div className="font-medium text-heading">{expense.title}</div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
@@ -1305,7 +1445,11 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
 
           <div className="space-y-3 md:hidden">
             {visible.map((expense) => (
-              <article key={expense.id} className="surface p-4">
+              <article
+                key={expense.id}
+                className="surface cursor-pointer p-4 transition hover:border-indigo-300 hover:shadow-lift"
+                onClick={() => setViewing(expense)}
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-heading">{expense.title}</h3>
@@ -1473,6 +1617,82 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
         confirmLabel="Void expense"
         busy={Boolean(busyId)}
       />
+
+      <Modal
+        open={Boolean(viewing)}
+        onClose={() => setViewing(null)}
+        title={viewing?.title || 'Expense details'}
+        description={viewing ? `Expense · ${formatDate(viewing.expense_date)}` : ''}
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={() => setViewing(null)}>
+            Close
+          </Button>
+        }
+      >
+        {viewing ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={viewing.status} />
+              <Badge tone="slate">
+                {viewing.category
+                  ? categoryById[String(viewing.category)]?.name || 'Category'
+                  : 'Uncategorized'}
+              </Badge>
+            </div>
+
+            <div className="rounded-xl border border-border bg-surface-2/50 p-4">
+              <div className="text-xs font-medium uppercase tracking-wide text-muted">Amount</div>
+              <div className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-heading">
+                {formatMoney(viewing.amount, viewing.currency || currency)}
+              </div>
+            </div>
+
+            <dl className="grid gap-x-6 gap-y-3.5 rounded-xl border border-border bg-surface-2/40 p-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-muted">Vendor</dt>
+                <dd className="mt-0.5 font-medium text-heading">{viewing.vendor || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Expense date</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-heading">
+                  {formatDate(viewing.expense_date)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Currency</dt>
+                <dd className="mt-0.5 font-medium uppercase text-heading">{viewing.currency || currency}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Created</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-heading">
+                  {viewing.created_at ? formatDateTime(viewing.created_at) : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Last updated</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-heading">
+                  {viewing.updated_at ? formatDateTime(viewing.updated_at) : '—'}
+                </dd>
+              </div>
+            </dl>
+
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Description</h3>
+              <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-body">
+                {viewing.description || 'No description provided.'}
+              </p>
+            </div>
+
+            {viewing.notes ? (
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Notes</h3>
+                <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-body">{viewing.notes}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </section>
   )
 }
@@ -2138,8 +2358,16 @@ export default function Projects() {
             {tab === 'budget' ? <BudgetTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}
             {tab === 'expenses' ? <ExpensesTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}
             {tab === 'activity' ? <ActivityTab activities={detail.activities} /> : null}
-            {tab === 'client-access' && canManageProjects ? <ProjectClientSharing projectId={project.id} /> : null}
-            {TASK_VIEWS[tab] ? <TaskWorkspace projectId={project.id} view={TASK_VIEWS[tab]} onChanged={onTabChanged} /> : null}
+            {tab === 'client-access' && canManageProjects ? (
+              <Suspense fallback={<TabPanelLoading label="Loading client access…" />}>
+                <ProjectClientSharing projectId={project.id} />
+              </Suspense>
+            ) : null}
+            {TASK_VIEWS[tab] ? (
+              <Suspense fallback={<TabPanelLoading label={`Loading ${TASK_VIEWS[tab]} view…`} />}>
+                <TaskWorkspace projectId={project.id} view={TASK_VIEWS[tab]} onChanged={onTabChanged} />
+              </Suspense>
+            ) : null}
           </div>
         </>
       )}

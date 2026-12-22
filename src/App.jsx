@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -40,6 +40,7 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { OrganizationProvider, useOrganization } from './context/OrganizationContext'
 import api, { getAccessToken, setAccessToken } from './lib/api'
 import { cls, displayName, errorMessage, humanize } from './lib/format'
+import { lazyWithPreload } from './lib/lazy'
 import {
   Alert,
   Avatar,
@@ -57,13 +58,23 @@ import {
   toast,
   useTheme,
 } from './components/ui'
-import Workforce from './Workforce'
-import Communication from './Communication'
-import Projects from './Projects'
-import Documents from './Documents'
-import Analytics from './Analytics'
-import Billing from './Billing'
-import PlatformAdmin from './PlatformAdmin'
+/* Heavy feature modules are code-split and fetched only when first needed. */
+const Workforce = lazyWithPreload(() => import('./Workforce'))
+const Communication = lazyWithPreload(() => import('./Communication'))
+const Projects = lazyWithPreload(() => import('./Projects'))
+const Documents = lazyWithPreload(() => import('./Documents'))
+const Analytics = lazyWithPreload(() => import('./Analytics'))
+const Billing = lazyWithPreload(() => import('./Billing'))
+const PlatformAdmin = lazyWithPreload(() => import('./PlatformAdmin'))
+const Legal = lazyWithPreload(() => import('./Legal'))
+
+const SECTION_PRELOADERS = {
+  projects: Projects,
+  documents: Documents,
+  communication: Communication,
+  analytics: Analytics,
+  billing: Billing,
+}
 
 /* ------------------------------------------------------------------ */
 /* Schemas                                                             */
@@ -211,7 +222,13 @@ function AuthLayout({ children, footer }) {
             <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
               <span>© {new Date().getFullYear()} Collab.</span>
               <span className="text-border-strong">·</span>
-              <span>Secure session authentication</span>
+              <Link to="/terms" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">
+                Terms & Conditions
+              </Link>
+              <span className="text-border-strong">·</span>
+              <Link to="/privacy" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">
+                Privacy Policy
+              </Link>
               <span className="hidden text-border-strong sm:inline">·</span>
               <Link to="/login" className="hidden font-medium text-muted transition hover:text-primary sm:inline">
                 Sign in
@@ -317,6 +334,25 @@ function AuthPage({ register = false }) {
           <Link to="/login" className="btn btn-primary btn-lg mt-6 w-full">
             Continue to sign in <ArrowRight size={17} aria-hidden="true" />
           </Link>
+          <p className="mt-4 text-xs leading-5 text-muted">
+            By continuing, you agree to our{' '}
+            <Link
+              to="/terms"
+              onMouseEnter={() => Legal.preload()}
+              className="font-semibold text-primary transition hover:text-primary-hover hover:underline"
+            >
+              Terms & Conditions
+            </Link>{' '}
+            and acknowledge our{' '}
+            <Link
+              to="/privacy"
+              onMouseEnter={() => Legal.preload()}
+              className="font-semibold text-primary transition hover:text-primary-hover hover:underline"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </p>
           <button
             type="button"
             onClick={() => setRegistered(false)}
@@ -433,7 +469,29 @@ function AuthPage({ register = false }) {
             <div>
               <label className="flex items-start gap-2.5 text-sm leading-6 text-body">
                 <input type="checkbox" className="mt-1 size-4 rounded border-border accent-indigo-600" {...bind('accept_terms')} />
-                <span>I accept the terms and conditions and privacy policy.</span>
+                <span>
+                  I accept the{' '}
+                  <Link
+                    to="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onMouseEnter={() => Legal.preload()}
+                    className="font-semibold text-primary transition hover:text-primary-hover hover:underline"
+                  >
+                    Terms & Conditions
+                  </Link>{' '}
+                  and{' '}
+                  <Link
+                    to="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onMouseEnter={() => Legal.preload()}
+                    className="font-semibold text-primary transition hover:text-primary-hover hover:underline"
+                  >
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
               </label>
               {errors.accept_terms ? (
                 <p className="field-error" role="alert">
@@ -894,6 +952,12 @@ const WORKFORCE_SECTIONS = new Set([
   'availability',
 ])
 
+/* Start fetching a section's chunk as soon as the user shows intent to open it. */
+function preloadSection(section) {
+  if (WORKFORCE_SECTIONS.has(section)) Workforce.preload()
+  else SECTION_PRELOADERS[section]?.preload()
+}
+
 const EMPLOYEE_NAV_GROUPS = [
   { label: 'My work', items: NAV_GROUPS[0].items.filter((item) => ['overview', 'projects', 'documents', 'communication'].includes(item.key)) },
   { label: 'My time', items: NAV_GROUPS[2].items.filter((item) => ['attendance', 'leave', 'availability'].includes(item.key)) },
@@ -927,7 +991,7 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
     <div className="flex h-full flex-col bg-sidebar text-slate-300">
       <div className="flex items-center justify-between px-5 pb-1 pt-5">
         <Link to={basePath} onClick={onNavigate} className="inline-flex items-center rounded-lg bg-white px-3 py-2">
-          <img src="/logo.png" alt="Collab" className="h-10 w-auto object-contain" />
+          <img src="/logo.png" alt="Collab" className="h-10 w-auto object-contain" decoding="async" fetchPriority="high" />
         </Link>
         {onClose ? (
           <button
@@ -988,6 +1052,8 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
                     key={item.key}
                     to={item.key === 'overview' ? basePath : `${basePath}/${item.key}`}
                     onClick={onNavigate}
+                    onMouseEnter={() => preloadSection(item.key)}
+                    onFocus={() => preloadSection(item.key)}
                     aria-current={active ? 'page' : undefined}
                     className={cls(
                       'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition',
@@ -1022,6 +1088,16 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
             <LogOut size={17} />
           </button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+function LegalPageLoading() {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-app-bg px-6">
+      <div className="flex items-center gap-2 text-sm font-medium text-muted" role="status">
+        <Spinner /> Loading legal document…
       </div>
     </div>
   )
@@ -1248,13 +1324,16 @@ function AppShell({ portal = 'business' }) {
     if (!ready) return <WorkspaceLoading />
     if (!current) return <WorkspaceSetup organizations={organizations} user={user} onCreate={openCreate} />
     if (portal === 'employee' && !employeeSections.has(section)) return <SectionNotFound />
-    if (section === 'communication') return <Communication />
-    if (section === 'projects') return <Projects />
-    if (section === 'documents') return <Documents />
-    if (section === 'analytics') return <Analytics />
-    if (section === 'billing') return <Billing />
-    if (WORKFORCE_SECTIONS.has(section)) return <Workforce section={section} user={user} />
-    return <SectionNotFound />
+    const loadSection = () => {
+      if (section === 'communication') return <Communication />
+      if (section === 'projects') return <Projects />
+      if (section === 'documents') return <Documents />
+      if (section === 'analytics') return <Analytics />
+      if (section === 'billing') return <Billing />
+      if (WORKFORCE_SECTIONS.has(section)) return <Workforce section={section} user={user} />
+      return <SectionNotFound />
+    }
+    return <Suspense fallback={<WorkspaceLoading />}>{loadSection()}</Suspense>
   }
 
   return (
@@ -1385,13 +1464,33 @@ function Root() {
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/force-change-password" element={<ForceChangePasswordPage />} />
+            <Route
+              path="/terms"
+              element={
+                <Suspense fallback={<LegalPageLoading />}>
+                  <Legal kind="terms" />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/privacy"
+              element={
+                <Suspense fallback={<LegalPageLoading />}>
+                  <Legal kind="privacy" />
+                </Suspense>
+              }
+            />
+            <Route path="/terms-and-conditions" element={<Navigate to="/terms" replace />} />
+            <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
             <Route path="/super-admin/login" element={<Navigate to="/login" replace />} />
             <Route path="/platform-admin/login" element={<Navigate to="/login" replace />} />
             <Route
               path="/super-admin/:section?"
               element={
                 <Protected redirect="/login" requireSuperuser>
-                  <PlatformAdmin />
+                  <Suspense fallback={<WorkspaceLoading />}>
+                    <PlatformAdmin />
+                  </Suspense>
                 </Protected>
               }
             />

@@ -9,6 +9,7 @@ import {
   CircleCheck,
   CircleDollarSign,
   Clock3,
+  Eye,
   FileBarChart,
   FileDown,
   FolderKanban,
@@ -45,6 +46,7 @@ import {
   Badge,
   Button,
   EmptyState,
+  Modal,
   PageHeader,
   ProgressBar,
   Skeleton,
@@ -344,6 +346,7 @@ function TrendChart({ rows }) {
 }
 
 function BudgetTable({ rows }) {
+  const [viewing, setViewing] = useState(null)
   if (!rows?.length) {
     return <ChartEmpty text="No active budgets or approved expenses are recorded for this selection." />
   }
@@ -370,11 +373,16 @@ function BudgetTable({ rows }) {
                 <th className="text-right">Remaining</th>
                 <th className="w-[170px]">Utilization</th>
                 <th>Status</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {normalized.map((row, index) => (
-                <tr key={`${row.project_id || row.project_name}-${row.currency}-${index}`}>
+                <tr
+                  key={`${row.project_id || row.project_name}-${row.currency}-${index}`}
+                  className="cursor-pointer transition-colors hover:bg-surface-2/60"
+                  onClick={() => setViewing(row)}
+                >
                   <td>
                     <div className="font-medium text-heading">{row.project_name || 'Project'}</div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
@@ -414,6 +422,19 @@ function BudgetTable({ rows }) {
                   <td>
                     <Badge tone={row.meta.tone}>{row.meta.label}</Badge>
                   </td>
+                  <td className="text-right">
+                    <Button
+                      size="sm"
+                      variant="soft"
+                      icon={Eye}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setViewing(row)
+                      }}
+                    >
+                      View
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -425,7 +446,8 @@ function BudgetTable({ rows }) {
         {normalized.map((row, index) => (
           <li
             key={`${row.project_id || row.project_name}-${row.currency}-${index}`}
-            className="rounded-xl border border-border bg-surface-2/40 p-4"
+            className="cursor-pointer rounded-xl border border-border bg-surface-2/40 p-4 transition hover:border-indigo-300 hover:shadow-lift"
+            onClick={() => setViewing(row)}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -471,9 +493,103 @@ function BudgetTable({ rows }) {
                 <ProgressBar value={clampPercent(row.rawPct)} tone={row.meta.bar} />
               </div>
             ) : null}
+            <div className="mt-3 flex justify-end border-t border-border pt-3">
+              <Button
+                size="sm"
+                variant="soft"
+                icon={Eye}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setViewing(row)
+                }}
+              >
+                View details
+              </Button>
+            </div>
           </li>
         ))}
       </ul>
+
+      <Modal
+        open={Boolean(viewing)}
+        onClose={() => setViewing(null)}
+        title={viewing?.project_name || 'Budget details'}
+        description={
+          viewing
+            ? `Budget utilization${viewing.department ? ` · ${viewing.department}` : ''}`
+            : ''
+        }
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={() => setViewing(null)}>
+            Close
+          </Button>
+        }
+      >
+        {viewing ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={viewing.meta.tone}>{viewing.meta.label}</Badge>
+              <Badge tone="indigo">{viewing.currency}</Badge>
+              {viewing.department ? <Badge tone="slate">{viewing.department}</Badge> : null}
+            </div>
+
+            <dl className="grid gap-x-6 gap-y-3.5 rounded-xl border border-border bg-surface-2/40 p-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-muted">Allocated budget</dt>
+                <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                  {formatMoney(viewing.allocated, viewing.currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Approved expenses</dt>
+                <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                  {formatMoney(viewing.expenses, viewing.currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Remaining</dt>
+                <dd
+                  className={cls(
+                    'mt-0.5 font-semibold tabular-nums',
+                    viewing.remaining < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-heading',
+                  )}
+                >
+                  {formatMoney(viewing.remaining, viewing.currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Utilization</dt>
+                <dd className="mt-0.5 font-semibold tabular-nums text-heading">
+                  {viewing.rawPct == null ? 'No budget' : pctLabel(viewing.rawPct)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Currency</dt>
+                <dd className="mt-0.5 font-medium uppercase text-heading">{viewing.currency}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Department</dt>
+                <dd className="mt-0.5 font-medium text-heading">{viewing.department || '—'}</dd>
+              </div>
+            </dl>
+
+            {viewing.rawPct != null ? (
+              <div className="rounded-xl border border-border bg-surface-2/40 p-4">
+                <div className="mb-2 flex items-center justify-between text-xs text-muted">
+                  <span>Budget utilization</span>
+                  <span className="font-semibold tabular-nums text-heading">{pctLabel(viewing.rawPct)}</span>
+                </div>
+                <ProgressBar
+                  value={clampPercent(viewing.rawPct)}
+                  tone={viewing.meta.bar}
+                  label={`${viewing.project_name || 'Project'} budget utilization`}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </>
   )
 }

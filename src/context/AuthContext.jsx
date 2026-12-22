@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import api, { refreshAccessToken, setAccessToken } from '../lib/api'
 
 const AuthContext = createContext(null)
+const AUTH_SESSION_MARKER = 'collab-auth-session'
 
 function isPasswordChangeOnlyToken(token) {
   try {
@@ -19,15 +20,22 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     try { await api.post('/auth/logout/') } catch { /* local state still needs to clear */ }
     setAccessToken(null)
+    localStorage.removeItem(AUTH_SESSION_MARKER)
     setUser(null)
   }, [])
 
   useEffect(() => {
-    const expired = () => { setAccessToken(null); setUser(null) }
+    const expired = () => { setAccessToken(null); localStorage.removeItem(AUTH_SESSION_MARKER); setUser(null) }
     window.addEventListener('auth:expired', expired)
+    // The refresh cookie is HttpOnly, so the browser cannot inspect it directly.
+    // This marker avoids an anonymous refresh request on every logged-out page load.
+    if (localStorage.getItem(AUTH_SESSION_MARKER) !== '1') {
+      setLoading(false)
+      return () => window.removeEventListener('auth:expired', expired)
+    }
     refreshAccessToken().then(() => api.get('/auth/me/'))
       .then(({ data }) => setUser(data))
-      .catch(() => { setAccessToken(null) })
+      .catch(() => { setAccessToken(null); localStorage.removeItem(AUTH_SESSION_MARKER) })
       .finally(() => setLoading(false))
     return () => window.removeEventListener('auth:expired', expired)
   }, [])
@@ -40,6 +48,7 @@ export function AuthProvider({ children }) {
     }
     if (!payload?.access) throw new Error('The sign-in response did not include an access token.')
     setAccessToken(payload.access)
+    localStorage.setItem(AUTH_SESSION_MARKER, '1')
     if (payload.password_change_required || isPasswordChangeOnlyToken(payload.access)) {
       setUser(null)
       return { password_change_required: true }

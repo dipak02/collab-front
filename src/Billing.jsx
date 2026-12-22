@@ -36,11 +36,9 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  Drawer,
   EmptyState,
   Field,
   FormActions,
-  IconButton,
   Modal,
   PageHeader,
   ProgressBar,
@@ -770,16 +768,16 @@ function RequestPlanModal({ plan, interval, onIntervalChange, onClose, onConfirm
   )
 }
 
-function InvoiceDrawer({ invoice, onClose }) {
+function InvoiceViewModal({ invoice, onClose }) {
   const items = invoice?.items || []
   const currency = invoice?.currency || 'USD'
   return (
-    <Drawer
+    <Modal
       open={Boolean(invoice)}
       onClose={onClose}
       title={invoice?.invoice_number || 'Invoice'}
       description={invoice ? `Issued ${formatDate(invoice.issued_at)}` : ''}
-      width="max-w-xl"
+      size="lg"
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
@@ -876,7 +874,7 @@ function InvoiceDrawer({ invoice, onClose }) {
           ) : null}
         </div>
       ) : null}
-    </Drawer>
+    </Modal>
   )
 }
 
@@ -1488,7 +1486,7 @@ export default function Billing() {
             }
             icon={Gauge}
             action={
-              <Button size="sm" variant="ghost" iconRight={ChevronRight} onClick={() => setSection('usage')}>
+              <Button size="sm" variant="soft" iconRight={ChevronRight} onClick={() => setSection('usage')}>
                 View all
               </Button>
             }
@@ -1511,7 +1509,7 @@ export default function Billing() {
             description="Used on invoices and billing records."
             icon={Building2}
             action={
-              <Button size="sm" variant="ghost" iconRight={ChevronRight} onClick={() => setSection('profile')}>
+              <Button size="sm" variant="soft" iconRight={ChevronRight} onClick={() => setSection('profile')}>
                 {profileHasDetails ? 'Edit' : 'Add details'}
               </Button>
             }
@@ -1908,14 +1906,16 @@ export default function Billing() {
                       <th>Due</th>
                       <th>Status</th>
                       <th className="text-right">Total</th>
-                      <th className="w-12">
-                        <span className="sr-only">Actions</span>
-                      </th>
+                      <th className="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {invoices.map((invoice) => (
-                      <tr key={invoice.id} className="cursor-pointer" onClick={() => setActiveInvoiceId(invoice.id)}>
+                      <tr
+                        key={invoice.id}
+                        className="cursor-pointer transition-colors hover:bg-surface-2/60"
+                        onClick={() => setActiveInvoiceId(invoice.id)}
+                      >
                         <td>
                           <button
                             type="button"
@@ -1937,14 +1937,18 @@ export default function Billing() {
                           {formatMoney(invoice.total, invoice.currency)}
                         </td>
                         <td className="text-right">
-                          <IconButton
+                          <Button
+                            size="sm"
+                            variant="soft"
                             icon={Eye}
-                            label={`View invoice ${invoice.invoice_number || ''}`.trim()}
+                            aria-label={`View invoice ${invoice.invoice_number || ''}`.trim()}
                             onClick={(event) => {
                               event.stopPropagation()
                               setActiveInvoiceId(invoice.id)
                             }}
-                          />
+                          >
+                            View
+                          </Button>
                         </td>
                       </tr>
                     ))}
@@ -1955,12 +1959,8 @@ export default function Billing() {
 
             <ul className="space-y-3 md:hidden">
               {invoices.map((invoice) => (
-                <li key={invoice.id}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveInvoiceId(invoice.id)}
-                    className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface-2/40 p-4 text-left transition hover:border-border-strong hover:bg-surface-2"
-                  >
+                <li key={invoice.id} className="rounded-xl border border-border bg-surface-2/40 p-4">
+                  <div className="flex items-center gap-3">
                     <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
                       <ReceiptText size={18} aria-hidden="true" />
                     </span>
@@ -1976,13 +1976,15 @@ export default function Billing() {
                         {invoice.due_at ? ` · Due ${formatDate(invoice.due_at)}` : ''}
                       </span>
                     </span>
-                    <span className="shrink-0 text-right">
-                      <span className="block text-sm font-bold tabular-nums text-heading">
-                        {formatMoney(invoice.total, invoice.currency)}
-                      </span>
-                      <ChevronRight size={16} className="ml-auto mt-1 text-muted" aria-hidden="true" />
+                    <span className="shrink-0 text-right text-sm font-bold tabular-nums text-heading">
+                      {formatMoney(invoice.total, invoice.currency)}
                     </span>
-                  </button>
+                  </div>
+                  <div className="mt-3 flex justify-end border-t border-border pt-3">
+                    <Button size="sm" variant="soft" icon={Eye} onClick={() => setActiveInvoiceId(invoice.id)}>
+                      View invoice
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -2084,7 +2086,7 @@ export default function Billing() {
         </div>
       </ConfirmDialog>
 
-      <InvoiceDrawer invoice={activeInvoice} onClose={() => setActiveInvoiceId(null)} />
+      <InvoiceViewModal invoice={activeInvoice} onClose={() => setActiveInvoiceId(null)} />
     </div>
   )
 }

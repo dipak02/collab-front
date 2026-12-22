@@ -12,6 +12,7 @@ import {
   ChevronDown,
   Clock3,
   Copy,
+  Eye,
   Layers,
   LogIn,
   LogOut,
@@ -46,7 +47,6 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  Drawer,
   EmptyState,
   ErrorAlert,
   Field,
@@ -335,7 +335,7 @@ function CollectionView({ loading, error, onRetry, rows, columns, renderCard, on
                 <tr
                   key={row.id || index}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={cls(onRowClick && 'cursor-pointer')}
+                  className={cls(onRowClick && 'cursor-pointer transition-colors hover:bg-surface-2/60')}
                 >
                   {columns.map((column) => (
                     <td key={column.key} className={column.cellClassName}>
@@ -372,7 +372,7 @@ function DetailList({ items }) {
   )
 }
 
-function DrawerSection({ title, children, action }) {
+function DetailSection({ title, children, action }) {
   return (
     <section className="mt-6 border-t border-border pt-5">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -384,7 +384,7 @@ function DrawerSection({ title, children, action }) {
   )
 }
 
-function DrawerLoader() {
+function DetailLoader() {
   return (
     <div className="mt-6 space-y-3">
       {[0, 1, 2, 3, 4].map((index) => (
@@ -538,7 +538,7 @@ function EmployeeFormModal({ onClose, onCreated }) {
   )
 }
 
-function EmployeeDrawer({ employee, onClose }) {
+function EmployeeViewModal({ employee, onClose }) {
   const [detail, setDetail] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -574,11 +574,12 @@ function EmployeeDrawer({ employee, onClose }) {
   }
 
   return (
-    <Drawer
+    <Modal
       open
       onClose={onClose}
       title="Employee profile"
       description={person.employee_id ? `Employee ID · ${person.employee_id}` : undefined}
+      size="lg"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -614,10 +615,10 @@ function EmployeeDrawer({ employee, onClose }) {
       ) : null}
 
       {loading ? (
-        <DrawerLoader />
+        <DetailLoader />
       ) : (
         <>
-          <DrawerSection title="Job details">
+          <DetailSection title="Job details">
             <DetailList
               items={[
                 ['Email', email],
@@ -636,14 +637,14 @@ function EmployeeDrawer({ employee, onClose }) {
                 ['Probation ends', formatDate(person.probation_end_date)],
               ]}
             />
-          </DrawerSection>
+          </DetailSection>
           <p className="mt-6 flex items-start gap-2 text-xs leading-5 text-muted">
             <ShieldCheck size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
             Profile data is scoped to the active organization and your role permissions.
           </p>
         </>
       )}
-    </Drawer>
+    </Modal>
   )
 }
 
@@ -690,15 +691,27 @@ function EmployeesPage() {
     { key: 'employment_status', label: 'Status', render: (row) => <StatusBadge status={row.employment_status} /> },
     {
       key: 'actions',
-      label: '',
+      label: 'Actions',
       className: 'text-right',
       cellClassName: 'text-right',
-      render: () => <span className="text-[13px] font-semibold text-primary">Details →</span>,
+      render: (row) => (
+        <Button
+          size="sm"
+          variant="soft"
+          icon={Eye}
+          onClick={(event) => {
+            event.stopPropagation()
+            setSelected(row)
+          }}
+        >
+          View
+        </Button>
+      ),
     },
   ]
 
   const renderCard = (row) => (
-    <button type="button" onClick={() => setSelected(row)} className="surface w-full p-4 text-left transition hover:border-indigo-300 hover:shadow-lift">
+    <article className="surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <Avatar name={displayName(row)} />
@@ -719,7 +732,12 @@ function EmployeesPage() {
           <dd className="mt-0.5 font-mono font-medium text-heading">{row.employee_id || '—'}</dd>
         </div>
       </dl>
-    </button>
+      <div className="mt-4 flex justify-end border-t border-border pt-3">
+        <Button size="sm" variant="soft" icon={Eye} onClick={() => setSelected(row)}>
+          View details
+        </Button>
+      </div>
+    </article>
   )
 
   return (
@@ -786,7 +804,7 @@ function EmployeesPage() {
           }}
         />
       ) : null}
-      {selected ? <EmployeeDrawer key={selected.id} employee={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <EmployeeViewModal key={selected.id} employee={selected} onClose={() => setSelected(null)} /> : null}
     </div>
   )
 }
@@ -882,7 +900,7 @@ function DepartmentFormModal({ onClose, onCreated }) {
   )
 }
 
-function DepartmentDrawer({ department, onClose }) {
+function DepartmentViewModal({ department, onClose }) {
   const [employees, setEmployees] = useState([])
   const [teams, setTeams] = useState([])
   const [loading, setLoading] = useState(true)
@@ -908,11 +926,12 @@ function DepartmentDrawer({ department, onClose }) {
   }, [department.id])
 
   return (
-    <Drawer
+    <Modal
       open
       onClose={onClose}
       title="Department details"
       description={department.code ? `Code · ${department.code}` : undefined}
+      size="lg"
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
@@ -932,7 +951,7 @@ function DepartmentDrawer({ department, onClose }) {
         </div>
       </div>
 
-      <DrawerSection title="Overview">
+      <DetailSection title="Overview">
         <DetailList
           items={[
             ['Department head', department.head_name],
@@ -941,7 +960,7 @@ function DepartmentDrawer({ department, onClose }) {
             ['Employees', String(department.employee_count ?? employees.length ?? 0)],
           ]}
         />
-      </DrawerSection>
+      </DetailSection>
 
       {error ? (
         <div className="mt-5">
@@ -950,10 +969,10 @@ function DepartmentDrawer({ department, onClose }) {
       ) : null}
 
       {loading ? (
-        <DrawerLoader />
+        <DetailLoader />
       ) : (
         <>
-          <DrawerSection title={`Teams (${teams.length})`}>
+          <DetailSection title={`Teams (${teams.length})`}>
             {teams.length ? (
               <ul className="space-y-2">
                 {teams.map((team) => (
@@ -967,9 +986,9 @@ function DepartmentDrawer({ department, onClose }) {
             ) : (
               <p className="text-sm text-muted">No teams have been assigned to this department yet.</p>
             )}
-          </DrawerSection>
+          </DetailSection>
 
-          <DrawerSection title={`People (${employees.length})`}>
+          <DetailSection title={`People (${employees.length})`}>
             {employees.length ? (
               <ul className="divide-y divide-border">
                 {employees.map((person) => (
@@ -986,10 +1005,10 @@ function DepartmentDrawer({ department, onClose }) {
             ) : (
               <p className="text-sm text-muted">No employees are assigned to this department yet.</p>
             )}
-          </DrawerSection>
+          </DetailSection>
         </>
       )}
-    </Drawer>
+    </Modal>
   )
 }
 
@@ -1033,11 +1052,29 @@ function DepartmentsPage() {
       render: (row) => <span className="font-semibold tabular-nums text-heading">{row.employee_count ?? 0}</span>,
     },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
-    { key: 'actions', label: '', className: 'text-right', cellClassName: 'text-right', render: () => <span className="text-[13px] font-semibold text-primary">Details →</span> },
+    {
+      key: 'actions',
+      label: 'Actions',
+      className: 'text-right',
+      cellClassName: 'text-right',
+      render: (row) => (
+        <Button
+          size="sm"
+          variant="soft"
+          icon={Eye}
+          onClick={(event) => {
+            event.stopPropagation()
+            setSelected(row)
+          }}
+        >
+          View
+        </Button>
+      ),
+    },
   ]
 
   const renderCard = (row) => (
-    <button type="button" onClick={() => setSelected(row)} className="surface w-full p-4 text-left transition hover:border-indigo-300 hover:shadow-lift">
+    <article className="surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-heading">{row.name}</div>
@@ -1060,7 +1097,12 @@ function DepartmentsPage() {
           <dd className="mt-0.5 font-semibold tabular-nums text-heading">{row.employee_count ?? 0}</dd>
         </div>
       </dl>
-    </button>
+      <div className="mt-4 flex justify-end border-t border-border pt-3">
+        <Button size="sm" variant="soft" icon={Eye} onClick={() => setSelected(row)}>
+          View details
+        </Button>
+      </div>
+    </article>
   )
 
   return (
@@ -1125,7 +1167,7 @@ function DepartmentsPage() {
           }}
         />
       ) : null}
-      {selected ? <DepartmentDrawer key={selected.id} department={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <DepartmentViewModal key={selected.id} department={selected} onClose={() => setSelected(null)} /> : null}
     </div>
   )
 }
@@ -1241,7 +1283,7 @@ function TeamFormModal({ onClose, onCreated }) {
   )
 }
 
-function TeamDrawer({ team, onClose }) {
+function TeamViewModal({ team, onClose }) {
   const [members, setMembers] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -1265,11 +1307,12 @@ function TeamDrawer({ team, onClose }) {
   }, [team.id])
 
   return (
-    <Drawer
+    <Modal
       open
       onClose={onClose}
       title="Team details"
       description={team.code ? `Code · ${team.code}` : undefined}
+      size="lg"
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
@@ -1289,7 +1332,7 @@ function TeamDrawer({ team, onClose }) {
         </div>
       </div>
 
-      <DrawerSection title="Overview">
+      <DetailSection title="Overview">
         <DetailList
           items={[
             ['Department', team.department_name],
@@ -1298,7 +1341,7 @@ function TeamDrawer({ team, onClose }) {
             ['Members', String(team.member_count ?? members.length ?? 0)],
           ]}
         />
-      </DrawerSection>
+      </DetailSection>
 
       {error ? (
         <div className="mt-5">
@@ -1306,9 +1349,9 @@ function TeamDrawer({ team, onClose }) {
         </div>
       ) : null}
 
-      <DrawerSection title={`Members (${members.length})`}>
+      <DetailSection title={`Members (${members.length})`}>
         {loading ? (
-          <DrawerLoader />
+          <DetailLoader />
         ) : members.length ? (
           <ul className="divide-y divide-border">
             {members.map((member) => (
@@ -1328,8 +1371,8 @@ function TeamDrawer({ team, onClose }) {
         ) : (
           <p className="text-sm text-muted">No members have been added to this team yet.</p>
         )}
-      </DrawerSection>
-    </Drawer>
+      </DetailSection>
+    </Modal>
   )
 }
 
@@ -1374,11 +1417,29 @@ function TeamsPage() {
     { key: 'leader_name', label: 'Leader', render: (row) => row.leader_name || <span className="text-muted">Unassigned</span> },
     { key: 'member_count', label: 'Members', render: (row) => <span className="font-semibold tabular-nums text-heading">{row.member_count ?? 0}</span> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
-    { key: 'actions', label: '', className: 'text-right', cellClassName: 'text-right', render: () => <span className="text-[13px] font-semibold text-primary">Details →</span> },
+    {
+      key: 'actions',
+      label: 'Actions',
+      className: 'text-right',
+      cellClassName: 'text-right',
+      render: (row) => (
+        <Button
+          size="sm"
+          variant="soft"
+          icon={Eye}
+          onClick={(event) => {
+            event.stopPropagation()
+            setSelected(row)
+          }}
+        >
+          View
+        </Button>
+      ),
+    },
   ]
 
   const renderCard = (row) => (
-    <button type="button" onClick={() => setSelected(row)} className="surface w-full p-4 text-left transition hover:border-indigo-300 hover:shadow-lift">
+    <article className="surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-lg text-white" style={{ backgroundColor: row.color || '#4f46e5' }}>
@@ -1402,7 +1463,12 @@ function TeamsPage() {
           <dd className="mt-0.5 font-semibold tabular-nums text-heading">{row.member_count ?? 0}</dd>
         </div>
       </dl>
-    </button>
+      <div className="mt-4 flex justify-end border-t border-border pt-3">
+        <Button size="sm" variant="soft" icon={Eye} onClick={() => setSelected(row)}>
+          View details
+        </Button>
+      </div>
+    </article>
   )
 
   return (
@@ -1467,7 +1533,7 @@ function TeamsPage() {
           }}
         />
       ) : null}
-      {selected ? <TeamDrawer key={selected.id} team={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <TeamViewModal key={selected.id} team={selected} onClose={() => setSelected(null)} /> : null}
     </div>
   )
 }
@@ -2269,9 +2335,9 @@ function LeaveActions({ row, onDecide, onCancel }) {
         </>
       ) : null}
       {cancellable ? (
-        <button type="button" onClick={() => onCancel(row)} className="btn btn-ghost btn-sm">
+        <Button size="sm" variant="secondary" onClick={() => onCancel(row)}>
           Cancel
-        </button>
+        </Button>
       ) : null}
     </div>
   )

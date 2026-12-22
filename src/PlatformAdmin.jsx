@@ -131,6 +131,8 @@ function PlatformUsers({ canCreate }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [form, setForm] = useState({ first_name: '', last_name: '', email: '', organization_name: '' })
+  const [createOpen, setCreateOpen] = useState(false)
+  const [viewing, setViewing] = useState(null)
   const [creating, setCreating] = useState(false)
   const [success, setSuccess] = useState('')
   const load = () => {
@@ -152,27 +154,158 @@ function PlatformUsers({ canCreate }) {
     try {
       await api.post('/v1/platform-admin/users/', form)
       setForm({ first_name: '', last_name: '', email: '', organization_name: '' })
+      setCreateOpen(false)
       setSuccess('Business owner and organization created. Temporary sign-in details were emailed to the owner.')
       load()
     } catch (err) { setError(adminError(err, 'Could not create this account.')) }
     finally { setCreating(false) }
   }
   return <>
-    <PageHeader eyebrow="Platform administration" title="User accounts" description="Review global Collab accounts. A user can belong to more than one organization." />
+    <PageHeader
+      eyebrow="Platform administration"
+      title="User accounts"
+      description="Review global Collab accounts. A user can belong to more than one organization."
+      actions={
+        canCreate ? (
+          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+            Create business owner
+          </Button>
+        ) : null
+      }
+    />
     {error ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
     {success ? <Alert tone="success" className="mb-4">{success}</Alert> : null}
-    {canCreate ? <AdminPanel title="Create a business owner" description="Create the owner account and its organization together. A secure temporary password is emailed and must be changed at first sign in." icon={Plus} className="mb-4">
-      <form onSubmit={create} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Field label="First name" required><input className="input w-full" required maxLength={150} value={form.first_name} onChange={e => setForm({...form, first_name:e.target.value})}/></Field>
-        <Field label="Last name" required><input className="input w-full" required maxLength={150} value={form.last_name} onChange={e => setForm({...form, last_name:e.target.value})}/></Field>
-        <Field label="Email address" required><input className="input w-full" required type="email" value={form.email} onChange={e => setForm({...form, email:e.target.value})}/></Field>
-        <Field label="Organization name" required><input className="input w-full" required maxLength={160} value={form.organization_name} onChange={e => setForm({...form, organization_name:e.target.value})}/></Field>
-        <div className="flex items-end"><Button type="submit" icon={Plus} loading={creating} className="w-full">Create account</Button></div>
-      </form>
-    </AdminPanel> : null}
     <AdminPanel title="All platform users" description={`${formatNumber(count)} global accounts`} icon={Users} action={<div className="flex flex-col gap-2 sm:flex-row"><SearchInput value={query} onChange={setQuery} placeholder="Search name, email, or ID" ariaLabel="Search platform users"/><select className="select" value={status} onChange={e=>setStatus(e.target.value)} aria-label="Filter user status"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option></select></div>}>
-      {loading ? <ListSkeleton rows={5}/> : !rows.length ? <EmptyState icon={Users} title="No accounts found" description="No user accounts match this search."/> : <div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm"><thead><tr className="border-b border-border text-xs uppercase tracking-wide text-muted"><th className="px-3 py-3">User</th><th className="px-3 py-3">Account type</th><th className="px-3 py-3">Organization</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">Created</th><th className="px-3 py-3">Last login</th><th className="px-3 py-3">Actions</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} className="border-b border-border/70"><td className="px-3 py-3"><div className="font-semibold text-heading">{[row.first_name,row.last_name].filter(Boolean).join(' ') || 'Unnamed user'}</div><div className="text-xs text-muted">{row.email}</div></td><td className="px-3 py-3">{row.account_type || (row.is_superuser ? 'Super Admin' : 'User')}</td><td className="px-3 py-3">{row.organizations?.join(', ') || '—'}</td><td className="px-3 py-3"><StatusBadge status={row.account_status === 'suspended' ? 'suspended' : row.is_active ? 'active' : 'deactivated'}/></td><td className="px-3 py-3 text-muted">{formatDateTime(row.date_joined)}</td><td className="px-3 py-3 text-muted">{row.last_login ? formatDateTime(row.last_login) : 'Never'}</td><td className="px-3 py-3"><div className="flex flex-wrap gap-1"><Button size="sm" variant="ghost" onClick={()=>userAction(row,'reset-password')}>Reset</Button><Button size="sm" variant="ghost" onClick={()=>userAction(row,'revoke-sessions')}>Revoke sessions</Button>{!row.is_superuser?<Button size="sm" variant="ghost" onClick={()=>userAction(row,row.is_active?'deactivate':'activate')}>{row.is_active?'Deactivate':'Activate'}</Button>:null}</div></td></tr>)}</tbody></table></div>}
+      {loading ? (
+        <ListSkeleton rows={5} />
+      ) : !rows.length ? (
+        <EmptyState icon={Users} title="No accounts found" description="No user accounts match this search." />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[980px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                <th className="px-3 py-3">User</th>
+                <th className="px-3 py-3">Account type</th>
+                <th className="px-3 py-3">Organization</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3">Created</th>
+                <th className="px-3 py-3">Last login</th>
+                <th className="px-3 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr
+                  key={row.id}
+                  className="cursor-pointer border-b border-border/70 transition-colors hover:bg-surface-2/60"
+                  onClick={() => setViewing(row)}
+                >
+                  <td className="px-3 py-3">
+                    <div className="font-semibold text-heading">{platformUserName(row)}</div>
+                    <div className="text-xs text-muted">{row.email}</div>
+                  </td>
+                  <td className="px-3 py-3">{row.account_type || (row.is_superuser ? 'Super Admin' : 'User')}</td>
+                  <td className="px-3 py-3">{row.organizations?.join(', ') || '—'}</td>
+                  <td className="px-3 py-3">
+                    <StatusBadge status={platformUserStatus(row)} />
+                  </td>
+                  <td className="px-3 py-3 text-muted">{formatDateTime(row.date_joined)}</td>
+                  <td className="px-3 py-3 text-muted">{row.last_login ? formatDateTime(row.last_login) : 'Never'}</td>
+                  <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <Button size="sm" variant="soft" onClick={() => userAction(row, 'reset-password')}>
+                        Reset
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => userAction(row, 'revoke-sessions')}>
+                        Revoke sessions
+                      </Button>
+                      {!row.is_superuser ? (
+                        <Button
+                          size="sm"
+                          variant={row.is_active ? 'danger' : 'primary'}
+                          onClick={() => userAction(row, row.is_active ? 'deactivate' : 'activate')}
+                        >
+                          {row.is_active ? 'Deactivate' : 'Activate'}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </AdminPanel>
+    <Modal
+      open={Boolean(viewing)}
+      onClose={() => setViewing(null)}
+      title={viewing ? platformUserName(viewing) : 'User details'}
+      description={viewing?.email || ''}
+      size="md"
+      footer={
+        <Button variant="secondary" onClick={() => setViewing(null)}>
+          Close
+        </Button>
+      }
+    >
+      {viewing ? (
+        <dl className="space-y-3.5">
+          <DetailRow label="Full name">{platformUserName(viewing)}</DetailRow>
+          <DetailRow label="Email">
+            <span className="break-all">{viewing.email || '—'}</span>
+          </DetailRow>
+          <DetailRow label="Account type">
+            {viewing.account_type || (viewing.is_superuser ? 'Super Admin' : 'User')}
+          </DetailRow>
+          <DetailRow label="Organizations">{viewing.organizations?.join(', ') || '—'}</DetailRow>
+          <DetailRow label="Status">
+            <StatusBadge status={platformUserStatus(viewing)} />
+          </DetailRow>
+          <DetailRow label="Superuser">{viewing.is_superuser ? 'Yes' : 'No'}</DetailRow>
+          <DetailRow label="Created">
+            <span className="tabular-nums">{formatDateTime(viewing.date_joined)}</span>
+          </DetailRow>
+          <DetailRow label="Last login">
+            <span className="tabular-nums">{viewing.last_login ? formatDateTime(viewing.last_login) : 'Never'}</span>
+          </DetailRow>
+          {viewing.id != null ? <DetailRow label="User ID">{String(viewing.id)}</DetailRow> : null}
+        </dl>
+      ) : null}
+    </Modal>
+    <Modal
+      open={createOpen}
+      onClose={creating ? undefined : () => setCreateOpen(false)}
+      title="Create a business owner"
+      description="Create the owner account and its organization together. A secure temporary password is emailed and must be changed at first sign in."
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => setCreateOpen(false)} disabled={creating}>
+            Cancel
+          </Button>
+          <Button type="submit" form="create-owner-form" icon={Plus} loading={creating}>
+            Create account
+          </Button>
+        </>
+      }
+    >
+      <form id="create-owner-form" onSubmit={create} className="grid gap-4 sm:grid-cols-2">
+        <Field label="First name" htmlFor="owner-first-name" required>
+          <input id="owner-first-name" className="input w-full" required maxLength={150} value={form.first_name} onChange={e => setForm({ ...form, first_name: e.target.value })} />
+        </Field>
+        <Field label="Last name" htmlFor="owner-last-name" required>
+          <input id="owner-last-name" className="input w-full" required maxLength={150} value={form.last_name} onChange={e => setForm({ ...form, last_name: e.target.value })} />
+        </Field>
+        <Field label="Email address" htmlFor="owner-email" required className="sm:col-span-2">
+          <input id="owner-email" className="input w-full" required type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+        </Field>
+        <Field label="Organization name" htmlFor="owner-org" required className="sm:col-span-2">
+          <input id="owner-org" className="input w-full" required maxLength={160} value={form.organization_name} onChange={e => setForm({ ...form, organization_name: e.target.value })} />
+        </Field>
+      </form>
+    </Modal>
   </>
 }
 
@@ -182,6 +315,7 @@ function PlatformRemoteTable({ title, description, endpoint, columns }) {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [viewing, setViewing] = useState(null)
   useEffect(() => {
     let live = true
     setLoading(true)
@@ -195,9 +329,100 @@ function PlatformRemoteTable({ title, description, endpoint, columns }) {
     <PageHeader eyebrow="Platform administration" title={title} description={description}/>
     {error ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
     <AdminPanel title={title} description={`${formatNumber(count)} records`} icon={Layers}>
-      {loading ? <ListSkeleton rows={5}/> : !rows.length ? <EmptyState icon={Layers} title={`No ${title.toLowerCase()} yet`} description="There are no matching records in the platform database."/> : <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead><tr className="border-b border-border text-xs uppercase tracking-wide text-muted">{columns.map(([key,label]) => <th className="px-3 py-3" key={key}>{label}</th>)}</tr></thead><tbody>{rows.map((row,index) => <tr key={row.id || index} className="border-b border-border/70">{columns.map(([key]) => <td key={key} className="px-3 py-3 text-body">{key === 'created_at' || key.endsWith('_at') ? (row[key] ? formatDateTime(row[key]) : '—') : key === 'total' ? `${row.currency || ''} ${row[key] ?? '—'}` : String(row[key] ?? '—')}</td>)}</tr>)}</tbody></table></div>}
-      {count > PAGE_SIZE ? <div className="mt-4 flex items-center justify-between border-t border-border pt-3"><span className="text-xs text-muted">Page {page} · {formatNumber(count)} records</span><div className="flex gap-2"><Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous</Button><Button size="sm" variant="secondary" disabled={page * PAGE_SIZE >= count} onClick={() => setPage(value => value + 1)}>Next</Button></div></div> : null}
+      {loading ? (
+        <ListSkeleton rows={5} />
+      ) : !rows.length ? (
+        <EmptyState
+          icon={Layers}
+          title={`No ${title.toLowerCase()} yet`}
+          description="There are no matching records in the platform database."
+        />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                {columns.map(([key, label]) => (
+                  <th className="px-3 py-3" key={key}>
+                    {label}
+                  </th>
+                ))}
+                <th className="px-3 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr
+                  key={row.id || index}
+                  className="cursor-pointer border-b border-border/70 transition-colors hover:bg-surface-2/60"
+                  onClick={() => setViewing(row)}
+                >
+                  {columns.map(([key]) => (
+                    <td key={key} className="px-3 py-3 text-body">
+                      {remoteCellValue(row, key)}
+                    </td>
+                  ))}
+                  <td className="px-3 py-3 text-right" onClick={(event) => event.stopPropagation()}>
+                    <Button size="sm" variant="soft" icon={Eye} onClick={() => setViewing(row)}>
+                      View
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {count > PAGE_SIZE ? (
+        <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+          <span className="text-xs text-muted">
+            Page {page} · {formatNumber(count)} records
+          </span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
+              Previous
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={page * PAGE_SIZE >= count}
+              onClick={() => setPage((value) => value + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </AdminPanel>
+    <Modal
+      open={Boolean(viewing)}
+      onClose={() => setViewing(null)}
+      title={`${title} details`}
+      description="Full details for the selected record."
+      size="md"
+      footer={
+        <Button variant="secondary" onClick={() => setViewing(null)}>
+          Close
+        </Button>
+      }
+    >
+      {viewing ? (
+        <dl className="space-y-3.5">
+          {columns.map(([key, label]) => (
+            <DetailRow key={key} label={label}>
+              {remoteCellValue(viewing, key)}
+            </DetailRow>
+          ))}
+          {Object.keys(viewing)
+            .filter((key) => !columns.some(([columnKey]) => columnKey === key))
+            .map((key) => (
+              <DetailRow key={key} label={humanize(key)}>
+                {remoteCellValue(viewing, key)}
+              </DetailRow>
+            ))}
+        </dl>
+      ) : null}
+    </Modal>
   </>
 }
 
@@ -214,11 +439,69 @@ function PlatformAnnouncementPage() {
   const [form, setForm] = useState({title:'',body:'',target:'all',target_plan_code:'',organization_ids:[],scheduled_at:''})
   const [loading,setLoading]=useState(true)
   const [busy,setBusy]=useState(false)
+  const [createOpen,setCreateOpen]=useState(false)
   const [error,setError]=useState('')
   const load=()=>{setLoading(true);api.get('/v1/platform-admin/announcements/').then(({data})=>setRows(data?.results||[])).catch(err=>setError(adminError(err,'Could not load announcements.'))).finally(()=>setLoading(false))}
   useEffect(()=>{load();api.get('/v1/platform-admin/organizations/',{params:{page_size:100}}).then(({data})=>setOrganizations(data?.results||[])).catch(()=>{})},[])
-  const create=async event=>{event.preventDefault();setBusy(true);setError('');try{const payload={...form,publish:true,scheduled_at:form.scheduled_at?new Date(form.scheduled_at).toISOString():null};await api.post('/v1/platform-admin/announcements/',payload);setForm({title:'',body:'',target:'all',target_plan_code:'',organization_ids:[],scheduled_at:''});toast.success(payload.scheduled_at?'Announcement scheduled. Schedule the publish-due command to deliver it automatically.':'Announcement published through organization notifications.');load()}catch(err){setError(adminError(err,'Could not save announcement.'))}finally{setBusy(false)}}
-  return <><PageHeader eyebrow="Platform administration" title="Announcements" description="Publish or schedule notices through organization notifications."/>{error?<Alert tone="error" className="mb-4">{error}</Alert>:null}<AdminPanel title="Create announcement" description="Target all organizations, one plan, or selected organizations." icon={Sparkles} className="mb-4"><form onSubmit={create} className="space-y-3"><Field label="Title" required><input className="input w-full" required maxLength={180} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></Field><Field label="Message" required><textarea className="textarea w-full" required rows={4} value={form.body} onChange={e=>setForm({...form,body:e.target.value})}/></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Audience"><select className="select w-full" value={form.target} onChange={e=>setForm({...form,target:e.target.value})}><option value="all">All active organizations</option><option value="plan">Subscription plan</option><option value="selected">Selected organizations</option></select></Field>{form.target==='plan'?<Field label="Plan code" required><input className="input w-full" required value={form.target_plan_code} onChange={e=>setForm({...form,target_plan_code:e.target.value})}/></Field>:null}{form.target==='selected'?<Field label="Organizations" required><select multiple className="select min-h-32 w-full" value={form.organization_ids} onChange={e=>setForm({...form,organization_ids:Array.from(e.target.selectedOptions,option=>option.value)})}>{organizations.map(org=><option key={org.id} value={org.id}>{org.name}</option>)}</select></Field>:null}<Field label="Schedule (optional)"><input className="input w-full" type="datetime-local" value={form.scheduled_at} onChange={e=>setForm({...form,scheduled_at:e.target.value})}/></Field></div><Button type="submit" icon={Send} loading={busy}>{form.scheduled_at?'Schedule':'Publish'}</Button></form></AdminPanel><AdminPanel title="Announcements" description="Delivery and read counts use actual notification records." icon={Layers}>{loading?<ListSkeleton/>:rows.length?<ul className="divide-y divide-border">{rows.map(row=><li key={row.id} className="py-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-heading">{row.title}</strong><StatusBadge status={row.status}/></div><p className="mt-1 text-sm text-body">{row.body}</p><p className="mt-2 text-xs text-muted">Delivered {formatNumber(row.delivered)} · Read {formatNumber(row.read)} · {row.target==='all'?'All organizations':row.target==='plan'?`Plan: ${row.target_plan_code}`:`${row.organizations?.length||0} selected organizations`}</p></li>)}</ul>:<EmptyState icon={Sparkles} title="No announcements" description="Announcements will appear here."/>}</AdminPanel></>
+  const create=async event=>{event.preventDefault();setBusy(true);setError('');try{const payload={...form,publish:true,scheduled_at:form.scheduled_at?new Date(form.scheduled_at).toISOString():null};await api.post('/v1/platform-admin/announcements/',payload);setForm({title:'',body:'',target:'all',target_plan_code:'',organization_ids:[],scheduled_at:''});setCreateOpen(false);toast.success(payload.scheduled_at?'Announcement scheduled. Schedule the publish-due command to deliver it automatically.':'Announcement published through organization notifications.');load()}catch(err){setError(adminError(err,'Could not save announcement.'))}finally{setBusy(false)}}
+  return <><PageHeader eyebrow="Platform administration" title="Announcements" description="Publish or schedule notices through organization notifications." actions={<Button icon={Plus} onClick={()=>setCreateOpen(true)}>Create announcement</Button>}/>{error?<Alert tone="error" className="mb-4">{error}</Alert>:null}<AdminPanel title="Announcements" description="Delivery and read counts use actual notification records." icon={Layers}>{loading?<ListSkeleton/>:rows.length?<ul className="divide-y divide-border">{rows.map(row=><li key={row.id} className="py-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-heading">{row.title}</strong><StatusBadge status={row.status}/></div><p className="mt-1 text-sm text-body">{row.body}</p><p className="mt-2 text-xs text-muted">Delivered {formatNumber(row.delivered)} · Read {formatNumber(row.read)} · {row.target==='all'?'All organizations':row.target==='plan'?`Plan: ${row.target_plan_code}`:`${row.organizations?.length||0} selected organizations`}</p></li>)}</ul>:<EmptyState icon={Sparkles} title="No announcements" description="Announcements will appear here."/>}</AdminPanel>
+    <Modal
+      open={createOpen}
+      onClose={busy ? undefined : () => setCreateOpen(false)}
+      title="Create announcement"
+      description="Target all organizations, one plan, or selected organizations."
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => setCreateOpen(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" form="create-announcement-form" icon={Send} loading={busy}>
+            {form.scheduled_at ? 'Schedule' : 'Publish'}
+          </Button>
+        </>
+      }
+    >
+      <form id="create-announcement-form" onSubmit={create} className="space-y-4">
+        <Field label="Title" htmlFor="announcement-title" required>
+          <input id="announcement-title" className="input w-full" required maxLength={180} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
+        </Field>
+        <Field label="Message" htmlFor="announcement-body" required>
+          <textarea id="announcement-body" className="textarea w-full" required rows={4} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Audience" htmlFor="announcement-target">
+            <select id="announcement-target" className="select w-full" value={form.target} onChange={e => setForm({ ...form, target: e.target.value })}>
+              <option value="all">All active organizations</option>
+              <option value="plan">Subscription plan</option>
+              <option value="selected">Selected organizations</option>
+            </select>
+          </Field>
+          {form.target === 'plan' ? (
+            <Field label="Plan code" htmlFor="announcement-plan" required>
+              <input id="announcement-plan" className="input w-full" required value={form.target_plan_code} onChange={e => setForm({ ...form, target_plan_code: e.target.value })} />
+            </Field>
+          ) : null}
+          {form.target === 'selected' ? (
+            <Field label="Organizations" htmlFor="announcement-orgs" required className="sm:col-span-2">
+              <select
+                id="announcement-orgs"
+                multiple
+                className="select min-h-32 w-full"
+                value={form.organization_ids}
+                onChange={e => setForm({ ...form, organization_ids: Array.from(e.target.selectedOptions, option => option.value) })}
+              >
+                {organizations.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
+              </select>
+            </Field>
+          ) : null}
+          <Field label="Schedule (optional)" htmlFor="announcement-schedule">
+            <input id="announcement-schedule" className="input w-full" type="datetime-local" value={form.scheduled_at} onChange={e => setForm({ ...form, scheduled_at: e.target.value })} />
+          </Field>
+        </div>
+      </form>
+    </Modal>
+  </>
 }
 
 function PlatformSupportPage() {
@@ -380,6 +663,24 @@ function DetailRow({ label, children }) {
       <dd className="min-w-0 text-right font-medium text-heading">{children}</dd>
     </div>
   )
+}
+
+function platformUserName(row) {
+  return [row?.first_name, row?.last_name].filter(Boolean).join(' ') || 'Unnamed user'
+}
+
+function platformUserStatus(row) {
+  return row?.account_status === 'suspended' ? 'suspended' : row?.is_active ? 'active' : 'deactivated'
+}
+
+function remoteCellValue(row, key) {
+  if (key === 'created_at' || key.endsWith('_at')) return row?.[key] ? formatDateTime(row[key]) : '—'
+  if (key === 'total') return `${row?.currency || ''} ${row?.[key] ?? '—'}`.trim()
+  const value = row?.[key]
+  if (value == null || value === '') return '—'
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
 }
 
 function DistributionBars({ rows }) {
@@ -803,6 +1104,12 @@ export default function PlatformAdmin() {
 
   /* Usage tab search */
   const [usageSearch, setUsageSearch] = useState('')
+
+  /* Row detail view modals */
+  const [viewOrg, setViewOrg] = useState(null)
+  const [viewPlan, setViewPlan] = useState(null)
+  const [viewRequest, setViewRequest] = useState(null)
+  const [viewUsage, setViewUsage] = useState(null)
 
   /* Organization suspend / reactivate dialog */
   const [orgDialog, setOrgDialog] = useState(null)
@@ -1659,7 +1966,11 @@ export default function PlatformAdmin() {
                     </thead>
                     <tbody>
                       {rows.map((row) => (
-                        <tr key={row.id}>
+                        <tr
+                          key={row.id}
+                          className="cursor-pointer transition-colors hover:bg-surface-2/60"
+                          onClick={() => setViewOrg(row)}
+                        >
                           <td>
                             <div className="flex items-center gap-3">
                               <Avatar name={row.name} size="sm" />
@@ -1687,19 +1998,18 @@ export default function PlatformAdmin() {
                           <td className="text-right tabular-nums">{formatNumber(row.employees ?? 0)}</td>
                           <td className="text-right tabular-nums">{formatNumber(row.projects ?? 0)}</td>
                           <td className="text-right tabular-nums">{formatBytes(row.storage_bytes || 0)}</td>
-                          <td className="text-right">
+                          <td className="text-right" onClick={(event) => event.stopPropagation()}>
                             {row.status === 'active' ? (
                               <Button
                                 size="sm"
-                                variant="secondary"
+                                variant="danger"
                                 icon={Ban}
                                 onClick={() => openOrgDialog(row)}
-                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                               >
                                 Suspend
                               </Button>
                             ) : (
-                              <Button size="sm" variant="secondary" icon={RotateCcw} onClick={() => openOrgDialog(row)}>
+                              <Button size="sm" variant="primary" icon={RotateCcw} onClick={() => openOrgDialog(row)}>
                                 Reactivate
                               </Button>
                             )}
@@ -1713,7 +2023,11 @@ export default function PlatformAdmin() {
 
               <ul className="space-y-3 lg:hidden">
                 {rows.map((row) => (
-                  <li key={row.id} className="rounded-xl border border-border bg-surface-2/40 p-4">
+                  <li
+                    key={row.id}
+                    className="cursor-pointer rounded-xl border border-border bg-surface-2/40 p-4 transition hover:border-indigo-300 hover:shadow-lift"
+                    onClick={() => setViewOrg(row)}
+                  >
                     <div className="flex items-start gap-3">
                       <Avatar name={row.name} size="md" />
                       <div className="min-w-0 flex-1">
@@ -1753,19 +2067,21 @@ export default function PlatformAdmin() {
                       </div>
                     </dl>
 
-                    <div className="mt-4 flex justify-end border-t border-border pt-3.5">
+                    <div
+                      className="mt-4 flex justify-end border-t border-border pt-3.5"
+                      onClick={(event) => event.stopPropagation()}
+                    >
                       {row.status === 'active' ? (
                         <Button
                           size="sm"
-                          variant="secondary"
+                          variant="danger"
                           icon={Ban}
                           onClick={() => openOrgDialog(row)}
-                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                         >
                           Suspend organization
                         </Button>
                       ) : (
-                        <Button size="sm" variant="secondary" icon={RotateCcw} onClick={() => openOrgDialog(row)}>
+                        <Button size="sm" variant="primary" icon={RotateCcw} onClick={() => openOrgDialog(row)}>
                           Reactivate organization
                         </Button>
                       )}
@@ -1915,7 +2231,11 @@ export default function PlatformAdmin() {
                         const unpublishBusy = planBusyKey === `${plan.id}:unpublish`
                         const actionBusy = Boolean(planBusyKey)
                         return (
-                          <tr key={plan.id}>
+                          <tr
+                            key={plan.id}
+                            className="cursor-pointer transition-colors hover:bg-surface-2/60"
+                            onClick={() => setViewPlan(plan)}
+                          >
                             <td>
                               <div className="flex items-center gap-2">
                                 <span className="font-semibold text-heading">{plan.name}</span>
@@ -1950,12 +2270,12 @@ export default function PlatformAdmin() {
                               )}
                             </td>
                             <td className="text-right tabular-nums">{formatNumber(plan.subscriber_count ?? 0)}</td>
-                            <td>
+                            <td onClick={(event) => event.stopPropagation()}>
                               <div className="flex flex-wrap justify-end gap-1.5">
                                 {plan.status === 'published' ? (
                                   <Button
                                     size="sm"
-                                    variant="secondary"
+                                    variant="soft"
                                     icon={EyeOff}
                                     loading={unpublishBusy}
                                     disabled={actionBusy && !unpublishBusy}
@@ -1977,11 +2297,10 @@ export default function PlatformAdmin() {
                                 {plan.status !== 'archived' ? (
                                   <Button
                                     size="sm"
-                                    variant="secondary"
+                                    variant="danger"
                                     icon={Archive}
                                     disabled={actionBusy}
                                     onClick={() => openPlanDialog(plan, 'archive')}
-                                    className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                                   >
                                     Archive
                                   </Button>
@@ -2004,7 +2323,11 @@ export default function PlatformAdmin() {
                   const unpublishBusy = planBusyKey === `${plan.id}:unpublish`
                   const actionBusy = Boolean(planBusyKey)
                   return (
-                    <li key={plan.id} className="rounded-xl border border-border bg-surface-2/40 p-4">
+                    <li
+                      key={plan.id}
+                      className="cursor-pointer rounded-xl border border-border bg-surface-2/40 p-4 transition hover:border-indigo-300 hover:shadow-lift"
+                      onClick={() => setViewPlan(plan)}
+                    >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -2051,11 +2374,14 @@ export default function PlatformAdmin() {
                         </div>
                       </dl>
 
-                      <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border pt-3.5">
+                      <div
+                        className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border pt-3.5"
+                        onClick={(event) => event.stopPropagation()}
+                      >
                         {plan.status === 'published' ? (
                           <Button
                             size="sm"
-                            variant="secondary"
+                            variant="soft"
                             icon={EyeOff}
                             loading={unpublishBusy}
                             disabled={actionBusy && !unpublishBusy}
@@ -2077,11 +2403,10 @@ export default function PlatformAdmin() {
                         {plan.status !== 'archived' ? (
                           <Button
                             size="sm"
-                            variant="secondary"
+                            variant="danger"
                             icon={Archive}
                             disabled={actionBusy}
                             onClick={() => openPlanDialog(plan, 'archive')}
-                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                           >
                             Archive
                           </Button>
@@ -2211,7 +2536,11 @@ export default function PlatformAdmin() {
                         const rowBusy = requestActionBusy && requestDialog?.request?.id === row.id
                         const disabled = requestActionBusy && !rowBusy
                         return (
-                          <tr key={row.id}>
+                          <tr
+                            key={row.id}
+                            className="cursor-pointer transition-colors hover:bg-surface-2/60"
+                            onClick={() => setViewRequest(row)}
+                          >
                             <td>
                               <div className="flex items-center gap-3">
                                 <Avatar name={row.organization_name || 'Organization'} size="sm" />
@@ -2247,7 +2576,7 @@ export default function PlatformAdmin() {
                             <td>
                               <StatusBadge status={row.status} tone={REQUEST_STATUS_TONES[row.status]} />
                             </td>
-                            <td>
+                            <td onClick={(event) => event.stopPropagation()}>
                               <div className="flex flex-wrap justify-end gap-1.5">
                                 {row.status === 'pending' ? (
                                   <>
@@ -2262,11 +2591,10 @@ export default function PlatformAdmin() {
                                     </Button>
                                     <Button
                                       size="sm"
-                                      variant="secondary"
+                                      variant="danger"
                                       icon={X}
                                       disabled={disabled}
                                       onClick={() => openRequestDialog(row, 'reject')}
-                                      className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                                     >
                                       Reject
                                     </Button>
@@ -2300,7 +2628,11 @@ export default function PlatformAdmin() {
                   const rowBusy = requestActionBusy && requestDialog?.request?.id === row.id
                   const disabled = requestActionBusy && !rowBusy
                   return (
-                    <li key={row.id} className="rounded-xl border border-border bg-surface-2/40 p-4">
+                    <li
+                      key={row.id}
+                      className="cursor-pointer rounded-xl border border-border bg-surface-2/40 p-4 transition hover:border-indigo-300 hover:shadow-lift"
+                      onClick={() => setViewRequest(row)}
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 items-start gap-3">
                           <Avatar name={row.organization_name || 'Organization'} size="md" />
@@ -2362,14 +2694,16 @@ export default function PlatformAdmin() {
                       </dl>
 
                       {row.status === 'pending' ? (
-                        <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border pt-3.5">
+                        <div
+                          className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border pt-3.5"
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           <Button
                             size="sm"
-                            variant="secondary"
+                            variant="danger"
                             icon={X}
                             disabled={disabled}
                             onClick={() => openRequestDialog(row, 'reject')}
-                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                           >
                             Reject
                           </Button>
@@ -2384,7 +2718,10 @@ export default function PlatformAdmin() {
                           </Button>
                         </div>
                       ) : row.status === 'approved' ? (
-                        <div className="mt-4 flex justify-end border-t border-border pt-3.5">
+                        <div
+                          className="mt-4 flex justify-end border-t border-border pt-3.5"
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           <Button
                             size="sm"
                             icon={Zap}
@@ -2527,7 +2864,11 @@ export default function PlatformAdmin() {
                             const storage = Number(row.storage_bytes) || 0
                             const width = Math.max((storage / maxStorage) * 100, storage > 0 ? 2 : 0)
                             return (
-                              <tr key={row.organization_id}>
+                              <tr
+                                key={row.organization_id}
+                                className="cursor-pointer transition-colors hover:bg-surface-2/60"
+                                onClick={() => setViewUsage(row)}
+                              >
                                 <td>
                                   <div className="flex items-center gap-3">
                                     <Avatar name={row.organization_name || 'Organization'} size="sm" />
@@ -2571,7 +2912,11 @@ export default function PlatformAdmin() {
                       const storage = Number(row.storage_bytes) || 0
                       const width = Math.max((storage / maxStorage) * 100, storage > 0 ? 2 : 0)
                       return (
-                        <li key={row.organization_id} className="rounded-xl border border-border bg-surface-2/40 p-4">
+                        <li
+                          key={row.organization_id}
+                          className="cursor-pointer rounded-xl border border-border bg-surface-2/40 p-4 transition hover:border-indigo-300 hover:shadow-lift"
+                          onClick={() => setViewUsage(row)}
+                        >
                           <div className="flex items-center gap-3">
                             <Avatar name={row.organization_name || 'Organization'} size="md" />
                             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-heading">
@@ -3094,6 +3439,255 @@ export default function PlatformAdmin() {
               </Field>
             )}
           </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(viewOrg)}
+        onClose={() => setViewOrg(null)}
+        title={viewOrg?.name || 'Organization details'}
+        description={viewOrg?.slug ? `Organization · ${viewOrg.slug}` : 'Organization details'}
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={() => setViewOrg(null)}>
+            Close
+          </Button>
+        }
+      >
+        {viewOrg ? (
+          <dl className="space-y-3.5">
+            <DetailRow label="Organization">
+              <span className="inline-flex items-center gap-2">
+                <Avatar name={viewOrg.name || 'Organization'} size="xs" />
+                <span>{viewOrg.name || '—'}</span>
+              </span>
+            </DetailRow>
+            <DetailRow label="Slug">{viewOrg.slug || '—'}</DetailRow>
+            <DetailRow label="Status">
+              <StatusBadge status={viewOrg.status} tone={ORG_TONES[viewOrg.status]} />
+            </DetailRow>
+            <DetailRow label="Owner">
+              <span className="break-all">{viewOrg.owner_email || '—'}</span>
+            </DetailRow>
+            <DetailRow label="Plan">
+              {viewOrg.subscription ? (
+                <Badge tone="indigo">{viewOrg.subscription}</Badge>
+              ) : (
+                'No active plan'
+              )}
+            </DetailRow>
+            <DetailRow label="Employees">
+              <span className="tabular-nums">{formatNumber(viewOrg.employees ?? 0)}</span>
+            </DetailRow>
+            <DetailRow label="Projects">
+              <span className="tabular-nums">{formatNumber(viewOrg.projects ?? 0)}</span>
+            </DetailRow>
+            <DetailRow label="Storage">
+              <span className="tabular-nums">{formatBytes(viewOrg.storage_bytes || 0)}</span>
+            </DetailRow>
+            {viewOrg.id != null ? <DetailRow label="Organization ID">{String(viewOrg.id)}</DetailRow> : null}
+            {viewOrg.created_at ? (
+              <DetailRow label="Created">
+                <span className="tabular-nums">{formatDateTime(viewOrg.created_at)}</span>
+              </DetailRow>
+            ) : null}
+          </dl>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(viewPlan)}
+        onClose={() => setViewPlan(null)}
+        title={viewPlan?.name || 'Plan details'}
+        description={viewPlan?.code ? `Plan · ${viewPlan.code}` : 'Plan details'}
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={() => setViewPlan(null)}>
+            Close
+          </Button>
+        }
+      >
+        {viewPlan ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={viewPlan.status} tone={PLAN_TONES[viewPlan.status]} />
+              {viewPlan.is_featured ? (
+                <Badge tone="indigo">
+                  <Sparkles size={11} aria-hidden="true" />
+                  Featured
+                </Badge>
+              ) : null}
+              {viewPlan.status === 'published' && viewPlan.is_public ? (
+                <Badge tone="green" dot>
+                  Public
+                </Badge>
+              ) : (
+                <Badge tone="slate">Hidden</Badge>
+              )}
+            </div>
+
+            {viewPlan.short_description || viewPlan.description ? (
+              <div className="rounded-xl border border-border bg-surface-2/40 p-4">
+                {viewPlan.short_description ? (
+                  <p className="text-sm font-medium text-heading">{viewPlan.short_description}</p>
+                ) : null}
+                {viewPlan.description ? (
+                  <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-body">
+                    {viewPlan.description}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            <dl className="space-y-3.5">
+              <DetailRow label="Code">
+                <span className="font-mono">{viewPlan.code || '—'}</span>
+              </DetailRow>
+              <DetailRow label="Monthly price">
+                {planPriceLabel(viewPlan.monthly_price, viewPlan.currency)}
+              </DetailRow>
+              <DetailRow label="Annual price">
+                {planPriceLabel(viewPlan.annual_price, viewPlan.currency)}
+              </DetailRow>
+              <DetailRow label="Currency">{viewPlan.currency || 'USD'}</DetailRow>
+              <DetailRow label="Trial days">
+                <span className="tabular-nums">{formatNumber(viewPlan.trial_days ?? 0)}</span>
+              </DetailRow>
+              <DetailRow label="Display order">
+                <span className="tabular-nums">{formatNumber(viewPlan.display_order ?? 0)}</span>
+              </DetailRow>
+              <DetailRow label="Subscribers">
+                <span className="tabular-nums">{formatNumber(viewPlan.subscriber_count ?? 0)}</span>
+              </DetailRow>
+              {viewPlan.created_at ? (
+                <DetailRow label="Created">
+                  <span className="tabular-nums">{formatDateTime(viewPlan.created_at)}</span>
+                </DetailRow>
+              ) : null}
+              {viewPlan.updated_at ? (
+                <DetailRow label="Last updated">
+                  <span className="tabular-nums">{formatDateTime(viewPlan.updated_at)}</span>
+                </DetailRow>
+              ) : null}
+            </dl>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(viewRequest)}
+        onClose={() => setViewRequest(null)}
+        title={viewRequest?.organization_name || 'Subscription request'}
+        description={
+          viewRequest ? `Subscription request · ${formatDateTime(viewRequest.created_at)}` : ''
+        }
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={() => setViewRequest(null)}>
+            Close
+          </Button>
+        }
+      >
+        {viewRequest ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge
+                status={viewRequest.status}
+                tone={REQUEST_STATUS_TONES[viewRequest.status]}
+              />
+              <Badge tone="indigo">{viewRequest.plan_name || 'Plan'}</Badge>
+              <Badge tone={REQUEST_TYPE_TONES[viewRequest.request_type] || 'slate'}>
+                {humanize(viewRequest.request_type || 'request')}
+              </Badge>
+            </div>
+
+            <dl className="space-y-3.5 rounded-xl border border-border bg-surface-2/40 p-4">
+              <DetailRow label="Organization">
+                <span className="inline-flex items-center gap-2">
+                  <Avatar name={viewRequest.organization_name || 'Organization'} size="xs" />
+                  <span className="truncate">{viewRequest.organization_name || 'Organization'}</span>
+                </span>
+              </DetailRow>
+              <DetailRow label="Plan">
+                <Badge tone="indigo">{viewRequest.plan_name || 'Plan'}</Badge>
+              </DetailRow>
+              <DetailRow label="Request type">
+                <Badge tone={REQUEST_TYPE_TONES[viewRequest.request_type] || 'slate'}>
+                  {humanize(viewRequest.request_type || 'request')}
+                </Badge>
+              </DetailRow>
+              <DetailRow label="Interval">
+                <span className="capitalize">{humanize(viewRequest.interval || 'monthly')}</span>
+              </DetailRow>
+              <DetailRow label="Requested by">
+                <span className="break-all">{viewRequest.requested_by || '—'}</span>
+              </DetailRow>
+              <DetailRow label="Requested at">
+                <span className="tabular-nums">{formatDateTime(viewRequest.created_at)}</span>
+              </DetailRow>
+            </dl>
+
+            {Array.isArray(viewRequest.usage_conflicts) && viewRequest.usage_conflicts.length ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                  <TriangleAlert size={13} aria-hidden="true" />
+                  Current usage exceeds the requested plan
+                </div>
+                <ul className="mt-1.5 space-y-1 text-xs leading-5 text-body">
+                  {viewRequest.usage_conflicts.map((conflict, index) => (
+                    <li
+                      key={`${conflict.resource_code || 'resource'}-${index}`}
+                      className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+                    >
+                      <span>{resourceLabel(conflict.resource_code)}</span>
+                      <span className="tabular-nums text-muted">
+                        <strong className="font-semibold text-heading">
+                          {resourceValue(conflict.used, conflict.unit)}
+                        </strong>{' '}
+                        used · limit {resourceValue(conflict.limit, conflict.unit)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(viewUsage)}
+        onClose={() => setViewUsage(null)}
+        title={viewUsage?.organization_name || 'Organization usage'}
+        description="Resource consumption for this organization."
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={() => setViewUsage(null)}>
+            Close
+          </Button>
+        }
+      >
+        {viewUsage ? (
+          <dl className="space-y-3.5">
+            <DetailRow label="Organization">
+              <span className="inline-flex items-center gap-2">
+                <Avatar name={viewUsage.organization_name || 'Organization'} size="xs" />
+                <span>{viewUsage.organization_name || 'Organization'}</span>
+              </span>
+            </DetailRow>
+            <DetailRow label="Employees">
+              <span className="tabular-nums">{formatNumber(viewUsage.employees ?? 0)}</span>
+            </DetailRow>
+            <DetailRow label="Projects">
+              <span className="tabular-nums">{formatNumber(viewUsage.projects ?? 0)}</span>
+            </DetailRow>
+            <DetailRow label="Storage">
+              <span className="tabular-nums">{formatBytes(Number(viewUsage.storage_bytes) || 0)}</span>
+            </DetailRow>
+            {viewUsage.organization_id != null ? (
+              <DetailRow label="Organization ID">{String(viewUsage.organization_id)}</DetailRow>
+            ) : null}
+          </dl>
         ) : null}
       </Modal>
     </div>

@@ -48,7 +48,6 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  Drawer,
   EmptyState,
   ErrorAlert,
   Field,
@@ -2925,13 +2924,13 @@ export default function Communication() {
         </div>
       ) : null}
 
-      {/* Members drawer */}
-      <Drawer
+      {/* Members modal */}
+      <Modal
         open={membersOpen}
         onClose={() => setMembersOpen(false)}
         title="Members"
         description={activeDest ? `${activeTitle} · ${memberCountLabel}` : undefined}
-        width="max-w-md"
+        size="md"
       >
         {membersLoading && !activeMembers.length ? (
           <div className="space-y-3" aria-hidden="true">
@@ -3009,15 +3008,15 @@ export default function Communication() {
             <Button size="sm" loading={memberAddBusy} disabled={!memberToAdd} onClick={addDestinationMember}>Add</Button>
           </div>
         </div> : null}
-      </Drawer>
+      </Modal>
 
-      {/* Saved messages drawer */}
-      <Drawer
+      {/* Saved messages modal */}
+      <Modal
         open={savedOpen}
         onClose={() => setSavedOpen(false)}
         title="Saved messages"
         description="Bookmarked messages from across your workspaces."
-        width="max-w-lg"
+        size="lg"
       >
         <div className="mb-4">
           <SearchInput
@@ -3072,7 +3071,7 @@ export default function Communication() {
                     {canOpenSaved(item) ? (
                       <Button
                         size="sm"
-                        variant="ghost"
+                        variant="soft"
                         icon={CornerUpLeft}
                         onClick={() => openSavedItem(item)}
                       >
@@ -3081,10 +3080,9 @@ export default function Communication() {
                     ) : null}
                     <Button
                       size="sm"
-                      variant="ghost"
+                      variant="danger"
                       icon={Trash2}
                       onClick={() => removeSaved(item)}
-                      className="!text-rose-600 hover:!bg-rose-50 dark:!text-rose-400 dark:hover:!bg-rose-500/15"
                     >
                       Remove
                     </Button>
@@ -3105,7 +3103,7 @@ export default function Communication() {
             className="py-8"
           />
         )}
-      </Drawer>
+      </Modal>
 
       {/* Create workspace modal */}
       <Modal

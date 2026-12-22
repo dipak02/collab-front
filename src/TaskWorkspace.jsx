@@ -7,6 +7,7 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  Eye,
   GitBranch,
   GripVertical,
   ListChecks,
@@ -41,7 +42,6 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  Drawer,
   EmptyState,
   ErrorAlert,
   Field,
@@ -257,11 +257,16 @@ function ListView({ tasks, statuses, onOpen, onMove, busyId, ownerName, statusBy
                 <th>Start</th>
                 <th>Due</th>
                 <th className="text-right">Estimate</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {tasks.map((task) => (
-                <tr key={task.id} className="cursor-pointer" onClick={() => onOpen(task)}>
+                <tr
+                  key={task.id}
+                  className="cursor-pointer transition-colors hover:bg-surface-2/60"
+                  onClick={() => onOpen(task)}
+                >
                   <td>
                     <div className="flex items-center gap-2.5">
                       <span className="font-mono text-xs font-semibold text-primary">{task.task_code}</span>
@@ -278,6 +283,19 @@ function ListView({ tasks, statuses, onOpen, onMove, busyId, ownerName, statusBy
                     {task.due_date ? formatDate(task.due_date) : '—'}
                   </td>
                   <td className="whitespace-nowrap text-right tabular-nums text-xs">{formatMinutes(task.estimated_minutes ?? 0)}</td>
+                  <td className="whitespace-nowrap text-right">
+                    <Button
+                      size="sm"
+                      variant="soft"
+                      icon={Eye}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onOpen(task)
+                      }}
+                    >
+                      View
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -612,10 +630,10 @@ function CalendarView({ tasks, statuses, onOpen }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Task drawer section helper                                          */
+/* Task modal section helper                                           */
 /* ------------------------------------------------------------------ */
 
-function DrawerBlock({ icon: Icon, title, hint, action, children }) {
+function ModalBlock({ icon: Icon, title, hint, action, children }) {
   return (
     <section className="mt-6 rounded-xl border border-border bg-surface p-4 sm:p-5">
       <div className="mb-3 flex items-start justify-between gap-3">
@@ -653,7 +671,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
   const [creating, setCreating] = useState(false)
 
   const [selected, setSelected] = useState(null)
-  const [drawerLoading, setDrawerLoading] = useState(false)
+  const [detailLoading, setDetailLoading] = useState(false)
   const [comments, setComments] = useState([])
   const [checklists, setChecklists] = useState([])
   const [dependencies, setDependencies] = useState([])
@@ -764,7 +782,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
     setDependencies([])
     setActivity([])
     setTimeSummary(null)
-    setDrawerLoading(true)
+    setDetailLoading(true)
     Promise.allSettled([
       api.get(`/v1/tasks/${task.id}/comments/`),
       api.get('/v1/checklists/', { params: { task: task.id } }),
@@ -778,7 +796,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
       if (results[2].status === 'fulfilled') setDependencies(getList(results[2].value.data))
       if (results[3].status === 'fulfilled') setActivity(getList(results[3].value.data))
       if (results[4].status === 'fulfilled') setTimeSummary(unwrap(results[4].value.data))
-      setDrawerLoading(false)
+      setDetailLoading(false)
     })
   }
 
@@ -1260,17 +1278,22 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
         </Modal>
       ) : null}
 
-      {/* Task detail drawer */}
+      {/* Task detail modal */}
       {selected ? (
-        <Drawer
+        <Modal
           open
           onClose={closeTask}
           title={selected.task_code || 'Task details'}
           description={saving ? 'Saving changes…' : 'Changes to fields save automatically when you leave them.'}
-          width="max-w-2xl"
+          size="lg"
           footer={
             <>
-              <Button variant="ghost" icon={Archive} onClick={() => setArchiveOpen(true)} className="sm:mr-auto">
+              <Button
+                variant="secondary"
+                icon={Archive}
+                onClick={() => setArchiveOpen(true)}
+                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300 sm:mr-auto"
+              >
                 Archive task
               </Button>
               <Button variant="secondary" onClick={closeTask}>
@@ -1452,7 +1475,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
             />
           </div>
 
-          <DrawerBlock icon={ListChecks} title="Checklists" hint="Break the task into smaller steps and track completion.">
+          <ModalBlock icon={ListChecks} title="Checklists" hint="Break the task into smaller steps and track completion.">
             <form onSubmit={addChecklist} className="flex gap-2">
               <input
                 value={checklistTitle}
@@ -1466,7 +1489,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
               </Button>
             </form>
 
-            {drawerLoading ? (
+            {detailLoading ? (
               <div className="mt-4 space-y-3">
                 <Skeleton className="h-14 w-full" />
                 <Skeleton className="h-14 w-full" />
@@ -1524,9 +1547,9 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
             ) : (
               <p className="mt-3 text-sm text-muted">No checklists yet. Add one to track the steps needed to finish this task.</p>
             )}
-          </DrawerBlock>
+          </ModalBlock>
 
-          <DrawerBlock icon={MessageSquare} title="Discussion" hint="Keep decisions and updates next to the work.">
+          <ModalBlock icon={MessageSquare} title="Discussion" hint="Keep decisions and updates next to the work.">
             <form onSubmit={addComment} className="flex flex-col gap-2 sm:flex-row">
               <textarea
                 value={comment}
@@ -1540,7 +1563,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
                 Send
               </Button>
             </form>
-            {drawerLoading ? (
+            {detailLoading ? (
               <div className="mt-4 space-y-2">
                 <Skeleton className="h-12 w-full" />
                 <Skeleton className="h-12 w-3/4" />
@@ -1565,7 +1588,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
             ) : (
               <p className="mt-3 text-sm text-muted">No comments yet. Start the discussion.</p>
             )}
-          </DrawerBlock>
+          </ModalBlock>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
@@ -1573,7 +1596,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
                 <GitBranch size={16} className="text-primary" aria-hidden="true" />
                 Dependencies
               </h3>
-              {drawerLoading ? (
+              {detailLoading ? (
                 <div className="mt-3 space-y-2">
                   <Skeleton className="h-8 w-full" />
                   <Skeleton className="h-8 w-2/3" />
@@ -1691,7 +1714,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
               <Activity size={16} className="text-primary" aria-hidden="true" />
               Activity
             </h3>
-            {drawerLoading ? (
+            {detailLoading ? (
               <div className="mt-3 space-y-2">
                 <Skeleton className="h-8 w-full" />
                 <Skeleton className="h-8 w-3/4" />
@@ -1717,7 +1740,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
               <p className="mt-2 text-sm text-muted">Activity will appear here as the task changes.</p>
             )}
           </section>
-        </Drawer>
+        </Modal>
       ) : null}
 
       <ConfirmDialog
