@@ -560,6 +560,116 @@
   animation: slideInLeft 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Shared KPI cards: compact horizontal layout with a tone-coded icon medallion. */
+.td-kpi-card {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 6.25rem;
+  align-items: center;
+  gap: 0.85rem;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  padding: 1.15rem;
+  color: inherit;
+  text-align: left;
+  box-shadow: var(--shadow-soft);
+  transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.td-kpi-card:hover {
+  box-shadow: var(--shadow-lift);
+  transform: translateY(-1px);
+}
+
+.td-kpi-sales {
+  border-color: #ffe0c7;
+  background: linear-gradient(135deg, #ffeadb 0%, #fff6ef 55%, #fff 100%);
+}
+
+.td-kpi-orders {
+  border-color: #c9e7fb;
+  background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 55%, #fff 100%);
+}
+
+.td-kpi-served {
+  border-color: #bbf7d0;
+  background: linear-gradient(135deg, #dcfce7 0%, #f0fdf4 55%, #fff 100%);
+}
+
+.td-kpi-cancelled {
+  border-color: #fecdd3;
+  background: linear-gradient(135deg, #ffe4e6 0%, #fff1f2 55%, #fff 100%);
+}
+
+.td-kpi-icon-wrap,
+.td-kpi-icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+}
+
+.td-kpi-icon-wrap {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.td-kpi-sales .td-kpi-icon-wrap { background: rgba(255, 106, 0, 0.14); }
+.td-kpi-orders .td-kpi-icon-wrap { background: rgba(2, 132, 199, 0.12); }
+.td-kpi-served .td-kpi-icon-wrap { background: rgba(22, 163, 74, 0.12); }
+.td-kpi-cancelled .td-kpi-icon-wrap { background: rgba(225, 29, 72, 0.1); }
+
+.td-kpi-icon {
+  width: 2.1rem;
+  height: 2.1rem;
+  color: #fff;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.12);
+}
+
+.td-kpi-sales .td-kpi-icon { background: linear-gradient(135deg, #ff8a00, #ff6a00, #f04e0f); }
+.td-kpi-orders .td-kpi-icon { background: linear-gradient(135deg, #38bdf8, #0284c7); }
+.td-kpi-served .td-kpi-icon { background: linear-gradient(135deg, #22c55e, #16a34a); }
+.td-kpi-cancelled .td-kpi-icon { background: linear-gradient(135deg, #fb7185, #dc2626); }
+
+.td-kpi-body { position: relative; z-index: 1; min-width: 0; flex: 1; }
+.td-kpi-label { color: #475569; font-size: 0.75rem; font-weight: 600; }
+.td-kpi-value {
+  overflow: hidden;
+  margin-top: 0.15rem;
+  color: #0f172a;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.td-kpi-trend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin-top: 0.3rem; font-size: 0.68rem; font-weight: 700; }
+.td-kpi-trend-neutral { color: #c2410c; }
+.td-kpi-trend-note { color: #64748b; font-weight: 500; }
+.td-kpi-footer { display: block; margin-top: 0.75rem; }
+.td-kpi-interactive { cursor: pointer; font: inherit; }
+.td-kpi-selected { border-color: var(--color-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 18%, transparent), var(--shadow-soft); }
+.td-kpi-interactive:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+.dark .td-kpi-sales { border-color: rgba(255, 138, 0, 0.28); background: linear-gradient(135deg, #3b2617, #29232a 70%, #1e293b); }
+.dark .td-kpi-orders { border-color: rgba(56, 189, 248, 0.26); background: linear-gradient(135deg, #142f42, #202c3b 70%, #1e293b); }
+.dark .td-kpi-served { border-color: rgba(34, 197, 94, 0.26); background: linear-gradient(135deg, #173629, #202f34 70%, #1e293b); }
+.dark .td-kpi-cancelled { border-color: rgba(251, 113, 133, 0.26); background: linear-gradient(135deg, #3b202b, #2d2635 70%, #1e293b); }
+.dark .td-kpi-label { color: #cbd5e1; }
+.dark .td-kpi-value { color: #f8fafc; }
+.dark .td-kpi-trend-note { color: #94a3b8; }
+
+@media (max-width: 640px) {
+  .td-kpi-card { min-height: 5.75rem; gap: 0.7rem; padding: 0.95rem; border-radius: 16px; }
+  .td-kpi-icon-wrap { width: 2.5rem; height: 2.5rem; }
+  .td-kpi-icon { width: 1.9rem; height: 1.9rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

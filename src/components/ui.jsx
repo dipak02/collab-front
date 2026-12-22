@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { cloneElement, createElement, isValidElement, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AlertCircle,
@@ -401,51 +401,42 @@ export function Tabs({ items, value, onChange, variant = 'underline', className 
 /* KPI cards                                                           */
 /* ------------------------------------------------------------------ */
 
-const STAT_TONES = {
-  indigo: 'bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300',
-  blue: 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300',
-  sky: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300',
-  green: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
-  amber: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
-  orange: 'bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300',
-  rose: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
-  violet: 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300',
-  teal: 'bg-teal-50 text-teal-600 dark:bg-teal-500/15 dark:text-teal-300',
-  slate: 'bg-slate-100 text-slate-600 dark:bg-slate-700/60 dark:text-slate-200',
+const STAT_TONE_VARIANTS = {
+  brand: 'sales', info: 'orders', success: 'served', warning: 'sales', danger: 'cancelled',
+  indigo: 'sales', orange: 'sales', amber: 'sales',
+  blue: 'orders', sky: 'orders', violet: 'orders', slate: 'orders',
+  green: 'served', teal: 'served', rose: 'cancelled',
 }
 
-export function StatCard({ label, value, hint, icon: Icon, tone = 'indigo', loading = false, onClick, className = '', footer }) {
+export function StatCard({
+  label, title = label, value, hint, statusText, icon, tone = 'indigo', loading = false,
+  isAvailable = true, onClick, isSelected, ariaLabel, className = '', footer,
+}) {
+  const variant = STAT_TONE_VARIANTS[tone] || STAT_TONE_VARIANTS.indigo
+  const renderedIcon = isValidElement(icon)
+    ? cloneElement(icon, { size: 18, color: 'currentColor', 'aria-hidden': true })
+    : typeof icon === 'function' || (icon && typeof icon === 'object' && icon.$$typeof)
+      ? createElement(icon, { size: 18, color: 'currentColor', 'aria-hidden': true })
+      : icon
+  const detail = statusText || hint
   const content = (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <span className="text-sm font-medium text-muted">{label}</span>
-        {Icon ? (
-          <span className={cls('grid size-10 shrink-0 place-items-center rounded-lg', STAT_TONES[tone] || STAT_TONES.indigo)}>
-            <Icon size={19} aria-hidden="true" />
-          </span>
-        ) : null}
+      {renderedIcon ? <span className="td-kpi-icon-wrap"><span className="td-kpi-icon">{renderedIcon}</span></span> : null}
+      <div className="td-kpi-body">
+        <div className="td-kpi-label">{title}</div>
+        {loading ? <Skeleton className="mt-2 h-7 w-24" /> : <div className="td-kpi-value" style={!isAvailable ? { opacity: 0.55 } : undefined}>{value ?? '\u2014'}</div>}
+        {loading ? <Skeleton className="mt-2 h-3.5 w-32" /> : detail ? <span className="td-kpi-trend td-kpi-trend-neutral"><span className="td-kpi-trend-note">{detail}</span></span> : null}
+        {footer ? <div className="td-kpi-footer">{footer}</div> : null}
       </div>
-      {loading ? (
-        <Skeleton className="mt-3 h-8 w-24" />
-      ) : (
-        <div className="kpi-value mt-3">{value ?? '—'}</div>
-      )}
-      {loading ? <Skeleton className="mt-3 h-3.5 w-32" /> : hint ? <p className="mt-2 text-xs leading-5 text-muted">{hint}</p> : null}
-      {footer}
     </>
   )
-  const classes = cls('surface block p-5 text-left transition', onClick && 'hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-lift dark:hover:border-indigo-500/50', className)
+  const classes = cls('td-kpi-card', `td-kpi-${variant}`, onClick && 'td-kpi-interactive', isSelected && 'td-kpi-selected', className)
   if (onClick) {
-    return (
-      <button type="button" onClick={onClick} className={classes}>
-        {content}
-      </button>
-    )
+    return <button type="button" onClick={onClick} className={classes} aria-label={ariaLabel} aria-pressed={isSelected}>{content}</button>
   }
-  return <article className={classes}>{content}</article>
+  return <article className={classes} aria-label={ariaLabel}>{content}</article>
 }
 
-/* ------------------------------------------------------------------ */
 /* Theme                                                               */
 /* ------------------------------------------------------------------ */
 
