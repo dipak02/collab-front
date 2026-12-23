@@ -53,6 +53,7 @@ import {
   Skeleton,
   Spinner,
   StatCard,
+  StatusBadge,
   ThemeToggle,
   Toaster,
   toast,
@@ -835,8 +836,9 @@ function ClientLayout() {
   const [drafts, setDrafts] = useState({})
   const [commentBusy, setCommentBusy] = useState('')
   const clientSections = new Set(['dashboard', 'projects', 'tasks', 'milestones', 'profile'])
-  if (!clientSections.has(section)) return <Navigate to="/client/dashboard" replace />
+  const validSection = clientSections.has(section)
   useEffect(() => {
+    if (!validSection) return undefined
     let live = true
     setLoading(true)
     api.get('/v1/client/projects/')
@@ -844,7 +846,8 @@ function ClientLayout() {
       .catch((err) => { if (live) setError(errorMessage(err, 'Shared client projects could not be loaded.')) })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
-  }, [current?.id])
+  }, [current?.id, validSection])
+  if (!validSection) return <Navigate to="/client/dashboard" replace />
   const nav = [
     ['dashboard', 'Dashboard'], ['projects', 'Projects'], ['tasks', 'Shared tasks'], ['milestones', 'Milestones'], ['profile', 'My profile'],
   ]
@@ -1049,6 +1052,7 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
                     to={item.key === 'overview' ? basePath : `${basePath}/${item.key}`}
                     onClick={onNavigate}
                     onMouseEnter={() => preloadSection(item.key, portal)}
+                    onPointerEnter={() => preloadSection(item.key, portal)}
                     onFocus={() => preloadSection(item.key, portal)}
                     aria-current={active ? 'page' : undefined}
                     className={cls(

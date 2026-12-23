@@ -9,6 +9,16 @@ const api = axios.create({
 let accessToken = null
 let currentOrganizationId = null
 let refreshPromise = null
+const inflightGets = new Map()
+
+function stableKey(value) {
+  if (value == null || typeof value !== 'object') return String(value)
+  if (Array.isArray(value)) return `[${value.map(stableKey).join(',')}]`
+  return `{${Object.keys(value)
+    .sort()
+    .map((key) => `${key}:${stableKey(value[key])}`)
+    .join(',')}}`
+}
 
 export function setAccessToken(token) { accessToken = token }
 export function getAccessToken() { return accessToken }
@@ -44,5 +54,25 @@ api.interceptors.response.use((response) => response, async (error) => {
     throw refreshError
   }
 })
+
+/* Collapse duplicate concurrent GETs (StrictMode double effects, repeated focus
+   refreshes) into a single network request. The entry clears as soon as it settles. */
+const rawGet = api.get.bind(api)
+api.get = (url, config = {}) => {
+  const method = String(config.method || 'get').toLowerCase()
+  if (method !== 'get' || config.signal || config.dedupe === false || config.responseType === 'blob') {
+    return rawGet(url, config)
+  }
+  const key = `${currentOrganizationId || ''}|${accessToken || ''}|${url}|${stableKey(config.params)}`
+  const existing = inflightGets.get(key)
+  if (existing) return existing
+  const request = rawGet(url, config)
+  inflightGets.set(key, request)
+  const cleanup = () => {
+    if (inflightGets.get(key) === request) inflightGets.delete(key)
+  }
+  request.then(cleanup, cleanup)
+  return request
+}
 
 export default api

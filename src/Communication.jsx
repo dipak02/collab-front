@@ -195,7 +195,7 @@ function ChatAvatar({ name, src, variant = 'direct', size = 'md', className = ''
   const radius = variant === 'direct' ? 'rounded-full' : 'rounded-[13px]'
   const iconSize = size === 'xs' ? 12 : size === 'sm' ? 15 : size === 'lg' ? 20 : 18
   if (src) {
-    return <img src={src} alt="" className={cls(dims, radius, 'shrink-0 object-cover', className)} />
+    return <img src={src} alt="" loading="lazy" decoding="async" className={cls(dims, radius, 'shrink-0 object-cover', className)} />
   }
   const background = toneFor(`${variant}-${name || ''}`)
   return (
@@ -666,20 +666,15 @@ export default function Communication() {
         if (stillThere) keep = { kind: current.kind, id: current.id }
       }
       if (!keep) {
-        const build = (kind, raw) => buildChatItem(kind, raw)
-        const sortedChannels = nextChannels.map((raw) => build('channel', raw)).sort(compareChatItems)
-        const sortedGroups = nextConversations
-          .filter((raw) => raw.conversation_type === 'group')
-          .map((raw) => build('conversation', raw))
-          .sort(compareChatItems)
-        const sortedDirects = nextConversations
-          .filter((raw) => raw.conversation_type !== 'group')
-          .map((raw) => build('conversation', raw))
-          .sort(compareChatItems)
-        const joinedChannel = sortedChannels.find((item) => item.raw.is_member !== false)
-        const pickItem =
-          joinedChannel || sortedChannels[0] || sortedGroups[0] || sortedDirects[0] || null
-        if (pickItem) keep = { kind: pickItem.kind, id: pickItem.id }
+        /* Pick the initial chat from raw payloads so this loader never depends on
+           derived chat items (which change when member profiles resolve). */
+        const pickChannel =
+          nextChannels.find((item) => item.is_member !== false) || nextChannels[0] || null
+        const pickGroup = nextConversations.find((item) => item.conversation_type === 'group') || null
+        const pickDirect = nextConversations.find((item) => item.conversation_type !== 'group') || null
+        if (pickChannel) keep = { kind: 'channel', id: pickChannel.id }
+        else if (pickGroup) keep = { kind: 'conversation', id: pickGroup.id }
+        else if (pickDirect) keep = { kind: 'conversation', id: pickDirect.id }
       }
 
       if (keep) {
@@ -716,7 +711,7 @@ export default function Communication() {
     } finally {
       if (destinationsSeqRef.current === seq) setDestinationsLoading(false)
     }
-  }, [buildChatItem])
+  }, [])
 
   /* ----------------------------- Effects ----------------------------- */
 
@@ -726,7 +721,8 @@ export default function Communication() {
       const el = rootRef.current
       if (!el) return
       const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY)
-      setBoxHeight(Math.max(360, Math.round(window.innerHeight - top)))
+      const next = Math.max(360, Math.round(window.innerHeight - top))
+      setBoxHeight((previous) => (previous === next ? previous : next))
     }
     measure()
     window.addEventListener('resize', measure)
@@ -803,26 +799,50 @@ export default function Communication() {
     }
   }, [workspaceId, loadDestinations])
 
-  /* Resolve the other participant of each direct conversation for titles/avatars. */
+  /* Resolve direct-chat sidebar details after the active chat has started loading.
+     These are background requests and should not compete with the first transcript. */
   useEffect(() => {
-    if (!workspaceId || !conversations.length) return
-    conversations.forEach((conversation) => {
-      if (conversation.conversation_type === 'group') return
-      const key = String(conversation.id)
-      if (convMembersRef.current[key] || convMembersPendingRef.current.has(key)) return
-      convMembersPendingRef.current.add(key)
-      api
-        .get(`/v1/conversations/${key}/members/`)
-        .then(({ data }) => {
-          if (!sameId(workspaceIdRef.current, workspaceId)) return
-          const list = getList(data)
-          setConvMembers((prev) => ({ ...prev, [key]: list }))
-        })
-        .catch(() => {})
-        .finally(() => {
-          convMembersPendingRef.current.delete(key)
-        })
-    })
+    if (!workspaceId || !conversations.length) return undefined
+    let cancelled = false
+    const schedule = () => {
+      if (cancelled || !sameId(workspaceIdRef.current, workspaceId)) return
+      const activeConversationId =
+        activeRef.current?.kind === 'conversation' ? String(activeRef.current.id) : ''
+      const pending = conversations
+        .filter((conversation) => conversation.conversation_type !== 'group')
+        .map((conversation) => String(conversation.id))
+        .filter(
+          (key) =>
+            key !== activeConversationId &&
+            !convMembersRef.current[key] &&
+            !convMembersPendingRef.current.has(key),
+        )
+
+      pending.forEach((key) => {
+        convMembersPendingRef.current.add(key)
+        api
+          .get(`/v1/conversations/${key}/members/`)
+          .then(({ data }) => {
+            if (!cancelled && sameId(workspaceIdRef.current, workspaceId)) {
+              const list = getList(data)
+              setConvMembers((prev) => (prev[key] ? prev : { ...prev, [key]: list }))
+            }
+          })
+          .catch(() => {})
+          .finally(() => convMembersPendingRef.current.delete(key))
+      })
+    }
+
+    const idleId =
+      typeof window.requestIdleCallback === 'function'
+        ? window.requestIdleCallback(schedule, { timeout: 1800 })
+        : null
+    const timerId = idleId === null ? window.setTimeout(schedule, 1200) : null
+    return () => {
+      cancelled = true
+      if (idleId !== null) window.cancelIdleCallback?.(idleId)
+      if (timerId !== null) window.clearTimeout(timerId)
+    }
   }, [conversations, workspaceId])
 
   /* Close header popovers on outside click. */
@@ -1067,26 +1087,46 @@ export default function Communication() {
     }
   }, [destKey])
 
-  /* Fetch shared images as authenticated blobs. */
+  /* Fetch shared images as authenticated blobs, a few at a time. */
   useEffect(() => {
-    if (!destKey || shareables.key !== destKey) return
-    const images = shareables.media.filter((item) => item.is_image && item.download_url)
-    images.forEach((item) => {
-      const key = String(item.id)
-      if (mediaBlobsRef.current.has(key)) return
+    if (!destKey || shareables.key !== destKey) return undefined
+    const queue = shareables.media
+      .filter((item) => item.is_image && item.download_url)
+      .map((item) => ({ key: String(item.id), url: item.download_url }))
+      .filter(({ key }) => !mediaBlobsRef.current.has(key))
+    if (!queue.length) return undefined
+
+    let cancelled = false
+    let index = 0
+    const worker = () => {
+      if (cancelled || index >= queue.length) return
+      const { key, url } = queue[index]
+      index += 1
       mediaBlobsRef.current.set(key, null)
       api
-        .get(item.download_url, { responseType: 'blob' })
+        .get(url, { responseType: 'blob' })
         .then(({ data }) => {
-          if (mediaBlobsRef.current.get(key) !== null) return
-          const url = URL.createObjectURL(data)
-          mediaBlobsRef.current.set(key, url)
-          setMediaBlobs((prev) => ({ ...prev, [key]: url }))
+          if (cancelled || mediaBlobsRef.current.get(key) !== null) return
+          const objectUrl = URL.createObjectURL(data)
+          mediaBlobsRef.current.set(key, objectUrl)
+          setMediaBlobs((prev) => ({ ...prev, [key]: objectUrl }))
         })
         .catch(() => {
           if (mediaBlobsRef.current.get(key) === null) mediaBlobsRef.current.delete(key)
         })
-    })
+        .finally(() => {
+          if (!cancelled) worker()
+        })
+    }
+    const workers = Math.min(4, queue.length)
+    for (let workerIndex = 0; workerIndex < workers; workerIndex += 1) worker()
+
+    return () => {
+      cancelled = true
+      queue.forEach(({ key }) => {
+        if (mediaBlobsRef.current.get(key) === null) mediaBlobsRef.current.delete(key)
+      })
+    }
   }, [shareables, destKey])
 
   /* Debounced workspace-wide message search. */
