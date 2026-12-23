@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Clock,
   Download,
+  EllipsisVertical,
   ExternalLink,
   FileText,
   Globe,
@@ -21,7 +22,6 @@ import {
   Menu,
   MessageCircle,
   MessagesSquare,
-  PanelRightOpen,
   Pencil,
   Pin,
   Plus,
@@ -293,6 +293,7 @@ export default function Communication() {
   const { current: organization, ready: organizationReady } = useOrganization()
   const orgId = organization?.id ?? null
   const userId = user?.id ?? null
+  const isOrganizationOwner = organization?.role_slug === 'owner'
 
   /* ----------------------------- State ----------------------------- */
 
@@ -2069,6 +2070,10 @@ export default function Communication() {
   }
 
   const openNewChat = (tab = 'direct') => {
+    if (tab === 'group' && !isOrganizationOwner) {
+      toast.error('Only the organization owner can create groups.')
+      return
+    }
     if (!workspaceIdRef.current) {
       toast.error('Create a workspace first.')
       return
@@ -2091,6 +2096,7 @@ export default function Communication() {
 
   const switchNewChatTab = (tab) => {
     if (newChatSaving || tab === newChatTab) return
+    if (tab === 'group' && !isOrganizationOwner) return
     setNewChatTab(tab)
     setNewChatSelected([])
     setNewChatError('')
@@ -2109,6 +2115,10 @@ export default function Communication() {
     const wsId = workspaceIdRef.current
     if (!wsId || newChatSaving) return
     setNewChatError('')
+    if (newChatTab === 'group' && !isOrganizationOwner) {
+      setNewChatError('Only the organization owner can create groups.')
+      return
+    }
     if (newChatTab === 'direct') {
       if (newChatSelected.length !== 1) {
         setNewChatError('Choose a person to message.')
@@ -2299,14 +2309,16 @@ export default function Communication() {
             <div>
               <div className="mb-2 flex items-center justify-between px-2">
                 <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]">Group</h2>
-                <button
-                  type="button"
-                  onClick={() => openNewChat('group')}
-                  className="grid size-6 place-items-center rounded-full text-[#A3A3A3] transition hover:bg-[#FFF4EC] hover:text-[#F37A24]"
-                  aria-label="New group or channel"
-                >
-                  <Plus size={15} />
-                </button>
+                {isOrganizationOwner ? (
+                  <button
+                    type="button"
+                    onClick={() => openNewChat('group')}
+                    className="grid size-6 place-items-center rounded-full text-[#A3A3A3] transition hover:bg-[#FFF4EC] hover:text-[#F37A24]"
+                    aria-label="New group"
+                  >
+                    <Plus size={15} />
+                  </button>
+                ) : null}
               </div>
               {groupChats.length ? (
                 <div className="space-y-0.5">{groupChats.map(renderChatItem)}</div>
@@ -2575,7 +2587,7 @@ export default function Communication() {
     )
   }
 
-  const renderDetails = () => {
+  const renderDetails = ({ showClose = false } = {}) => {
     if (!activeDest) return null
     const avatarVariant = activeItem?.avatarKind || (activeChannel ? 'channel' : isDirectActive ? 'direct' : 'group')
     const openNotes = sortedNotes.filter((note) => !note.completed).length
@@ -2592,6 +2604,16 @@ export default function Communication() {
             <h2 className="truncate text-[16px] font-semibold leading-tight text-[#1F1F1F]">{activeTitle}</h2>
             <p className="mt-1 text-[12px] text-[#8A8A8A]">{destSubtitle}</p>
           </div>
+          {showClose ? (
+            <button
+              type="button"
+              onClick={() => setDetailsOpen(false)}
+              aria-label="Close details"
+              className="-mr-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-full text-[#6B6B6B] transition hover:bg-[#F6F6F6]"
+            >
+              <X size={17} />
+            </button>
+          ) : null}
         </div>
 
         {showDescription ? (
@@ -3290,11 +3312,18 @@ export default function Communication() {
           </div>
           <button
             type="button"
-            onClick={() => setDetailsOpen(true)}
-            className="grid size-9 shrink-0 place-items-center rounded-full text-[#5C5C5C] transition hover:bg-[#F6F6F6] xl:hidden"
-            aria-label="Open chat details"
+            onClick={() => setDetailsOpen((open) => !open)}
+            className={cls(
+              'grid size-9 shrink-0 place-items-center rounded-full transition',
+              detailsOpen
+                ? 'bg-[#FFF4EC] text-[#F37A24]'
+                : 'text-[#5C5C5C] hover:bg-[#F6F6F6]',
+            )}
+            aria-label={detailsOpen ? 'Close chat details' : 'Open chat details'}
+            aria-expanded={detailsOpen}
+            title="Chat details"
           >
-            <PanelRightOpen size={18} />
+            <EllipsisVertical size={18} />
           </button>
         </div>
 
@@ -3519,7 +3548,7 @@ export default function Communication() {
 
   const newChatTabs = [
     { key: 'direct', label: 'Direct', icon: MessageCircle },
-    { key: 'group', label: 'Group', icon: Users },
+    ...(isOrganizationOwner ? [{ key: 'group', label: 'Group', icon: Users }] : []),
     { key: 'channel', label: 'Channel', icon: Hash },
   ]
   const fieldClass =
@@ -3593,9 +3622,9 @@ export default function Communication() {
             {renderSidebar()}
           </aside>
           <main className="flex min-h-0 min-w-0 flex-1 flex-col">{renderCenter()}</main>
-          {activeDest ? (
+          {activeDest && detailsOpen ? (
             <aside className="hidden min-h-0 w-[300px] shrink-0 overflow-y-auto border-l border-[#EFEFEF] bg-white xl:block">
-              {renderDetails()}
+              {renderDetails({ showClose: true })}
             </aside>
           ) : null}
         </div>
@@ -3762,7 +3791,9 @@ export default function Communication() {
             <div>
               <h2 className="text-[16px] font-semibold text-[#1F1F1F]">New Chat</h2>
               <p className="mt-1 text-[12.5px] text-[#8A8A8A]">
-                Start a direct message, create a group, or open a channel.
+                {isOrganizationOwner
+                  ? 'Start a direct message, create a group, or open a channel.'
+                  : 'Start a direct message or open a channel.'}
               </p>
             </div>
             <button

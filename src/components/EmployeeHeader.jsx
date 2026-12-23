@@ -1,10 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useEffect, useRef } from 'react'
-import { Bell, LogOut, Moon, Settings, Sun } from 'lucide-react'
+import { LogOut, Moon, Settings, Sun } from 'lucide-react'
 import { cls, displayName } from '../lib/format'
 import { useAuth } from '../context/AuthContext'
 import { useOrganization } from '../context/OrganizationContext'
 import { Avatar, useTheme } from './ui'
+import NotificationBell from './NotificationBell'
 
 export const EMPLOYEE_NAV_ITEMS = [
   { key: 'overview', label: 'Dashboard' },
@@ -22,7 +23,7 @@ export function employeeSectionPath(key) {
   return key === 'overview' ? '/employee/dashboard' : `/employee/${key}`
 }
 
-export default function EmployeeHeader({ section = 'overview', badge = 0, className = '' }) {
+export default function EmployeeHeader({ section = 'overview', className = '' }) {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
   const { organizations, current, switchOrganization } = useOrganization()
@@ -100,21 +101,11 @@ export default function EmployeeHeader({ section = 'overview', badge = 0, classN
           </div>
         </details>
 
-        {/* Notifications / communication */}
-        <button
-          type="button"
-          onClick={() => navigate('/employee/communication')}
-          title="Open team communication"
-          aria-label="Open team communication"
-          className="relative flex size-10 items-center justify-center rounded-full border border-white bg-white/95 text-[#23252f] shadow-[0_4px_15px_rgba(0,0,0,0.03)] transition hover:bg-white"
-        >
-          <Bell className="size-[18px]" />
-          {badge > 0 ? (
-            <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-[#432c85] text-[10px] font-bold text-white">
-              {badge > 9 ? '9+' : badge}
-            </span>
-          ) : null}
-        </button>
+        {/* Notifications */}
+        <NotificationBell
+          portal="employee"
+          buttonClassName="relative flex size-10 items-center justify-center rounded-full border border-white bg-white/95 text-[#23252f] shadow-[0_4px_15px_rgba(0,0,0,0.03)] transition hover:bg-white"
+        />
 
         {/* User menu */}
         <details ref={menuRef} className="group relative">

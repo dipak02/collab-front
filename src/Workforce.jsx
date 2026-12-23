@@ -399,11 +399,11 @@ function DetailLoader() {
 /* Employees                                                           */
 /* ------------------------------------------------------------------ */
 
-function EmployeeFormModal({ onClose, onCreated }) {
+function EmployeeFormModal({ onClose, onCreated, initialAccountType = 'employee' }) {
   const [departments, setDepartments] = useState([])
   const [employees, setEmployees] = useState([])
   const [form, setForm] = useState({
-    account_type: 'employee',
+    account_type: initialAccountType,
     email: '',
     first_name: '',
     last_name: '',
@@ -806,6 +806,290 @@ function EmployeesPage() {
         />
       ) : null}
       {selected ? <EmployeeViewModal key={selected.id} employee={selected} onClose={() => setSelected(null)} /> : null}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Clients                                                              */
+/* ------------------------------------------------------------------ */
+
+function ClientViewModal({ client, onClose }) {
+  const projects = Array.isArray(client.projects) ? client.projects : []
+  const email = client.email || ''
+
+  const copyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(email)
+      toast.success('Email copied to clipboard.')
+    } catch {
+      toast.error('Could not copy the email address.')
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Client details"
+      description={client.name ? `Client account · ${client.name}` : 'Client account'}
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+          {email ? (
+            <Button icon={Copy} onClick={copyEmail}>
+              Copy email
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      <div className="flex items-start gap-4">
+        <Avatar name={displayName(client)} src={client.avatar} size="xl" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-semibold tracking-tight text-heading">{displayName(client)}</h2>
+          <p className="mt-0.5 truncate text-sm text-muted">{email || 'No email address'}</p>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <StatusBadge status={client.status} />
+            {client.account_status ? <Badge tone="slate">{humanize(client.account_status)}</Badge> : null}
+            <Badge tone="indigo">
+              {projects.length} shared {projects.length === 1 ? 'project' : 'projects'}
+            </Badge>
+          </div>
+        </div>
+      </div>
+
+      <DetailSection title="Client details">
+        <DetailList
+          items={[
+            ['Email', email],
+            ['Phone', client.phone_number],
+            ['Account status', humanize(client.account_status)],
+            ['Membership status', humanize(client.status)],
+            ['Joined', formatDate(client.joined_at || client.created_at)],
+            ['Last sign-in', formatDateTime(client.last_login)],
+            ['Shared projects', String(projects.length)],
+          ]}
+        />
+      </DetailSection>
+
+      <DetailSection title="Project access">
+        {projects.length ? (
+          <div className="space-y-3">
+            {projects.map((project) => (
+              <div key={project.id || project.project_id} className="rounded-xl border border-border p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-heading">{project.project_name}</span>
+                  <StatusBadge status={project.project_status} />
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {project.can_view_details ? <Badge tone="indigo">View details</Badge> : null}
+                  {project.can_view_progress ? <Badge tone="blue">View progress</Badge> : null}
+                  {project.can_comment ? <Badge tone="green">Comment</Badge> : null}
+                  {project.can_upload ? <Badge tone="amber">Upload files</Badge> : null}
+                  {!project.can_view_details && !project.can_view_progress && !project.can_comment && !project.can_upload ? (
+                    <Badge tone="slate">No extra access</Badge>
+                  ) : null}
+                </div>
+                <p className="mt-2.5 text-xs text-muted">
+                  Shared tasks: {project.shared_task_count ?? 0} · Milestones: {project.shared_milestone_count ?? 0} ·
+                  Documents: {project.shared_document_count ?? 0}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">No projects are shared with this client yet.</p>
+        )}
+      </DetailSection>
+
+      <p className="mt-6 flex items-start gap-2 text-xs leading-5 text-muted">
+        <ShieldCheck size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+        Clients only see projects and resources explicitly shared with their account.
+      </p>
+    </Modal>
+  )
+}
+
+function ClientsPage() {
+  const { rows, loading, error, load } = useCollection('/v1/clients/')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [selected, setSelected] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const statusOptions = useMemo(
+    () => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })),
+    [rows],
+  )
+  const filtered = useMemo(
+    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
+    [rows, status, query],
+  )
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load({ silent: true })
+    setRefreshing(false)
+  }
+
+  const columns = [
+    {
+      key: 'client',
+      label: 'Client',
+      render: (row) => (
+        <div className="flex items-center gap-3">
+          <Avatar name={displayName(row)} src={row.avatar} />
+          <div className="min-w-0">
+            <div className="font-medium text-heading">{displayName(row)}</div>
+            <div className="max-w-[240px] truncate text-xs text-muted">{row.email || '—'}</div>
+          </div>
+        </div>
+      ),
+    },
+    { key: 'phone_number', label: 'Phone', render: (row) => row.phone_number || <span className="text-muted">—</span> },
+    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+    {
+      key: 'project_count',
+      label: 'Shared projects',
+      render: (row) => (
+        <span className="text-heading">
+          {row.project_count ?? (Array.isArray(row.projects) ? row.projects.length : 0)}
+        </span>
+      ),
+    },
+    {
+      key: 'joined_at',
+      label: 'Joined',
+      render: (row) => <span className="text-muted">{formatDate(row.joined_at || row.created_at)}</span>,
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      className: 'text-right',
+      cellClassName: 'text-right',
+      render: (row) => (
+        <Button
+          size="sm"
+          variant="soft"
+          icon={Eye}
+          onClick={(event) => {
+            event.stopPropagation()
+            setSelected(row)
+          }}
+        >
+          View
+        </Button>
+      ),
+    },
+  ]
+
+  const renderCard = (row) => (
+    <article className="surface p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar name={displayName(row)} src={row.avatar} />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-heading">{displayName(row)}</div>
+            <div className="truncate text-xs text-muted">{row.email || '—'}</div>
+          </div>
+        </div>
+        <StatusBadge status={row.status} />
+      </div>
+      <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <dt className="text-muted">Phone</dt>
+          <dd className="mt-0.5 font-medium text-heading">{row.phone_number || '—'}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Shared projects</dt>
+          <dd className="mt-0.5 font-medium text-heading">
+            {row.project_count ?? (Array.isArray(row.projects) ? row.projects.length : 0)}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted">Joined</dt>
+          <dd className="mt-0.5 font-medium text-heading">{formatDate(row.joined_at || row.created_at)}</dd>
+        </div>
+      </dl>
+      <div className="mt-4 flex justify-end border-t border-border pt-3">
+        <Button size="sm" variant="soft" icon={Eye} onClick={() => setSelected(row)}>
+          View details
+        </Button>
+      </div>
+    </article>
+  )
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        eyebrow="People"
+        title="Clients"
+        description="View client accounts and the projects your organization has shared with them."
+        actions={
+          <Button icon={UserPlus} onClick={() => setCreateOpen(true)}>
+            Add client
+          </Button>
+        }
+      />
+      <CollectionToolbar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search clients…"
+        status={status}
+        onStatusChange={setStatus}
+        statusOptions={statusOptions}
+        count={filtered.length}
+        total={rows.length}
+        onRefresh={refresh}
+        refreshing={refreshing}
+      />
+      <CollectionView
+        loading={loading}
+        error={error}
+        onRetry={() => load()}
+        rows={filtered}
+        columns={columns}
+        renderCard={renderCard}
+        onRowClick={setSelected}
+        empty={{
+          icon: UserCheck,
+          title: rows.length ? 'No matching clients' : 'No client accounts yet',
+          description: rows.length
+            ? 'Try a different search term or clear the status filter.'
+            : 'Create a client account to share projects and updates with external collaborators.',
+          action: rows.length ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQuery('')
+                setStatus('')
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button icon={UserPlus} onClick={() => setCreateOpen(true)}>
+              Add client
+            </Button>
+          ),
+        }}
+      />
+      {createOpen ? (
+        <EmployeeFormModal
+          initialAccountType="client"
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            load({ silent: true })
+          }}
+        />
+      ) : null}
+      {selected ? <ClientViewModal key={selected.id} client={selected} onClose={() => setSelected(null)} /> : null}
     </div>
   )
 }
@@ -3343,6 +3627,7 @@ function Overview({ user }) {
 export default function Workforce({ section = 'overview', user }) {
   if (section === 'overview') return <Overview user={user} />
   if (section === 'employees') return <EmployeesPage />
+  if (section === 'clients') return <ClientsPage />
   if (section === 'departments') return <DepartmentsPage />
   if (section === 'teams') return <TeamsPage />
   if (section === 'schedules') return <SchedulesPage />

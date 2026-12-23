@@ -76,6 +76,14 @@ const EXPENSE_STATUSES = ['draft', 'pending', 'approved', 'rejected', 'voided']
 const PRIORITY_TONES = { low: 'slate', medium: 'blue', high: 'orange', critical: 'rose', urgent: 'rose' }
 const TASK_VIEWS = { kanban: 'Kanban', list: 'List', gantt: 'Gantt', calendar: 'Calendar' }
 
+function projectTeamId(project) {
+  const assigned = project?.assigned_team ?? project?.assigned_team_id ?? project?.team_id
+  if (assigned && typeof assigned === 'object') return assigned.id ?? assigned.team_id ?? ''
+  if (assigned != null && assigned !== '') return assigned
+  const link = project?.team_assignments?.[0]
+  return link?.team_id ?? link?.team?.id ?? ''
+}
+
 function TabPanelLoading({ label = 'Loading project section…' }) {
   return (
     <div className="surface flex items-center gap-3 p-6 text-sm text-muted" role="status" aria-live="polite">
@@ -1769,6 +1777,7 @@ export default function Projects() {
   const [tab, setTab] = useState('overview')
   const [refreshKey, setRefreshKey] = useState(0)
   const [statusBusy, setStatusBusy] = useState(false)
+  const [teamBusy, setTeamBusy] = useState(false)
   const [employees, setEmployees] = useState([])
   const [teams, setTeams] = useState([])
 
@@ -1916,6 +1925,24 @@ export default function Projects() {
       toast.error(errorMessage(err, 'Project status could not be changed.'))
     } finally {
       setStatusBusy(false)
+    }
+  }
+
+  const changeProjectTeam = async (teamId) => {
+    if (!project || !teamId || String(teamId) === String(projectTeamId(project)) || teamBusy) return
+    setTeamBusy(true)
+    try {
+      const { data } = await api.patch(`/v1/projects/${project.id}/`, { assigned_team: teamId })
+      const updated = unwrap(data)
+      const updatedProject = updated?.project || updated || {}
+      const nextProject = { ...project, ...updatedProject, assigned_team: updatedProject.assigned_team ?? teamId }
+      setDetail((current) => (current ? { ...current, project: { ...current.project, ...nextProject } } : current))
+      setProjects((current) => current.map((item) => (String(item.id) === String(project.id) ? { ...item, ...nextProject } : item)))
+      toast.success('Project team updated.')
+    } catch (err) {
+      toast.error(errorMessage(err, 'Project team could not be updated.'))
+    } finally {
+      setTeamBusy(false)
     }
   }
 
@@ -2347,9 +2374,29 @@ export default function Projects() {
                 </div>
                 <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Team</dt>
-                  <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium text-heading">
-                    <Users size={15} className="shrink-0 text-muted" aria-hidden="true" />
-                    <span className="truncate tabular-nums">
+                  <dd className="mt-1.5 flex flex-col items-start gap-2 text-sm font-medium text-heading">
+                    {canManageProjects ? (
+                      <label className="flex w-full items-center gap-2">
+                        <Users size={15} className="shrink-0 text-muted" aria-hidden="true" />
+                        <select
+                          aria-label="Project team assignment"
+                          className="select h-9 min-w-0 flex-1 px-2.5 text-xs"
+                          value={projectTeamId(project)}
+                          disabled={teamBusy || !teams.length}
+                          onChange={(event) => changeProjectTeam(event.target.value)}
+                        >
+                          <option value="">No team assigned</option>
+                          {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+                        </select>
+                        {teamBusy ? <Spinner className="size-4 shrink-0" /> : null}
+                      </label>
+                    ) : (
+                      <span className="flex items-center gap-2">
+                        <Users size={15} className="shrink-0 text-muted" aria-hidden="true" />
+                        {teams.find((team) => String(team.id) === String(projectTeamId(project)))?.name || 'No team assigned'}
+                      </span>
+                    )}
+                    <span className="pl-[23px] text-xs font-normal text-muted">
                       {project.members?.length || 0} {(project.members?.length || 0) === 1 ? 'member' : 'members'}
                       {project.team_assignments?.length ? ` · ${project.team_assignments.length} ${project.team_assignments.length === 1 ? 'team' : 'teams'}` : ''}
                     </span>

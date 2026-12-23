@@ -29,6 +29,7 @@ import {
   ShieldCheck,
   Send,
   Sparkles,
+  UserCheck,
   Users,
   UsersRound,
   X,
@@ -60,6 +61,7 @@ import {
   useTheme,
 } from './components/ui'
 import EmployeeHeader, { EMPLOYEE_GRADIENT } from './components/EmployeeHeader'
+import NotificationBell from './components/NotificationBell'
 /* Heavy feature modules are code-split and fetched only when first needed. */
 const Workforce = lazyWithPreload(() => import('./Workforce'))
 const EmployeeDashboard = lazyWithPreload(() => import('./EmployeeDashboard'))
@@ -898,6 +900,9 @@ function ClientLayout() {
       <Button variant="ghost" size="sm" onClick={signOut} className="mx-4 mb-4 text-slate-200 hover:bg-sidebar-hover hover:text-white">Sign out</Button>
     </aside>
     <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:ml-64 lg:px-10">
+      <div className="mb-3 flex justify-end">
+        <NotificationBell portal="client" />
+      </div>
       <PageHeader eyebrow={current?.name || 'Client portal'} title={section === 'dashboard' ? `Welcome, ${user?.first_name || 'there'}` : humanize(section)} description="Only projects and resources explicitly shared with your client account appear here." />
       {error ? <ErrorAlert message={error} /> : null}
       {section === 'profile' ? <ProfilePage /> : loading ? <WorkspaceLoading /> : !shownProjects.length ? <div className="surface p-8 text-center"><h2 className="text-lg font-semibold text-heading">No shared {section === 'tasks' ? 'tasks' : section === 'milestones' ? 'milestones' : 'projects'} yet</h2><p className="mt-2 text-sm text-muted">An organization member must explicitly share project access with your account.</p></div> : <div className="grid gap-4 lg:grid-cols-2">{shownProjects.map(project => <article key={project.id} className="surface p-5"><div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold text-heading">{project.name}</h2><StatusBadge status={project.status} /></div>{project.can_view_details && project.description ? <p className="mt-3 text-sm leading-6 text-muted">{project.description}</p> : null}{project.can_view_details ? <p className="mt-3 text-xs text-muted">Deadline: {project.deadline || 'Not set'}</p> : null}{project.tasks?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><ul className="mt-2 space-y-3">{project.tasks.map(task => <li key={task.id} className="rounded-lg border border-border p-3"><div className="flex items-center justify-between gap-3 text-sm"><span className="text-body">{task.title}</span><span className="text-xs text-muted">{task.status__name} · {task.due_date || 'No due date'}</span></div>{project.can_comment ? <div className="mt-2 flex gap-2"><input className="input min-w-0 flex-1" aria-label={`Comment on ${task.title}`} value={drafts[task.id] || ''} onChange={event => setDrafts(current => ({ ...current, [task.id]: event.target.value }))} placeholder="Write a comment"/><Button size="sm" icon={Send} loading={commentBusy===task.id} disabled={!String(drafts[task.id]||'').trim()} onClick={() => sendComment(project,task)}>Send</Button></div> : null}</li>)}</ul></div> : null}{project.documents?.length || project.can_upload ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared documents</h3>{project.documents?.map(doc=><button key={doc.id} type="button" className="mt-2 block text-left text-sm text-primary hover:underline" onClick={() => downloadClientDocument(project, doc)}>{doc.title}</button>)}{project.can_upload ? <label className="mt-3 block text-xs text-muted">Upload a project file<input type="file" className="mt-2 block" onChange={event => uploadClientDocument(project, event.target.files?.[0])}/></label> : null}</div> : null}{project.milestones?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared milestones</h3>{project.milestones.map(milestone=><p key={milestone.id} className="mt-2 text-sm text-body">{milestone.name} · {milestone.status} · {milestone.deadline || 'No deadline'}</p>)}</div> : null}</article>)}</div>}
@@ -925,6 +930,7 @@ const NAV_GROUPS = [
     label: 'People',
     items: [
       { key: 'employees', label: 'Employees', icon: Users },
+      { key: 'clients', label: 'Clients', icon: UserCheck },
       { key: 'departments', label: 'Departments', icon: Building2 },
       { key: 'teams', label: 'Teams', icon: UsersRound },
       { key: 'org-chart', label: 'Organization chart', icon: Network },
@@ -950,6 +956,7 @@ SECTION_META.profile = { label: 'My profile', group: 'Account' }
 const WORKFORCE_SECTIONS = new Set([
   'overview',
   'employees',
+  'clients',
   'departments',
   'teams',
   'org-chart',
@@ -1417,6 +1424,7 @@ function AppShell({ portal = 'business' }) {
                 <div className="truncate text-xs text-muted">{meta.label}</div>
               </div>
               <div className="flex items-center gap-2">
+                <NotificationBell portal="business" />
                 <ThemeToggle theme={theme} onToggle={toggleTheme} className="-mr-1.5" />
                 <HeaderAccountMenu user={user} role={current?.role} basePath={basePath} onSignOut={signOut} />
               </div>
@@ -1434,6 +1442,7 @@ function AppShell({ portal = 'business' }) {
                 <span className="truncate text-muted">{meta.label}</span>
               </nav>
               <div className="flex shrink-0 items-center gap-2">
+                <NotificationBell portal="business" />
                 <ThemeToggle theme={theme} onToggle={toggleTheme} />
                 <span className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
                 <HeaderAccountMenu user={user} role={current?.role} basePath={basePath} onSignOut={signOut} />

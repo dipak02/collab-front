@@ -278,7 +278,7 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
       style={{ background: EMPLOYEE_GRADIENT }}
     >
       {/* ---------------- Top navigation header ---------------- */}
-      <EmployeeHeader section={section} badge={pendingLeave.length} className="mb-8" />
+      <EmployeeHeader section={section} className="mb-8" />
 
         {/* ---------------- Welcome & key metrics ---------------- */}
         <section className="mb-7">
