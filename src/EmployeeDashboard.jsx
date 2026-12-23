@@ -274,11 +274,13 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
 
   return (
     <div
-      className="relative min-h-dvh w-full overflow-hidden p-5 sm:p-7 md:p-9"
+      className="relative min-h-dvh w-full overflow-x-clip p-5 sm:p-7 md:p-9"
       style={{ background: EMPLOYEE_GRADIENT }}
     >
       {/* ---------------- Top navigation header ---------------- */}
-      <EmployeeHeader section={section} className="mb-8" />
+      <div className="sticky top-0 z-50 -mx-5 mb-8 border-b border-white/70 bg-white/75 px-5 py-4 shadow-[0_8px_24px_rgba(24,20,58,0.04)] backdrop-blur-xl sm:-mx-7 sm:px-7 md:-mx-9 md:px-9">
+        <EmployeeHeader section={section} />
+      </div>
 
         {/* ---------------- Welcome & key metrics ---------------- */}
         <section className="mb-7">

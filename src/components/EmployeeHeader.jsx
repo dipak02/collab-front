@@ -30,13 +30,17 @@ export default function EmployeeHeader({ section = 'overview', className = '' })
   const { theme, toggle: toggleTheme } = useTheme()
   const name = user?.username || displayName(user, 'Employee')
   const menuRef = useRef(null)
+  const settingsRef = useRef(null)
 
   useEffect(() => {
     const closeOnOutsideClick = (event) => {
       if (menuRef.current && !menuRef.current.contains(event.target)) menuRef.current.open = false
+      if (settingsRef.current && !settingsRef.current.contains(event.target)) settingsRef.current.open = false
     }
     const closeOnEscape = (event) => {
-      if (event.key === 'Escape' && menuRef.current) menuRef.current.open = false
+      if (event.key !== 'Escape') return
+      if (menuRef.current) menuRef.current.open = false
+      if (settingsRef.current) settingsRef.current.open = false
     }
     document.addEventListener('pointerdown', closeOnOutsideClick)
     document.addEventListener('keydown', closeOnEscape)
@@ -55,7 +59,7 @@ export default function EmployeeHeader({ section = 'overview', className = '' })
   }
 
   return (
-    <header className={cls('flex flex-wrap items-center justify-between gap-4', className)}>
+    <header className={cls('relative flex w-full flex-wrap items-center justify-between gap-3 sm:gap-4', className)}>
       {/* Brand */}
       <Link
         to="/employee/dashboard"
@@ -75,17 +79,18 @@ export default function EmployeeHeader({ section = 'overview', className = '' })
       </Link>
 
       {/* Right action controls (first row on small screens) */}
-      <div className="order-2 flex shrink-0 items-center gap-2.5 xl:order-3">
+      <div className="order-2 flex shrink-0 items-center gap-1.5 sm:gap-2.5 xl:order-3">
         {/* Settings */}
-        <details className="group relative">
+        <details ref={settingsRef} className="group relative">
           <summary
             className="flex cursor-pointer list-none items-center gap-2 rounded-full border border-white bg-white/95 px-4 py-2.5 text-[13.5px] font-medium text-[#23252f] shadow-[0_4px_15px_rgba(0,0,0,0.03)] transition hover:bg-white [&::-webkit-details-marker]:hidden"
+            aria-label="Settings menu"
             title="Settings"
           >
             <Settings className="size-4 text-[#3c3e49]" />
             <span className="hidden sm:inline">Settings</span>
           </summary>
-          <div className="absolute right-0 z-30 mt-2 w-56 rounded-2xl border border-white bg-white p-2 shadow-[0_18px_45px_rgba(24,20,58,0.16)]">
+          <div className="absolute right-0 z-50 mt-2 w-56 rounded-2xl border border-white bg-white p-2 shadow-[0_18px_45px_rgba(24,20,58,0.16)]">
             <button
               type="button"
               onClick={toggleTheme}
@@ -120,7 +125,7 @@ export default function EmployeeHeader({ section = 'overview', className = '' })
               {current?.role ? <span className="truncate text-[11px] text-[#5c5e6b]">{current.role}</span> : null}
             </span>
           </summary>
-          <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-white bg-white p-4 shadow-[0_18px_45px_rgba(24,20,58,0.16)]">
+          <div className="absolute right-0 z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-2xl border border-white bg-white p-4 shadow-[0_18px_45px_rgba(24,20,58,0.16)]">
             <div className="flex items-center gap-3">
               <Avatar name={name} src={user?.avatar} size="md" className="size-10 bg-gradient-to-br from-[#835af5] to-[#432c85] text-sm text-white" />
               <div className="min-w-0">
@@ -164,7 +169,7 @@ export default function EmployeeHeader({ section = 'overview', className = '' })
 
       {/* Pill navigation */}
       <nav
-        className="order-3 flex w-full items-center gap-1 overflow-x-auto rounded-full border border-white bg-white/95 p-1.5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] backdrop-blur-sm xl:order-2 xl:w-auto xl:overflow-visible"
+        className="hide-scrollbar order-3 flex w-full min-w-0 items-center gap-1 overflow-x-auto rounded-full border border-white bg-white/95 p-1.5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] backdrop-blur-sm xl:order-2 xl:w-auto xl:overflow-visible"
         aria-label="Employee navigation"
       >
         {EMPLOYEE_NAV_ITEMS.map((item) => {

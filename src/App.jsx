@@ -975,7 +975,7 @@ function preloadSection(section, portal = 'business') {
 }
 
 const EMPLOYEE_NAV_GROUPS = [
-  { label: 'My work', items: NAV_GROUPS[0].items.filter((item) => ['overview', 'projects', 'documents', 'communication'].includes(item.key)) },
+  { label: 'My work', items: NAV_GROUPS[0].items.filter((item) => ['overview', 'documents', 'communication'].includes(item.key)) },
   { label: 'My time', items: NAV_GROUPS[2].items.filter((item) => ['attendance', 'leave', 'availability'].includes(item.key)) },
 ]
 
@@ -1228,10 +1228,12 @@ function SectionNotFound() {
 function EmployeeSectionShell({ section, children }) {
   return (
     <div className="employee-portal min-h-dvh w-full">
-      <div className="relative w-full p-5 sm:p-7 md:p-9" style={{ background: EMPLOYEE_GRADIENT }}>
+      <div className="sticky top-0 z-50 w-full border-b border-white/70 bg-white/75 px-5 py-4 shadow-[0_8px_24px_rgba(24,20,58,0.04)] backdrop-blur-xl sm:px-7 md:px-9">
         <EmployeeHeader section={section} />
       </div>
-      {children}
+      <div className="relative w-full" style={{ background: EMPLOYEE_GRADIENT }}>
+        {children}
+      </div>
     </div>
   )
 }
