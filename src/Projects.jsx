@@ -245,7 +245,7 @@ function DetailSkeleton() {
 /* Overview                                                            */
 /* ------------------------------------------------------------------ */
 
-function OverviewTab({ detail }) {
+function OverviewTab({ detail, canViewFinancials = true }) {
   const { project, milestones, tasks, budget } = detail
   const currency = project.currency || 'USD'
   const taskProgress = tasks?.progress_percent
@@ -261,7 +261,7 @@ function OverviewTab({ detail }) {
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className={cls('grid gap-4 sm:grid-cols-2', canViewFinancials ? 'xl:grid-cols-4' : 'xl:grid-cols-2')}>
         <StatCard
           label="Milestones"
           value={`${milestones?.completed || 0} / ${milestones?.total || 0}`}
@@ -276,23 +276,27 @@ function OverviewTab({ detail }) {
           tone="blue"
           hint={`${tasks?.completed || 0} of ${tasks?.total || 0} active tasks completed`}
         />
-        <StatCard
-          label="Approved expenses"
-          value={formatMoney(approved, currency)}
-          icon={Receipt}
-          tone="amber"
-          hint={`${formatMoney(pendingExpenses, currency)} pending review`}
-        />
-        <StatCard
-          label="Remaining budget"
-          value={formatMoney(remaining, currency)}
-          icon={Wallet}
-          tone={remaining < 0 ? 'rose' : 'green'}
-          hint={`of ${formatMoney(budgetTotal, currency)} total budget`}
-        />
+        {canViewFinancials ? (
+          <>
+            <StatCard
+              label="Approved expenses"
+              value={formatMoney(approved, currency)}
+              icon={Receipt}
+              tone="amber"
+              hint={`${formatMoney(pendingExpenses, currency)} pending review`}
+            />
+            <StatCard
+              label="Remaining budget"
+              value={formatMoney(remaining, currency)}
+              icon={Wallet}
+              tone={remaining < 0 ? 'rose' : 'green'}
+              hint={`of ${formatMoney(budgetTotal, currency)} total budget`}
+            />
+          </>
+        ) : null}
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className={cls('mt-4 grid gap-4', canViewFinancials && 'lg:grid-cols-2')}>
         <section className="surface p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -339,10 +343,11 @@ function OverviewTab({ detail }) {
           </div>
         </section>
 
-        <section className="surface p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="card-title">Budget health</h2>
+        {canViewFinancials ? (
+          <section className="surface p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="card-title">Budget health</h2>
               <p className="mt-1 text-sm text-muted">Approved and pending spend against active budgets.</p>
             </div>
             <span className={cls('grid size-10 shrink-0 place-items-center rounded-lg', remaining < 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300')}>
@@ -387,7 +392,8 @@ function OverviewTab({ detail }) {
               </dd>
             </div>
           </dl>
-        </section>
+          </section>
+        ) : null}
       </div>
     </>
   )
@@ -397,7 +403,7 @@ function OverviewTab({ detail }) {
 /* Milestones                                                          */
 /* ------------------------------------------------------------------ */
 
-function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
+function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged, canManageMilestones = true }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -513,9 +519,11 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
             <span className="tabular-nums">{completedCount}</span> of <span className="tabular-nums">{items.length}</span> completed
           </p>
         </div>
-        <Button icon={Plus} onClick={openCreate} className="self-start sm:self-auto">
-          Add milestone
-        </Button>
+        {canManageMilestones ? (
+          <Button icon={Plus} onClick={openCreate} className="self-start sm:self-auto">
+            Add milestone
+          </Button>
+        ) : null}
       </div>
 
       {loading ? (
@@ -537,11 +545,11 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
             icon={Flag}
             title="No milestones yet"
             description="Break the project into major checkpoints so everyone can see what done looks like."
-            action={
+            action={canManageMilestones ? (
               <Button icon={Plus} onClick={openCreate}>
                 Add first milestone
               </Button>
-            }
+            ) : null}
           />
         </div>
       ) : (
@@ -605,16 +613,18 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
                             <Button size="sm" variant="soft" icon={Eye} onClick={() => setViewing(milestone)}>
                               View
                             </Button>
-                            <Button
-                              size="sm"
-                              variant={done ? 'secondary' : 'primary'}
-                              icon={done ? RotateCcw : Check}
-                              loading={busyId === milestone.id}
-                              disabled={Boolean(busyId) || milestone.status === 'cancelled'}
-                              onClick={() => toggleComplete(milestone)}
-                            >
-                              {done ? 'Reopen' : 'Complete'}
-                            </Button>
+                            {canManageMilestones ? (
+                              <Button
+                                size="sm"
+                                variant={done ? 'secondary' : 'primary'}
+                                icon={done ? RotateCcw : Check}
+                                loading={busyId === milestone.id}
+                                disabled={Boolean(busyId) || milestone.status === 'cancelled'}
+                                onClick={() => toggleComplete(milestone)}
+                              >
+                                {done ? 'Reopen' : 'Complete'}
+                              </Button>
+                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -655,17 +665,19 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged }) {
                     <Button size="sm" variant="soft" icon={Eye} onClick={() => setViewing(milestone)} className="flex-1">
                       View details
                     </Button>
-                    <Button
-                      size="sm"
-                      variant={done ? 'secondary' : 'primary'}
-                      icon={done ? RotateCcw : Check}
-                      loading={busyId === milestone.id}
-                      disabled={Boolean(busyId) || milestone.status === 'cancelled'}
-                      onClick={() => toggleComplete(milestone)}
-                      className="flex-1"
-                    >
-                      {done ? 'Reopen milestone' : 'Mark complete'}
-                    </Button>
+                    {canManageMilestones ? (
+                      <Button
+                        size="sm"
+                        variant={done ? 'secondary' : 'primary'}
+                        icon={done ? RotateCcw : Check}
+                        loading={busyId === milestone.id}
+                        disabled={Boolean(busyId) || milestone.status === 'cancelled'}
+                        onClick={() => toggleComplete(milestone)}
+                        className="flex-1"
+                      >
+                        {done ? 'Reopen milestone' : 'Mark complete'}
+                      </Button>
+                    ) : null}
                   </div>
                 </article>
               )
@@ -2326,7 +2338,7 @@ export default function Projects() {
                       id="project-status-select"
                       className="select min-w-[170px]"
                       value={project.status}
-                      disabled={statusBusy}
+                      disabled={statusBusy || !canManageProjects}
                       onChange={(event) => changeStatus(event.target.value)}
                     >
                       {PROJECT_STATUSES.map((value) => (
@@ -2342,7 +2354,7 @@ export default function Projects() {
                 </div>
               </div>
 
-              <dl className="relative mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-border pt-5 sm:grid-cols-4">
+              <dl className={cls('relative mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-border pt-5', canViewFinancials ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
                 <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Manager</dt>
                   <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium text-heading">
@@ -2366,12 +2378,14 @@ export default function Projects() {
                     {project.deadline ? formatDate(project.deadline) : 'No deadline'}
                   </dd>
                 </div>
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Headline budget</dt>
-                  <dd className="mt-1.5 text-sm font-medium tabular-nums text-heading">
-                    {project.budget_amount != null && Number(project.budget_amount) > 0 ? formatMoney(project.budget_amount, currency) : <span className="text-muted">Not set</span>}
-                  </dd>
-                </div>
+                {canViewFinancials ? (
+                  <div className="min-w-0">
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Headline budget</dt>
+                    <dd className="mt-1.5 text-sm font-medium tabular-nums text-heading">
+                      {project.budget_amount != null && Number(project.budget_amount) > 0 ? formatMoney(project.budget_amount, currency) : <span className="text-muted">Not set</span>}
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Team</dt>
                   <dd className="mt-1.5 flex flex-col items-start gap-2 text-sm font-medium text-heading">
@@ -2411,9 +2425,9 @@ export default function Projects() {
           </section>
 
           <div className="mt-6">
-            {tab === 'overview' ? <OverviewTab detail={detail} /> : null}
+            {tab === 'overview' ? <OverviewTab detail={detail} canViewFinancials={canViewFinancials} /> : null}
             {tab === 'milestones' ? (
-              <MilestonesTab projectId={project.id} employees={employees} teams={teams} refreshKey={refreshKey} onChanged={onTabChanged} />
+              <MilestonesTab projectId={project.id} employees={employees} teams={teams} refreshKey={refreshKey} onChanged={onTabChanged} canManageMilestones={canManageProjects} />
             ) : null}
             {tab === 'budget' ? <BudgetTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}
             {tab === 'expenses' ? <ExpensesTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}

@@ -975,7 +975,7 @@ function preloadSection(section, portal = 'business') {
 }
 
 const EMPLOYEE_NAV_GROUPS = [
-  { label: 'My work', items: NAV_GROUPS[0].items.filter((item) => ['overview', 'documents', 'communication'].includes(item.key)) },
+  { label: 'My work', items: NAV_GROUPS[0].items.filter((item) => ['overview', 'projects', 'documents', 'communication'].includes(item.key)) },
   { label: 'My time', items: NAV_GROUPS[2].items.filter((item) => ['attendance', 'leave', 'availability'].includes(item.key)) },
 ]
 
