@@ -35,6 +35,13 @@ export function refreshAccessToken() {
 }
 
 api.interceptors.request.use((config) => {
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    // Let the browser set multipart/form-data with its boundary. A fixed JSON
+    // default (or a manually set multipart header without a boundary) makes
+    // Django reject otherwise valid attachment uploads with HTTP 415.
+    if (typeof config.headers?.delete === 'function') config.headers.delete('Content-Type')
+    else if (config.headers) delete config.headers['Content-Type']
+  }
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`
   if (currentOrganizationId) config.headers['X-Organization-ID'] = currentOrganizationId
   return config

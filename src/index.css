@@ -348,21 +348,10 @@
   }
 
   /* ---------- Feedback ---------- */
-  .skeleton {
-    @apply relative overflow-hidden rounded-lg bg-slate-200/70 dark:bg-slate-700/50;
-  }
-
-  .skeleton::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-    animation: shimmer 1.4s infinite;
-  }
-
-  .dark .skeleton::after {
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+  /* Hide loading placeholders. Pages render their content once it is ready. */
+  .skeleton,
+  .animate-pulse {
+    display: none !important;
   }
 
   .alert {
@@ -492,12 +481,6 @@
 
   .hide-scrollbar::-webkit-scrollbar {
     display: none;
-  }
-}
-
-@keyframes shimmer {
-  100% {
-    transform: translateX(100%);
   }
 }
 

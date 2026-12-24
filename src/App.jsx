@@ -1417,7 +1417,8 @@ function AppShell({ portal = 'business' }) {
         {!isEmployeePortal ? (
           <>
             {/* Mobile top bar */}
-            <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur lg:hidden">
+            {/* Keep above page-level headers (e.g. Communication's z-30 topbar) so header dropdowns are never covered */}
+            <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur lg:hidden">
               <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation" className="btn-icon -ml-1.5">
                 <Menu size={21} />
               </button>
@@ -1433,7 +1434,7 @@ function AppShell({ portal = 'business' }) {
             </header>
 
             {/* Desktop top bar */}
-            <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-border bg-surface/90 px-6 backdrop-blur lg:flex xl:px-8">
+            <header className="sticky top-0 z-40 hidden h-16 items-center justify-between gap-4 border-b border-border bg-surface/90 px-6 backdrop-blur lg:flex xl:px-8">
               <nav className="flex min-w-0 items-center gap-2 text-sm" aria-label="Breadcrumb">
                 <span className="text-muted">Workspace</span>
                 <ChevronRight size={14} className="shrink-0 text-muted/60" aria-hidden="true" />

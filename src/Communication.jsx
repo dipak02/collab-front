@@ -12,6 +12,7 @@ import {
   EllipsisVertical,
   ExternalLink,
   FileText,
+  Paperclip,
   Globe,
   Hash,
   Image as ImageIcon,
@@ -40,7 +41,7 @@ import { cls, displayName, errorMessage, formatRelative, getList, initials, unwr
 import { toast } from './components/ui'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
-const WS_BASE = API_BASE.replace(/^http/, 'ws').replace(/\/api\/?$/, '')
+const WS_BASE = API_BASE.replace(/^http/, 'ws').replace(/\/api(?:\/v\d+)?\/?$/, '')
 
 const PAGE_SIZE = 50
 const GROUP_WINDOW_MS = 5 * 60 * 1000
@@ -318,6 +319,8 @@ export default function Communication() {
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [messagesReloadKey, setMessagesReloadKey] = useState(0)
   const [draft, setDraft] = useState('')
+  const [selectedFiles, setSelectedFiles] = useState([])
+  const attachmentInputRef = useRef(null)
   const [sending, setSending] = useState(false)
   const [unseen, setUnseen] = useState(0)
   const [typingUsers, setTypingUsers] = useState([])
@@ -1689,14 +1692,16 @@ export default function Communication() {
     if (event?.preventDefault) event.preventDefault()
     const dest = destRef.current
     const content = draftRef.current.trim()
-    if (!dest || !dest.canPost || !content || sendingRef.current) return
+    const files = selectedFiles
+    if (!dest || !dest.canPost || (!content && !files.length) || sendingRef.current) return
+    const messageContent = content || 'Shared attachment'
     const idempotencyKey = uuid()
     const tempId = `temp-${idempotencyKey}`
     const token = (sendTokenRef.current += 1)
     const now = new Date().toISOString()
     const temp = {
       id: tempId,
-      content,
+      content: messageContent,
       sender: userId,
       sender_id: userId,
       sender_name: selfProfile.name,
@@ -1718,29 +1723,42 @@ export default function Communication() {
     setMessages((prev) => [...prev, temp].sort(compareMessages))
     updatePreviewFor(dest, {
       id: tempId,
-      content,
+      content: messageContent,
       sender_id: userId,
       sender_name: selfProfile.name,
       created_at: now,
     })
+    let createdMessage = null
+    const uploadedAttachments = []
+    let currentUploadingFile = null
     try {
       const { data } = await api.post(
         `${dest.url}/messages/`,
-        { content },
+        { content: messageContent },
         { headers: { 'Idempotency-Key': idempotencyKey } },
       )
       const saved = unwrap(data)
+      createdMessage = saved
+      for (const file of files) {
+        currentUploadingFile = file
+        const form = new FormData()
+        form.append('file', file)
+        const attachmentResponse = await api.post(`/v1/messages/${saved.id}/attachments/`, form)
+        uploadedAttachments.push(unwrap(attachmentResponse.data))
+      }
       if (destRef.current?.key === dest.key && saved?.id) {
         setMessages((prev) => {
           const withoutTemp = prev.filter((item) => item.id !== tempId)
           const exists = withoutTemp.some((item) => sameId(item.id, saved.id))
           const next = exists
             ? withoutTemp.map((item) =>
-                sameId(item.id, saved.id) ? { ...item, ...saved, pending: false } : item,
+                sameId(item.id, saved.id) ? { ...item, ...saved, attachments: uploadedAttachments, pending: false } : item,
               )
-            : [...withoutTemp, { ...saved, pending: false }]
+            : [...withoutTemp, { ...saved, attachments: uploadedAttachments, pending: false }]
           return next.sort(compareMessages)
         })
+        setSelectedFiles([])
+        setShareablesReloadKey((key) => key + 1)
         updatePreviewFor(dest, {
           id: saved.id,
           content: saved.content || content,
@@ -1751,12 +1769,25 @@ export default function Communication() {
       }
     } catch (error) {
       if (destRef.current?.key === dest.key) {
-        setMessages((prev) => prev.filter((item) => item.id !== tempId))
-        if (!draftRef.current) {
+        if (createdMessage?.id) {
+          setMessages((prev) => {
+            const withoutTemp = prev.filter((item) => item.id !== tempId)
+            const next = withoutTemp.some((item) => sameId(item.id, createdMessage.id))
+              ? withoutTemp.map((item) => sameId(item.id, createdMessage.id) ? { ...item, ...createdMessage, attachments: uploadedAttachments, pending: false } : item)
+              : [...withoutTemp, { ...createdMessage, attachments: uploadedAttachments, pending: false }]
+            return next.sort(compareMessages)
+          })
+          setSelectedFiles(files.slice(uploadedAttachments.length))
+          setShareablesReloadKey((key) => key + 1)
+        } else {
+          setMessages((prev) => prev.filter((item) => item.id !== tempId))
+        }
+        if (!createdMessage?.id && !draftRef.current) {
           setDraft(content)
           draftRef.current = content
         }
-        toast.error(errorMessage(error, 'Message could not be sent.'))
+        const detail = errorMessage(error, 'Message could not be sent.')
+        toast.error(currentUploadingFile ? `Could not upload ${currentUploadingFile.name}: ${detail}` : detail)
         loadDestinations({ silent: true })
       }
     } finally {
@@ -3264,6 +3295,29 @@ export default function Communication() {
                 {message.content}
               </div>
             )}
+            {!deleted && message.attachments?.length ? (
+              <div className="mt-1.5 flex max-w-full flex-col gap-1.5">
+                {message.attachments.map((attachment) => {
+                  const key = String(attachment.id)
+                  const preview = mediaBlobs[key]
+                  return attachment.is_image && preview ? (
+                    <div key={key} className="relative overflow-hidden rounded-xl border border-[#EAEAEA] bg-white">
+                      <button type="button" onClick={() => setLightbox({ ...attachment, filename: attachment.original_filename })} className="block">
+                        <img src={preview} alt={attachment.original_filename} className="max-h-64 max-w-full object-contain" />
+                      </button>
+                      <button type="button" onClick={() => downloadFile({ ...attachment, filename: attachment.original_filename })} aria-label={`Download ${attachment.original_filename}`} title="Download image" className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-black/65 text-white shadow transition hover:bg-black/85">
+                        <Download size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <button key={key} type="button" onClick={() => downloadFile({ ...attachment, filename: attachment.original_filename })} className={cls('flex max-w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-[12px] transition hover:opacity-80', own ? 'border-white/15 bg-white/10 text-white' : 'border-[#EAEAEA] bg-white text-[#333]')}>
+                      {attachment.is_image ? <ImageIcon size={15} className="shrink-0" /> : <FileText size={15} className="shrink-0" />}
+                      <span className="truncate">{attachment.original_filename}</span><span className="shrink-0 opacity-70">Download</span>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
             <div className="mt-1 flex items-center gap-1.5 px-1 text-[10.5px] text-[#A3A3A3]">
               <span>{formatBubbleTime(message.created_at)}</span>
               {message.edited_at && !deleted ? <span>· Edited</span> : null}
@@ -3485,8 +3539,13 @@ export default function Communication() {
             <>
               <form
                 onSubmit={sendMessage}
-                className="flex items-end gap-2.5 rounded-[18px] border border-[#EAEAEA] bg-[#F8F8F8] p-2 pl-4 transition focus-within:border-[#F37A24] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(243,122,36,0.08)]"
+                className="flex flex-wrap items-end gap-2.5 rounded-[18px] border border-[#EAEAEA] bg-[#F8F8F8] p-2 pl-4 transition focus-within:border-[#F37A24] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(243,122,36,0.08)]"
               >
+                {selectedFiles.length ? <div className="flex w-full flex-wrap gap-1.5">
+                  {selectedFiles.map((file, index) => <span key={`${file.name}-${index}`} className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#EAEAEA] bg-white px-2.5 py-1 text-[11px] text-[#555] shadow-sm"><span className="max-w-48 truncate">{file.name}</span><button type="button" onClick={() => setSelectedFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove ${file.name}`} className="grid size-4 place-items-center rounded-full hover:bg-[#F1F1F1]"><X size={11} /></button></span>)}
+                </div> : null}
+                <button type="button" onClick={() => attachmentInputRef.current?.click()} aria-label="Attach image or file" title="Attach image or file" className="grid size-10 shrink-0 place-items-center rounded-[14px] text-[#7A7A7A] transition hover:bg-[#EFEFEF] hover:text-[#F37A24] disabled:opacity-40" disabled={sending}><Paperclip size={17} /></button>
+                <input ref={attachmentInputRef} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md" className="hidden" onChange={(event) => { setSelectedFiles((current) => [...current, ...Array.from(event.target.files || [])]); event.target.value = '' }} />
                 <textarea
                   ref={textareaRef}
                   value={draft}
@@ -3500,7 +3559,7 @@ export default function Communication() {
                 />
                 <button
                   type="submit"
-                  disabled={!draft.trim() || sending}
+                  disabled={(!draft.trim() && !selectedFiles.length) || sending}
                   aria-label="Send message"
                   className="grid size-10 shrink-0 place-items-center rounded-[14px] bg-[#F37A24] text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                 >
