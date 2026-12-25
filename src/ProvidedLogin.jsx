@@ -7,10 +7,6 @@ import {
   Eye,
   EyeOff,
   Check,
-  Play,
-  Pause,
-  RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 
 /**
@@ -1456,68 +1452,6 @@ export default function ProvidedLogin({ register = false }) {
             )}
           </form>
 
-          {/* Social Login Section */}
-          <div className="mt-5">
-            <p className="text-[12px] text-[#64748B] mb-3">
-              Or continue with
-            </p>
-            <div className="grid grid-cols-3 gap-3">
-              {/* Facebook */}
-              <button
-                type="button"
-              onClick={() => showToast('Facebook sign-in is not configured for this workspace.')}
-                className="h-[42px] rounded-[8px] border border-[#CBD5E1] hover:bg-[#F8FAFC] flex items-center justify-center transition-colors cursor-pointer"
-                aria-label="Login with Facebook"
-              >
-                <svg className="w-5 h-5" viewBox="0 0 24 24">
-                  <rect width="24" height="24" rx="4" fill="#1877F2" />
-                  <path
-                    fill="white"
-                    d="M16.5 12.68l.42-2.74h-2.63V8.16c0-.75.37-1.48 1.55-1.48h1.2V4.35s-1.09-.19-2.13-.19c-2.17 0-3.59 1.32-3.59 3.7v2.08H8.91v2.74h2.41V20h2.97v-7.32h2.21z"
-                  />
-                </svg>
-              </button>
-
-              {/* Google */}
-              <button
-                type="button"
-              onClick={() => showToast('Google sign-in is not configured for this workspace.')}
-                className="h-[42px] rounded-[8px] border border-[#CBD5E1] hover:bg-[#F8FAFC] flex items-center justify-center transition-colors cursor-pointer"
-                aria-label="Login with Google"
-              >
-                <svg className="w-5 h-5" viewBox="0 0 24 24">
-                  <path
-                    fill="#4285F4"
-                    d="M23.49 12.275c0-.85-.075-1.675-.215-2.475H12v4.68h6.445c-.28 1.49-1.125 2.755-2.395 3.605v2.995h3.875c2.265-2.085 3.565-5.155 3.565-8.805z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.955-1.075 7.94-2.91l-3.875-2.995c-1.075.72-2.45 1.15-4.065 1.15-3.125 0-5.77-2.11-6.715-4.945H1.28v3.09C3.255 21.31 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.285 14.3c-.24-.72-.38-1.49-.38-2.3s.14-1.58.38-2.3V6.61H1.28C.465 8.235 0 10.065 0 12s.465 3.765 1.28 5.39l4.005-3.09z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.755c1.76 0 3.34.605 4.585 1.795l3.435-3.435C17.95 1.19 15.235 0 12 0 7.31 0 3.255 2.69 1.28 6.61l4.005 3.09c.945-2.835 3.59-4.945 6.715-4.945z"
-                  />
-                </svg>
-              </button>
-
-              {/* Apple */}
-              <button
-                type="button"
-              onClick={() => showToast('Apple sign-in is not configured for this workspace.')}
-                className="h-[42px] rounded-[8px] border border-[#CBD5E1] hover:bg-[#F8FAFC] flex items-center justify-center transition-colors cursor-pointer"
-                aria-label="Login with Apple"
-              >
-                <svg className="w-5 h-5 fill-black" viewBox="0 0 24 24">
-                  <path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
-                </svg>
-              </button>
-            </div>
-          </div>
 
           <div className="border-t border-[#E2E8F0] my-5" />
 
@@ -1569,84 +1503,11 @@ export default function ProvidedLogin({ register = false }) {
           className="absolute -bottom-24 -left-20 w-80 h-80 rounded-full bg-[#C7D2FE] blur-3xl pointer-events-none"
         />
 
-        {/* Top Live GIF Playback Status Pill */}
-        <div className="relative z-30 pt-5 px-6 flex items-center justify-between">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/85 backdrop-blur-xs border border-white shadow-xs text-[11.5px] font-semibold text-[#334155]">
-            <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
-            <span>
-              Scene {activeScene + 1}/{SCENES.length}: {SCENES[activeScene].label}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setReplayKey((k) => k + 1)}
-              className="p-2 rounded-full bg-white/85 hover:bg-white text-[#475569] shadow-xs border border-white transition-colors cursor-pointer"
-              title="Replay scene animation"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsPlaying(!isPlaying)}
-              className="p-2 rounded-full bg-white/85 hover:bg-white text-[#475569] shadow-xs border border-white transition-colors cursor-pointer"
-              title={isPlaying ? 'Pause GIF loop' : 'Play GIF loop'}
-            >
-              {isPlaying ? (
-                <Pause className="w-3.5 h-3.5" />
-              ) : (
-                <Play className="w-3.5 h-3.5" />
-              )}
-            </button>
-          </div>
-        </div>
-
         {/* Center Animated Stage */}
-        <div className="relative flex-1 flex items-center justify-center z-20">
+        <div className="relative flex-1 flex items-center justify-center z-20 py-8">
           <AnimatePresence mode="wait">
             <CurrentSceneComponent key={`${activeScene}-${replayKey}`} />
           </AnimatePresence>
-        </div>
-
-        {/* Bottom Scene Switcher Pills & Progress Bar */}
-        <div className="relative z-30 pb-6 px-6 flex flex-col items-center gap-3">
-          {/* Scene Selector Tabs */}
-          <div className="flex flex-wrap items-center justify-center gap-1.5 bg-white/80 backdrop-blur-xs p-1.5 rounded-full border border-white shadow-sm">
-            {SCENES.map((scene, idx) => {
-              const isCurrent = activeScene === idx;
-              return (
-                <button
-                  key={scene.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveScene(idx);
-                    setReplayKey((k) => k + 1);
-                  }}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
-                    isCurrent
-                      ? 'bg-[#1976D2] text-white shadow-xs'
-                      : 'text-[#64748B] hover:text-[#1E293B]'
-                  }`}
-                >
-                  {scene.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Animated Progress Indicator Bar */}
-          {isPlaying && (
-            <div className="w-48 h-1 rounded-full bg-white/70 overflow-hidden">
-              <motion.div
-                key={`progress-${activeScene}-${replayKey}`}
-                initial={{ width: '0%' }}
-                animate={{ width: '100%' }}
-                transition={{ duration: 5.2, ease: 'linear' }}
-                className="h-full bg-[#1976D2] rounded-full"
-              />
-            </div>
-          )}
         </div>
       </section>
     </div>
