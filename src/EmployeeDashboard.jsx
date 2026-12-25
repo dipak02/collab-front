@@ -354,6 +354,37 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
     )
   }, [data.employees, user?.id, user?.email])
 
+  const avatarSource = me?.avatar || user?.avatar || ''
+  const [profileImage, setProfileImage] = useState('')
+  useEffect(() => {
+    if (!avatarSource) {
+      setProfileImage('')
+      return undefined
+    }
+    if (/^https?:\/\//i.test(avatarSource)) {
+      setProfileImage(avatarSource)
+      return undefined
+    }
+
+    let cancelled = false
+    let objectUrl = ''
+    const endpoint = avatarSource.startsWith('/api/') ? avatarSource.slice(4) : avatarSource
+    api.get(endpoint, { responseType: 'blob' })
+      .then(({ data: blob }) => {
+        if (cancelled) return
+        objectUrl = URL.createObjectURL(blob)
+        setProfileImage(objectUrl)
+      })
+      .catch(() => {
+        if (!cancelled) setProfileImage('')
+      })
+
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [avatarSource])
+
   const myName = me?.display_name || displayName(user, 'Employee')
   const firstName = String(myName).split(' ')[0] || 'there'
   const jobTitle = me?.job_title || 'Employee'
@@ -839,11 +870,20 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
         <div className="flex flex-col gap-5 lg:col-span-3">
           {/* Profile card */}
           <div className="group relative h-[305px] overflow-hidden rounded-[26px] bg-gradient-to-br from-[#835af5] via-[#6d4bd0] to-[#2a2356] shadow-[0_10px_30px_rgba(30,25,72,0.06)]">
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="select-none text-[112px] font-bold leading-none tracking-tight text-white/20">
-                {initials(myName)}
-              </span>
-            </div>
+            {profileImage ? (
+              <img
+                src={profileImage}
+                alt={`${myName}'s profile`}
+                onError={() => setProfileImage('')}
+                className="absolute inset-0 size-full object-cover object-center"
+              />
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="select-none text-[112px] font-bold leading-none tracking-tight text-white/20">
+                  {initials(myName)}
+                </span>
+              </div>
+            )}
             <div className="absolute inset-0 bg-gradient-to-t from-[#2a2356]/90 via-[#2a2356]/20 to-transparent" />
 
             <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-2">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom'
 import {
   ArrowDown,
+  ArrowLeft,
   Bell,
   BellOff,
   CalendarDays,
@@ -34,11 +35,18 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import axios from 'axios'
 import api, { getAccessToken } from './lib/api'
 import { useAuth } from './context/AuthContext'
 import { useOrganization } from './context/OrganizationContext'
 import { cls, displayName, errorMessage, formatRelative, getList, initials, unwrap } from './lib/format'
 import { toast } from './components/ui'
+import ChatAttachmentButton from './components/chat/ChatAttachmentButton'
+import ChatAttachmentPreview from './components/chat/ChatAttachmentPreview'
+import ChatImageMessage from './components/chat/ChatImageMessage'
+import ChatFileMessage from './components/chat/ChatFileMessage'
+import ImageLightbox from './components/chat/ImageLightbox'
+import { isImageFile, validateChatAttachment } from './components/chat/attachmentUtils'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
 const WS_BASE = API_BASE.replace(/^http/, 'ws').replace(/\/api(?:\/v\d+)?\/?$/, '')
@@ -319,8 +327,8 @@ export default function Communication() {
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [messagesReloadKey, setMessagesReloadKey] = useState(0)
   const [draft, setDraft] = useState('')
-  const [selectedFiles, setSelectedFiles] = useState([])
-  const attachmentInputRef = useRef(null)
+  const [stagedAttachments, setStagedAttachments] = useState([])
+  const stagedAttachmentsRef = useRef([])
   const [sending, setSending] = useState(false)
   const [unseen, setUnseen] = useState(0)
   const [typingUsers, setTypingUsers] = useState([])
@@ -669,17 +677,6 @@ export default function Communication() {
             : nextConversations.some((item) => sameId(item.id, current.id))
         if (stillThere) keep = { kind: current.kind, id: current.id }
       }
-      if (!keep) {
-        /* Pick the initial chat from raw payloads so this loader never depends on
-           derived chat items (which change when member profiles resolve). */
-        const pickChannel =
-          nextChannels.find((item) => item.is_member !== false) || nextChannels[0] || null
-        const pickGroup = nextConversations.find((item) => item.conversation_type === 'group') || null
-        const pickDirect = nextConversations.find((item) => item.conversation_type !== 'group') || null
-        if (pickChannel) keep = { kind: 'channel', id: pickChannel.id }
-        else if (pickGroup) keep = { kind: 'conversation', id: pickGroup.id }
-        else if (pickDirect) keep = { kind: 'conversation', id: pickDirect.id }
-      }
 
       if (keep) {
         if (keep.kind === 'channel') {
@@ -803,6 +800,22 @@ export default function Communication() {
     }
   }, [workspaceId, loadDestinations])
 
+  /* Keep sidebar unread counts and recent chat order fresh while visible. */
+  useEffect(() => {
+    if (!workspaceId) return undefined
+    const refresh = () => {
+      if (document.visibilityState === 'visible') {
+        loadDestinations({ silent: true })
+      }
+    }
+    const timer = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [workspaceId, loadDestinations])
+
   /* Resolve direct-chat sidebar details after the active chat has started loading.
      These are background requests and should not compete with the first transcript. */
   useEffect(() => {
@@ -919,6 +932,18 @@ export default function Communication() {
     setLoadingOlder(false)
     setDraft('')
     draftRef.current = ''
+    setStagedAttachments((prev) => {
+      prev.forEach((item) => {
+        if (item.previewUrl) {
+          try {
+            URL.revokeObjectURL(item.previewUrl)
+          } catch {
+            /* ignore */
+          }
+        }
+      })
+      return []
+    })
     setSending(false)
     setUnseen(0)
     setTypingUsers([])
@@ -1090,6 +1115,16 @@ export default function Communication() {
       mediaBlobsRef.current = new Map()
     }
   }, [destKey])
+
+  useEffect(() => {
+    stagedAttachmentsRef.current = stagedAttachments
+  }, [stagedAttachments])
+
+  const cacheMediaBlob = useCallback((key, url) => {
+    if (!key || !url) return
+    mediaBlobsRef.current.set(key, url)
+    setMediaBlobs((prev) => (prev[key] === url ? prev : { ...prev, [key]: url }))
+  }, [])
 
   /* Fetch shared images as authenticated blobs, a few at a time. */
   useEffect(() => {
@@ -1286,6 +1321,7 @@ export default function Communication() {
           created_at: created,
           edited_at: payload.edited_at ?? null,
           deleted_at: payload.deleted_at ?? null,
+          attachments: Array.isArray(payload.attachments) ? payload.attachments : matchedTemp.attachments || [],
         }
       : {
           id,
@@ -1297,6 +1333,7 @@ export default function Communication() {
           created_at: created,
           edited_at: payload.edited_at ?? null,
           deleted_at: payload.deleted_at ?? null,
+          attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
         }
     const bottom = atBottomRef.current
     if (bottom || isOwn) {
@@ -1415,7 +1452,7 @@ export default function Communication() {
           (item) => item.pending && String(item.id).startsWith('temp-') && item.content === payload.content,
         )
       if (!known) {
-        if (ownTemp) applyIncomingMessage(payload)
+        if (ownTemp || Array.isArray(payload.attachments)) applyIncomingMessage(payload)
         else refreshLatest({ forceBottom: sameId(payload.sender_id, userId) })
       }
       schedulePreviewRefresh()
@@ -1432,6 +1469,7 @@ export default function Communication() {
                 ...item,
                 content: typeof payload.content === 'string' ? payload.content : item.content,
                 edited_at: payload.edited_at !== undefined ? payload.edited_at : item.edited_at,
+                attachments: Array.isArray(payload.attachments) ? payload.attachments : item.attachments,
                 deleted_at:
                   payload.deleted_at !== undefined
                     ? payload.deleted_at
@@ -1688,20 +1726,148 @@ export default function Communication() {
     }, 3000)
   }
 
+  const uploadStagedItem = async (localId, file, dest) => {
+    if (!dest) return
+    try {
+      const { data: signRes } = await api.post('/v1/attachments/sign/', {
+        destination_type: dest.kind,
+        destination_id: dest.id,
+        filename: file.name,
+        file_size: file.size,
+        mime_type: file.type || '',
+      })
+      const signData = unwrap(signRes)
+      const form = new FormData()
+      form.append('file', file)
+      form.append('api_key', signData.api_key)
+      form.append('timestamp', String(signData.timestamp))
+      form.append('signature', signData.signature)
+      form.append('folder', signData.folder)
+      form.append('public_id', signData.public_id)
+      form.append('type', signData.type || 'authenticated')
+
+      const { data: cloudData } = await axios.post(signData.upload_url, form, {
+        onUploadProgress: (evt) => {
+          if (!evt.total) return
+          const pct = Math.min(95, Math.round((evt.loaded * 100) / evt.total))
+          setStagedAttachments((prev) =>
+            prev.map((item) => (item.localId === localId ? { ...item, progress: pct } : item)),
+          )
+        },
+      })
+
+      const { data: confirmRes } = await api.post('/v1/attachments/confirm/', {
+        destination_type: dest.kind,
+        destination_id: dest.id,
+        public_id: cloudData.public_id,
+        secure_url: cloudData.secure_url || '',
+        resource_type: cloudData.resource_type || signData.resource_type,
+        file_format: cloudData.format || '',
+        file_size: cloudData.bytes || file.size,
+        original_filename: file.name,
+        mime_type: file.type || '',
+        width: cloudData.width || null,
+        height: cloudData.height || null,
+        version: String(cloudData.version || ''),
+        signature: cloudData.signature || '',
+      })
+      const confirmed = unwrap(confirmRes)
+      setStagedAttachments((prev) =>
+        prev.map((item) =>
+          item.localId === localId ? { ...item, status: 'ready', progress: 100, error: null, attachment: confirmed } : item,
+        ),
+      )
+    } catch (error) {
+      const detail = errorMessage(error, 'Upload failed.')
+      setStagedAttachments((prev) =>
+        prev.map((item) => (item.localId === localId ? { ...item, status: 'error', error: detail } : item)),
+      )
+      toast.error(`Could not upload ${file.name}: ${detail}`)
+    }
+  }
+
+  const handleSelectAttachments = (files) => {
+    const dest = destRef.current
+    if (!dest || !dest.canPost) return
+    const valid = []
+    for (const file of files) {
+      const err = validateChatAttachment(file)
+      if (err) {
+        toast.error(`${file.name}: ${err}`)
+        continue
+      }
+      const localId = uuid()
+      const isImage = isImageFile(file)
+      valid.push({
+        localId,
+        file,
+        name: file.name,
+        size: file.size,
+        isImage,
+        previewUrl: isImage ? URL.createObjectURL(file) : '',
+        status: 'uploading',
+        progress: 0,
+        error: null,
+        attachment: null,
+      })
+    }
+    if (!valid.length) return
+    setStagedAttachments((prev) => [...prev, ...valid])
+    valid.forEach((entry) => {
+      uploadStagedItem(entry.localId, entry.file, dest)
+    })
+  }
+
+  const handleRemoveStagedAttachment = (localId) => {
+    const target = stagedAttachmentsRef.current.find((item) => item.localId === localId)
+    if (target?.previewUrl) {
+      try {
+        URL.revokeObjectURL(target.previewUrl)
+      } catch {
+        /* ignore */
+      }
+    }
+    setStagedAttachments((prev) => prev.filter((item) => item.localId !== localId))
+    if (target?.attachment?.id) {
+      api.delete(`/v1/attachments/${target.attachment.id}/`).catch(() => {})
+    }
+  }
+
+  const handleRetryStagedAttachment = (localId) => {
+    const target = stagedAttachmentsRef.current.find((item) => item.localId === localId)
+    if (!target || !destRef.current) return
+    setStagedAttachments((prev) =>
+      prev.map((item) => (item.localId === localId ? { ...item, status: 'uploading', progress: 0, error: null } : item)),
+    )
+    uploadStagedItem(localId, target.file, destRef.current)
+  }
+
   const sendMessage = async (event) => {
     if (event?.preventDefault) event.preventDefault()
     const dest = destRef.current
     const content = draftRef.current.trim()
-    const files = selectedFiles
-    if (!dest || !dest.canPost || (!content && !files.length) || sendingRef.current) return
-    const messageContent = content || 'Shared attachment'
+    const currentStaged = stagedAttachmentsRef.current
+    const hasUploading = currentStaged.some((item) => item.status === 'uploading')
+    const hasError = currentStaged.some((item) => item.status === 'error')
+    if (hasUploading) {
+      toast.info('Please wait for attachments to finish uploading.')
+      return
+    }
+    if (hasError) {
+      toast.error('Retry or remove failed attachments before sending.')
+      return
+    }
+    const readyAttachments = currentStaged.filter((item) => item.status === 'ready' && item.attachment?.id)
+    if (!dest || !dest.canPost || (!content && !readyAttachments.length) || sendingRef.current) return
+    const attachmentIds = readyAttachments.map((item) => item.attachment.id)
+    const attachedObjects = readyAttachments.map((item) => item.attachment)
     const idempotencyKey = uuid()
     const tempId = `temp-${idempotencyKey}`
     const token = (sendTokenRef.current += 1)
     const now = new Date().toISOString()
     const temp = {
       id: tempId,
-      content: messageContent,
+      content,
       sender: userId,
       sender_id: userId,
       sender_name: selfProfile.name,
@@ -1709,6 +1875,7 @@ export default function Communication() {
       created_at: now,
       edited_at: null,
       deleted_at: null,
+      attachments: attachedObjects,
       pending: true,
       idempotency_key: idempotencyKey,
     }
@@ -1723,45 +1890,45 @@ export default function Communication() {
     setMessages((prev) => [...prev, temp].sort(compareMessages))
     updatePreviewFor(dest, {
       id: tempId,
-      content: messageContent,
+      content: content || (attachedObjects.length === 1 ? attachedObjects[0].original_filename : `${attachedObjects.length} attachments`),
       sender_id: userId,
       sender_name: selfProfile.name,
       created_at: now,
     })
-    let createdMessage = null
-    const uploadedAttachments = []
-    let currentUploadingFile = null
     try {
       const { data } = await api.post(
         `${dest.url}/messages/`,
-        { content: messageContent },
+        { content, attachment_ids: attachmentIds },
         { headers: { 'Idempotency-Key': idempotencyKey } },
       )
       const saved = unwrap(data)
-      createdMessage = saved
-      for (const file of files) {
-        currentUploadingFile = file
-        const form = new FormData()
-        form.append('file', file)
-        const attachmentResponse = await api.post(`/v1/messages/${saved.id}/attachments/`, form)
-        uploadedAttachments.push(unwrap(attachmentResponse.data))
-      }
       if (destRef.current?.key === dest.key && saved?.id) {
         setMessages((prev) => {
           const withoutTemp = prev.filter((item) => item.id !== tempId)
           const exists = withoutTemp.some((item) => sameId(item.id, saved.id))
           const next = exists
             ? withoutTemp.map((item) =>
-                sameId(item.id, saved.id) ? { ...item, ...saved, attachments: uploadedAttachments, pending: false } : item,
+                sameId(item.id, saved.id)
+                  ? { ...item, ...saved, attachments: saved.attachments || attachedObjects, pending: false }
+                  : item,
               )
-            : [...withoutTemp, { ...saved, attachments: uploadedAttachments, pending: false }]
+            : [...withoutTemp, { ...saved, attachments: saved.attachments || attachedObjects, pending: false }]
           return next.sort(compareMessages)
         })
-        setSelectedFiles([])
+        currentStaged.forEach((item) => {
+          if (item.previewUrl) {
+            try {
+              URL.revokeObjectURL(item.previewUrl)
+            } catch {
+              /* ignore */
+            }
+          }
+        })
+        setStagedAttachments([])
         setShareablesReloadKey((key) => key + 1)
         updatePreviewFor(dest, {
           id: saved.id,
-          content: saved.content || content,
+          content: saved.content || (attachedObjects.length === 1 ? attachedObjects[0].original_filename : `${attachedObjects.length} attachments`),
           sender_id: messageSenderId(saved) || userId,
           sender_name: saved.sender_name || selfProfile.name,
           created_at: saved.created_at || now,
@@ -1769,25 +1936,12 @@ export default function Communication() {
       }
     } catch (error) {
       if (destRef.current?.key === dest.key) {
-        if (createdMessage?.id) {
-          setMessages((prev) => {
-            const withoutTemp = prev.filter((item) => item.id !== tempId)
-            const next = withoutTemp.some((item) => sameId(item.id, createdMessage.id))
-              ? withoutTemp.map((item) => sameId(item.id, createdMessage.id) ? { ...item, ...createdMessage, attachments: uploadedAttachments, pending: false } : item)
-              : [...withoutTemp, { ...createdMessage, attachments: uploadedAttachments, pending: false }]
-            return next.sort(compareMessages)
-          })
-          setSelectedFiles(files.slice(uploadedAttachments.length))
-          setShareablesReloadKey((key) => key + 1)
-        } else {
-          setMessages((prev) => prev.filter((item) => item.id !== tempId))
-        }
-        if (!createdMessage?.id && !draftRef.current) {
+        setMessages((prev) => prev.filter((item) => item.id !== tempId))
+        if (!draftRef.current && content) {
           setDraft(content)
           draftRef.current = content
         }
-        const detail = errorMessage(error, 'Message could not be sent.')
-        toast.error(currentUploadingFile ? `Could not upload ${currentUploadingFile.name}: ${detail}` : detail)
+        toast.error(errorMessage(error, 'Message could not be sent.'))
         loadDestinations({ silent: true })
       }
     } finally {
@@ -2275,13 +2429,22 @@ export default function Communication() {
             <span
               className={cls(
                 'truncate text-[13.5px]',
-                item.unread > 0 || isActive ? 'font-semibold text-[#1F1F1F]' : 'font-medium text-[#3F3F3F]',
+                item.unread > 0
+                  ? 'font-bold text-[#111111]'
+                  : isActive
+                    ? 'font-semibold text-[#1F1F1F]'
+                    : 'font-medium text-[#3F3F3F]',
               )}
             >
               {item.title}
             </span>
             {item.isPinned ? <Pin size={12} className="shrink-0 text-[#F37A24]" aria-label="Pinned" /> : null}
-            <span className="ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums text-[#A3A3A3]">
+            <span
+              className={cls(
+                'ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums',
+                item.unread > 0 ? 'font-semibold text-[#F37A24]' : 'text-[#A3A3A3]',
+              )}
+            >
               {item.lastMessage ? formatListTime(item.lastMessage.created_at) : ''}
             </span>
           </span>
@@ -2289,7 +2452,7 @@ export default function Communication() {
             <span
               className={cls(
                 'min-w-0 flex-1 truncate text-[12px]',
-                item.unread > 0 ? 'font-medium text-[#4A4A4A]' : 'text-[#9A9A9A]',
+                item.unread > 0 ? 'font-bold text-[#1F1F1F]' : 'text-[#9A9A9A]',
               )}
             >
               {item.preview}
@@ -3275,7 +3438,7 @@ export default function Communication() {
             {deleted ? (
               <div
                 className={cls(
-                  'rounded-[16px] px-3.5 py-2.5 text-[13px] italic',
+                  'whitespace-pre-wrap break-words rounded-[16px] px-3.5 py-2.5 text-[13.5px] italic leading-relaxed',
                   own
                     ? 'rounded-br-[5px] bg-[#F1ECE9] text-[#A0908A]'
                     : 'rounded-bl-[5px] border border-[#EFEFEF] bg-white text-[#A3A3A3]',
@@ -3283,7 +3446,7 @@ export default function Communication() {
               >
                 This message was deleted
               </div>
-            ) : (
+            ) : message.content ? (
               <div
                 className={cls(
                   'whitespace-pre-wrap break-words rounded-[16px] px-3.5 py-2.5 text-[13.5px] leading-relaxed',
@@ -3294,28 +3457,28 @@ export default function Communication() {
               >
                 {message.content}
               </div>
-            )}
+            ) : null}
             {!deleted && message.attachments?.length ? (
-              <div className="mt-1.5 flex max-w-full flex-col gap-1.5">
-                {message.attachments.map((attachment) => {
-                  const key = String(attachment.id)
-                  const preview = mediaBlobs[key]
-                  return attachment.is_image && preview ? (
-                    <div key={key} className="relative overflow-hidden rounded-xl border border-[#EAEAEA] bg-white">
-                      <button type="button" onClick={() => setLightbox({ ...attachment, filename: attachment.original_filename })} className="block">
-                        <img src={preview} alt={attachment.original_filename} className="max-h-64 max-w-full object-contain" />
-                      </button>
-                      <button type="button" onClick={() => downloadFile({ ...attachment, filename: attachment.original_filename })} aria-label={`Download ${attachment.original_filename}`} title="Download image" className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-black/65 text-white shadow transition hover:bg-black/85">
-                        <Download size={15} />
-                      </button>
-                    </div>
-                  ) : (
-                    <button key={key} type="button" onClick={() => downloadFile({ ...attachment, filename: attachment.original_filename })} className={cls('flex max-w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-[12px] transition hover:opacity-80', own ? 'border-white/15 bg-white/10 text-white' : 'border-[#EAEAEA] bg-white text-[#333]')}>
-                      {attachment.is_image ? <ImageIcon size={15} className="shrink-0" /> : <FileText size={15} className="shrink-0" />}
-                      <span className="truncate">{attachment.original_filename}</span><span className="shrink-0 opacity-70">Download</span>
-                    </button>
+              <div className={cls('flex max-w-full flex-col gap-1.5', message.content ? 'mt-1.5' : '')}>
+                {(() => {
+                  const images = message.attachments.filter((att) => isImageFile(att))
+                  const files = message.attachments.filter((att) => !isImageFile(att))
+                  return (
+                    <>
+                      {images.length ? (
+                        <ChatImageMessage
+                          attachments={images}
+                          mediaBlobs={mediaBlobs}
+                          onCacheMediaBlob={cacheMediaBlob}
+                          onOpenLightbox={setLightbox}
+                        />
+                      ) : null}
+                      {files.map((attachment) => (
+                        <ChatFileMessage key={String(attachment.id)} attachment={attachment} own={own} />
+                      ))}
+                    </>
                   )
-                })}
+                })()}
               </div>
             ) : null}
             <div className="mt-1 flex items-center gap-1.5 px-1 text-[10.5px] text-[#A3A3A3]">
@@ -3338,6 +3501,18 @@ export default function Communication() {
     return (
       <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F8F8F8]">
         <div className="flex h-[68px] shrink-0 items-center gap-3 border-b border-[#EFEFEF] bg-white px-4 sm:px-5">
+          <button
+            type="button"
+            onClick={() => {
+              activeRef.current = null
+              setActive(null)
+              setDetailsOpen(false)
+            }}
+            aria-label="Back to chats"
+            className="grid size-8 shrink-0 place-items-center rounded-full text-[#555] transition hover:bg-[#F3F3F3] md:hidden"
+          >
+            <ArrowLeft size={18} />
+          </button>
           <ChatAvatar
             name={activeItem?.avatarName || chatName}
             src={activeItem?.avatarSrc}
@@ -3541,11 +3716,12 @@ export default function Communication() {
                 onSubmit={sendMessage}
                 className="flex flex-wrap items-end gap-2.5 rounded-[18px] border border-[#EAEAEA] bg-[#F8F8F8] p-2 pl-4 transition focus-within:border-[#F37A24] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(243,122,36,0.08)]"
               >
-                {selectedFiles.length ? <div className="flex w-full flex-wrap gap-1.5">
-                  {selectedFiles.map((file, index) => <span key={`${file.name}-${index}`} className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#EAEAEA] bg-white px-2.5 py-1 text-[11px] text-[#555] shadow-sm"><span className="max-w-48 truncate">{file.name}</span><button type="button" onClick={() => setSelectedFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove ${file.name}`} className="grid size-4 place-items-center rounded-full hover:bg-[#F1F1F1]"><X size={11} /></button></span>)}
-                </div> : null}
-                <button type="button" onClick={() => attachmentInputRef.current?.click()} aria-label="Attach image or file" title="Attach image or file" className="grid size-10 shrink-0 place-items-center rounded-[14px] text-[#7A7A7A] transition hover:bg-[#EFEFEF] hover:text-[#F37A24] disabled:opacity-40" disabled={sending}><Paperclip size={17} /></button>
-                <input ref={attachmentInputRef} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md" className="hidden" onChange={(event) => { setSelectedFiles((current) => [...current, ...Array.from(event.target.files || [])]); event.target.value = '' }} />
+                <ChatAttachmentPreview
+                  items={stagedAttachments}
+                  onRemove={handleRemoveStagedAttachment}
+                  onRetry={handleRetryStagedAttachment}
+                />
+                <ChatAttachmentButton onSelectFiles={handleSelectAttachments} disabled={sending} />
                 <textarea
                   ref={textareaRef}
                   value={draft}
@@ -3559,7 +3735,11 @@ export default function Communication() {
                 />
                 <button
                   type="submit"
-                  disabled={(!draft.trim() && !selectedFiles.length) || sending}
+                  disabled={
+                    (!draft.trim() && !stagedAttachments.some((item) => item.status === 'ready')) ||
+                    stagedAttachments.some((item) => item.status === 'uploading') ||
+                    sending
+                  }
                   aria-label="Send message"
                   className="grid size-10 shrink-0 place-items-center rounded-[14px] bg-[#F37A24] text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                 >
@@ -3677,10 +3857,17 @@ export default function Communication() {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          <aside className="hidden min-h-0 w-[290px] shrink-0 flex-col border-r border-[#EFEFEF] bg-white md:flex">
+          <aside
+            className={cls(
+              'min-h-0 shrink-0 flex-col border-r border-[#EFEFEF] bg-white md:flex md:w-[300px]',
+              activeDest ? 'hidden' : 'flex w-full',
+            )}
+          >
             {renderSidebar()}
           </aside>
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col">{renderCenter()}</main>
+          <main className={cls('min-h-0 min-w-0 flex-1 flex-col', activeDest ? 'flex' : 'hidden md:flex')}>
+            {renderCenter()}
+          </main>
           {activeDest && detailsOpen ? (
             <aside className="hidden min-h-0 w-[300px] shrink-0 overflow-y-auto border-l border-[#EFEFEF] bg-white xl:block">
               {renderDetails({ showClose: true })}
@@ -3735,64 +3922,11 @@ export default function Communication() {
         : null}
 
       {/* Media lightbox */}
-      {lightbox && mediaBlobs[String(lightbox.id)]
-        ? createPortal(
-            <div
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-              role="dialog"
-              aria-modal="true"
-              aria-label={lightbox.filename || 'Media preview'}
-              onMouseDown={(event) => {
-                if (event.target === event.currentTarget) setLightbox(null)
-              }}
-            >
-              <div className="flex max-h-full w-full max-w-[900px] flex-col overflow-hidden rounded-[18px] bg-[#111111] shadow-2xl">
-                <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-white">
-                      {lightbox.filename || 'Shared image'}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-white/55">
-                      Shared by {lightbox.sender_name || 'Member'}
-                      {lightbox.uploaded_at ? ` · ${formatListTime(lightbox.uploaded_at)}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => downloadFile(lightbox)}
-                      disabled={sameId(downloadingId, lightbox.id)}
-                      aria-label="Download image"
-                      className="grid size-9 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
-                    >
-                      {sameId(downloadingId, lightbox.id) ? (
-                        <Loader2 size={16} className="animate-spin" />
-                      ) : (
-                        <Download size={16} />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLightbox(null)}
-                      aria-label="Close preview"
-                      className="grid size-9 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white"
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                </div>
-                <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-black/40 p-3">
-                  <img
-                    src={mediaBlobs[String(lightbox.id)]}
-                    alt={lightbox.filename || 'Shared image'}
-                    className="max-h-[72vh] w-auto max-w-full rounded-[10px] object-contain"
-                  />
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+      <ImageLightbox
+        item={lightbox}
+        fallbackSrc={lightbox ? mediaBlobs[String(lightbox.id)] || lightbox.previewSrc || '' : ''}
+        onClose={() => setLightbox(null)}
+      />
 
       {/* Delete confirmation */}
       <OverlayModal
