@@ -73,6 +73,7 @@ const Billing = lazyWithPreload(() => import('./Billing'))
 const PlatformAdmin = lazyWithPreload(() => import('./PlatformAdmin'))
 const Legal = lazyWithPreload(() => import('./Legal'))
 const ProfilePage = lazyWithPreload(() => import('./Profile'))
+const WorkReports = lazyWithPreload(() => import('./WorkReports'))
 
 const SECTION_PRELOADERS = {
   projects: Projects,
@@ -80,6 +81,10 @@ const SECTION_PRELOADERS = {
   communication: Communication,
   analytics: Analytics,
   billing: Billing,
+  'task-reviews': WorkReports,
+  'daily-reports': WorkReports,
+  tasks: WorkReports,
+  'daily-summary': WorkReports,
   profile: ProfilePage,
 }
 
@@ -920,6 +925,8 @@ const NAV_GROUPS = [
     items: [
       { key: 'overview', label: 'Overview', icon: LayoutDashboard },
       { key: 'projects', label: 'Projects', icon: FolderKanban },
+      { key: 'task-reviews', label: 'Task reviews', icon: CheckCircle2 },
+      { key: 'daily-reports', label: 'Daily work reports', icon: CalendarDays },
       { key: 'documents', label: 'Documents & knowledge', icon: BookOpen },
       { key: 'communication', label: 'Team communication', icon: MessageCircle },
       { key: 'analytics', label: 'Analytics & reports', icon: BarChart3 },
@@ -955,6 +962,8 @@ SECTION_META.profile = { label: 'My profile', group: 'Account' }
 
 const WORKFORCE_SECTIONS = new Set([
   'overview',
+  'tasks',
+  'time',
   'employees',
   'clients',
   'departments',
@@ -970,6 +979,7 @@ const WORKFORCE_SECTIONS = new Set([
 /* Start fetching a section's chunk as soon as the user shows intent to open it. */
 function preloadSection(section, portal = 'business') {
   if (portal === 'employee' && section === 'overview') EmployeeDashboard.preload()
+  else if (['tasks', 'daily-summary', 'task-reviews', 'daily-reports'].includes(section)) WorkReports.preload()
   else if (WORKFORCE_SECTIONS.has(section)) Workforce.preload()
   else SECTION_PRELOADERS[section]?.preload()
 }
@@ -991,7 +1001,11 @@ function slugify(value) {
 function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }) {
   const { organizations, current, switchOrganization } = useOrganization()
   const basePath = portal === 'employee' ? '/employee' : '/business'
-  const navGroups = portal === 'employee' ? EMPLOYEE_NAV_GROUPS : NAV_GROUPS
+  const navGroups = portal === 'employee'
+    ? EMPLOYEE_NAV_GROUPS
+    : ['owner', 'admin', 'project-manager', 'team-leader'].includes(current?.role_slug)
+      ? NAV_GROUPS
+      : NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => !['task-reviews', 'daily-reports'].includes(item.key)) }))
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-slate-300">
@@ -1284,7 +1298,7 @@ function AppShell({ portal = 'business' }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { section: requestedSection } = useParams()
-  const section = requestedSection === 'dashboard' ? 'overview' : requestedSection || 'overview'
+  const section = requestedSection === 'dashboard' ? 'overview' : portal === 'employee' && ['attendance', 'leave', 'availability'].includes(requestedSection) ? 'time' : portal === 'employee' && requestedSection === 'my-tasks' ? 'tasks' : requestedSection || 'overview'
   const { theme, toggle: toggleTheme } = useTheme()
 
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -1297,7 +1311,7 @@ function AppShell({ portal = 'business' }) {
   const nameRef = useRef(null)
   const basePath = portal === 'employee' ? '/employee' : '/business'
   const isEmployeePortal = portal === 'employee'
-  const employeeSections = new Set([...EMPLOYEE_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)), 'profile'])
+  const employeeSections = new Set([...EMPLOYEE_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)), 'tasks', 'daily-summary', 'time', 'profile'])
 
   const meta = SECTION_META[section] || { label: 'Not found', group: 'Workspace' }
 
@@ -1378,6 +1392,11 @@ function AppShell({ portal = 'business' }) {
     const loadSection = () => {
       if (section === 'communication') return <Communication />
       if (section === 'projects') return <Projects />
+      if (section === 'tasks' && portal === 'employee') return <WorkReports section="tasks" />
+      if (section === 'daily-summary' && portal === 'employee') return <WorkReports section="employee-summary" />
+      if (section === 'task-reviews' && portal === 'business') return <WorkReports section="task-reviews" />
+      if (section === 'daily-reports' && portal === 'business') return <WorkReports section="daily-reports" />
+      if (portal === 'employee' && section === 'time') return <Workforce section={section} user={user} />
       if (section === 'documents') return <Documents />
       if (section === 'analytics') return <Analytics />
       if (section === 'billing') return <Billing />

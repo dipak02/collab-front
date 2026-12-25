@@ -10,11 +10,11 @@ import NotificationBell from './NotificationBell'
 export const EMPLOYEE_NAV_ITEMS = [
   { key: 'overview', label: 'Dashboard' },
   { key: 'projects', label: 'Projects' },
+  { key: 'tasks', label: 'Tasks' },
+  { key: 'daily-summary', label: 'Daily summary' },
   { key: 'documents', label: 'Documents' },
   { key: 'communication', label: 'Communication' },
-  { key: 'attendance', label: 'Attendance' },
-  { key: 'leave', label: 'Leave' },
-  { key: 'availability', label: 'Availability' },
+  { key: 'time', label: 'My time' },
 ]
 
 export const EMPLOYEE_GRADIENT = 'linear-gradient(125deg, #f3f2fc 0%, #f7f6fb 48%, #fbf2e4 100%)'

@@ -3624,8 +3624,78 @@ function Overview({ user }) {
 /* Entry                                                               */
 /* ------------------------------------------------------------------ */
 
+function MyTimePage() {
+  const [active, setActive] = useState('attendance')
+  const sections = [
+    { key: 'attendance', label: 'Attendance', content: <AttendancePage /> },
+    { key: 'leave', label: 'Leave', content: <LeavePage /> },
+    { key: 'availability', label: 'Availability', content: <AvailabilityPage /> },
+  ]
+  const selected = sections.find((item) => item.key === active) || sections[0]
+  return (
+    <div>
+      <div className="page-shell pb-0">
+        <nav className="mb-4 flex flex-wrap gap-2" aria-label="My time sections" role="tablist">
+          {sections.map((item) => (
+            <button
+              key={item.key}
+              id={`my-time-tab-${item.key}`}
+              type="button"
+              role="tab"
+              aria-selected={active === item.key}
+              aria-controls="my-time-panel"
+              onClick={() => setActive(item.key)}
+              className={cls('rounded-full px-4 py-2 text-sm font-semibold transition', active === item.key ? 'bg-[#432c85] text-white' : 'bg-white/80 text-[#3c3e49] hover:bg-white')}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+      <div id="my-time-panel" role="tabpanel" aria-labelledby={`my-time-tab-${selected.key}`}>
+        {selected.content}
+      </div>
+    </div>
+  )
+}
+
+function EmployeeTasksPage() {
+  const { rows, loading, error, load } = useCollection('/v1/tasks/?mine=true&page_size=100')
+  const tasks = useMemo(() => [...rows].sort((a, b) => {
+    if (!a.due_date) return 1
+    if (!b.due_date) return -1
+    return a.due_date.localeCompare(b.due_date)
+  }), [rows])
+
+  return (
+    <div className="page-shell">
+      <PageHeader eyebrow="My work" title="Tasks" description="Review tasks assigned to you across your projects." />
+      {error ? <div className="surface p-5"><EmptyState icon={AlertCircle} title="Unable to load tasks" description={error} action={<Button variant="secondary" icon={RefreshCw} onClick={() => load()}>Try again</Button>} /></div> : loading ? (
+        <div className="surface space-y-3 p-5">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-16 w-full rounded-xl" />)}</div>
+      ) : tasks.length ? (
+        <div className="surface divide-y divide-border overflow-hidden">
+          {tasks.map((task) => (
+            <article key={task.id} className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-sm font-semibold text-heading">{task.title}</h2>
+                <p className="mt-1 truncate text-xs text-muted">{task.project_name || 'Project'}{task.task_code ? ` · ${task.task_code}` : ''}{task.due_date ? ` · Due ${formatDate(task.due_date)}` : ''}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {task.priority ? <span className="text-xs text-muted">{humanize(task.priority)}</span> : null}
+                <StatusBadge status={task.status_name || task.status || 'to do'} />
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : <div className="surface p-5"><EmptyState icon={Layers} title="No tasks yet" description="Tasks assigned to you will appear here." /></div>}
+    </div>
+  )
+}
+
 export default function Workforce({ section = 'overview', user }) {
   if (section === 'overview') return <Overview user={user} />
+  if (section === 'tasks') return <EmployeeTasksPage />
+  if (section === 'time') return <MyTimePage />
   if (section === 'employees') return <EmployeesPage />
   if (section === 'clients') return <ClientsPage />
   if (section === 'departments') return <DepartmentsPage />
