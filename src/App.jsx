@@ -62,6 +62,7 @@ import {
 } from './components/ui'
 import EmployeeHeader, { EMPLOYEE_GRADIENT } from './components/EmployeeHeader'
 import NotificationBell from './components/NotificationBell'
+import ProvidedLogin from './ProvidedLogin'
 /* Heavy feature modules are code-split and fetched only when first needed. */
 const Workforce = lazyWithPreload(() => import('./Workforce'))
 const EmployeeDashboard = lazyWithPreload(() => import('./EmployeeDashboard'))
@@ -116,20 +117,10 @@ const registerSchema = z
 /* Shared auth pieces                                                  */
 /* ------------------------------------------------------------------ */
 
-function Logo({ light = false, to = '/login', onClick }) {
+function Logo({ light: _light = false, to = '/login', onClick }) {
   return (
-    <Link to={to} onClick={onClick} className="inline-flex items-center gap-2.5">
-      <span
-        className={cls(
-          'grid size-9 place-items-center rounded-lg',
-          light ? 'bg-white/10 text-indigo-300' : 'bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300',
-        )}
-      >
-        <Building2 size={19} aria-hidden="true" />
-      </span>
-      <span className={cls('text-lg font-bold tracking-tight', light ? 'text-white' : 'text-heading')}>
-        Collab<span className="text-indigo-400">.</span>
-      </span>
+    <Link to={to} onClick={onClick} aria-label="ProCollab home" className="inline-flex items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary">
+      <img src="/logo.png" alt="ProCollab — Work. Collaborate. Achieve." className="h-10 w-auto max-w-[210px] object-contain" />
     </Link>
   )
 }
@@ -158,7 +149,41 @@ const AUTH_FEATURES = [
   { icon: MessageCircle, title: 'Team communication', text: 'Channels and direct messages that stay in sync in real time.' },
 ]
 
-function AuthLayout({ children, footer }) {
+const AUTH_SCENES = [
+  { kicker: 'Plan with clarity', title: 'Work moves forward when the whole team can see it.', description: 'Projects, tasks, and milestones stay connected in one shared workspace.', icon: FolderKanban, rows: [['Website refresh', 'In progress', 68], ['Mobile launch', 'Planning', 42], ['Customer portal', 'On track', 84]] },
+  { kicker: 'Stay in sync', title: 'Keep people and priorities moving together.', description: 'Give every teammate a clear view of what is next and who owns it.', icon: UsersRound, rows: [['Design review', 'Today', 72], ['API handoff', 'In progress', 54], ['Sprint planning', 'Tomorrow', 36]] },
+  { kicker: 'See the progress', title: 'Turn daily work into a clear picture of delivery.', description: 'Follow updates, surface blockers, and make confident decisions sooner.', icon: CheckCircle2, rows: [['Completed this week', 'Tasks', 86], ['Team capacity', 'Available', 82], ['Open blockers', 'Needs attention', 24]] },
+]
+
+function AuthShowcase() {
+  const [active, setActive] = useState(0)
+  useEffect(() => {
+    const timer = window.setInterval(() => setActive((current) => (current + 1) % AUTH_SCENES.length), 6500)
+    return () => window.clearInterval(timer)
+  }, [])
+  const scene = AUTH_SCENES[active]
+  const SceneIcon = scene.icon
+  return (
+    <aside className="relative hidden min-h-dvh overflow-hidden border-l border-indigo-100/70 bg-[#f1f3ff] p-8 lg:flex lg:flex-col lg:justify-between xl:p-12">
+      <div className="pointer-events-none absolute -right-20 -top-24 size-[390px] rounded-full bg-indigo-300/35 blur-3xl" aria-hidden="true" />
+      <div className="pointer-events-none absolute -bottom-24 -left-20 size-[340px] rounded-full bg-blue-300/30 blur-3xl" aria-hidden="true" />
+      <div className="relative z-10 flex items-center justify-between"><span className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/75 px-3 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm"><Sparkles size={14} aria-hidden="true" /> ProCollab workspace</span><span className="text-xs font-medium text-slate-500">{String(active + 1).padStart(2, '0')} / {String(AUTH_SCENES.length).padStart(2, '0')}</span></div>
+      <div className="relative z-10 mx-auto flex w-full max-w-[630px] flex-1 flex-col justify-center py-8">
+        <div key={scene.title} className="mb-7 max-w-lg animate-fade-up"><p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-600">{scene.kicker}</p><h2 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-slate-900 xl:text-[40px]">{scene.title}</h2><p className="mt-3 max-w-lg text-sm leading-6 text-slate-600">{scene.description}</p></div>
+        <div className="relative rounded-[28px] border border-white/90 bg-white/70 p-4 shadow-[0_24px_70px_rgba(48,55,120,0.14)] backdrop-blur-xl sm:p-6">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-4"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/20"><SceneIcon size={19} aria-hidden="true" /></span><div><p className="text-sm font-bold text-slate-900">Team workspace</p><p className="mt-0.5 text-xs text-slate-500">A clear view of what matters</p></div></div><div className="flex -space-x-2" aria-label="Team members"><span className="grid size-8 place-items-center rounded-full border-2 border-white bg-sky-100 text-[10px] font-bold text-sky-700">AM</span><span className="grid size-8 place-items-center rounded-full border-2 border-white bg-violet-100 text-[10px] font-bold text-violet-700">JL</span><span className="grid size-8 place-items-center rounded-full border-2 border-white bg-amber-100 text-[10px] font-bold text-amber-700">+4</span></div></div>
+          <div className="mt-4 flex items-end justify-between"><div><p className="text-xs font-medium text-slate-500">Weekly overview</p><p className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Delivery snapshot</p></div><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">Live updates</span></div>
+          <div className="mt-4 space-y-2.5">{scene.rows.map(([label, status, progress], index) => <div key={label} className="rounded-2xl border border-slate-100 bg-white px-3.5 py-3 sm:px-4"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-800 sm:text-sm">{label}</p><p className="mt-1 text-[10px] text-slate-500 sm:text-xs">{status}</p></div><span className="shrink-0 text-xs font-bold text-indigo-700">{progress}%</span></div><div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={cls('h-full rounded-full transition-[width] duration-700', index === 0 ? 'bg-indigo-600' : index === 1 ? 'bg-sky-500' : 'bg-emerald-500')} style={{ width: `${progress}%` }} /></div></div>)}</div>
+          <div className="mt-4 grid grid-cols-3 gap-2"><div className="rounded-xl bg-indigo-50/80 px-3 py-2.5"><p className="text-[10px] text-slate-500">Projects</p><p className="mt-0.5 text-sm font-bold text-slate-900">12 active</p></div><div className="rounded-xl bg-sky-50/80 px-3 py-2.5"><p className="text-[10px] text-slate-500">Tasks done</p><p className="mt-0.5 text-sm font-bold text-slate-900">86 this week</p></div><div className="rounded-xl bg-emerald-50/80 px-3 py-2.5"><p className="text-[10px] text-slate-500">Team health</p><p className="mt-0.5 text-sm font-bold text-slate-900">On track</p></div></div>
+        </div>
+        <div className="mt-5 flex items-center justify-between gap-4"><div className="flex gap-1.5" aria-label="Choose workspace preview">{AUTH_SCENES.map((item, index) => <button key={item.kicker} type="button" aria-label={`Show ${item.kicker}`} aria-pressed={active === index} onClick={() => setActive(index)} className={cls('h-2 rounded-full transition-all', active === index ? 'w-8 bg-indigo-600' : 'w-2 bg-indigo-300 hover:bg-indigo-500')} />)}</div><p className="text-right text-xs font-medium text-slate-500">{scene.kicker} · Built for focused teams</p></div>
+      </div>
+      <p className="relative z-10 text-xs text-slate-500">Projects, people, and communication — together in one workspace.</p>
+    </aside>
+  )
+}
+
+function _AuthLayoutLegacy({ children, footer }) {
   return (
     <div className="grid min-h-dvh bg-app-bg lg:grid-cols-[1.05fr_1fr]">
       <aside className="relative hidden overflow-hidden bg-sidebar p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
@@ -249,6 +274,20 @@ function AuthLayout({ children, footer }) {
           )}
         </footer>
       </div>
+    </div>
+  )
+}
+
+function AuthLayout({ children, footer }) {
+  return (
+    <div className="grid min-h-dvh bg-app-bg lg:grid-cols-[minmax(420px,0.92fr)_minmax(0,1.08fr)]">
+      <div className="relative flex min-h-dvh flex-col bg-surface">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,rgba(79,70,229,0.10),transparent_65%)]" aria-hidden="true" />
+        <header className="relative flex items-center justify-between px-5 py-5 sm:px-8 lg:px-12"><Logo to="/login" /><span className="hidden text-xs font-medium text-muted sm:inline">Your work, in sync</span><Link to="/login" className="text-xs font-semibold text-muted transition hover:text-primary">Sign in</Link></header>
+        <main className="relative flex flex-1 items-center justify-center px-4 py-6 sm:px-8 lg:px-12"><div className="w-full max-w-[460px]">{children}</div></main>
+        <footer className="relative px-6 pb-6 text-center text-xs text-muted">{footer || <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1"><span>Copyright © {new Date().getFullYear()} ProCollab.</span><span className="text-border-strong">·</span><Link to="/terms" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">Terms & Conditions</Link><span className="text-border-strong">·</span><Link to="/privacy" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">Privacy Policy</Link></span>}</footer>
+      </div>
+      <AuthShowcase />
     </div>
   )
 }
@@ -1543,8 +1582,8 @@ function Root() {
       <OrganizationProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/login" element={<AuthPage key="login" />} />
-            <Route path="/register" element={<AuthPage key="register" register />} />
+            <Route path="/login" element={<ProvidedLogin key="login" />} />
+            <Route path="/register" element={<ProvidedLogin key="register" register />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/force-change-password" element={<ForceChangePasswordPage />} />
