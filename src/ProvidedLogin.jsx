@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { errorMessage } from './lib/format';
 import { useTheme } from './components/ui';
 import api from './lib/api';
 import {
+  ArrowRight,
+  CheckCircle2,
   Eye,
   EyeOff,
   Moon,
@@ -981,11 +983,13 @@ const SCENES = [
   { id: 3, label: 'Connected projects', component: SceneDigitalEcosystem },
 ];
 
-export default function ProvidedLogin({ register = false }) {
+export default function ProvidedLogin({ register = false, reset = false }) {
   const { user, loading: authLoading, login, register: signup } = useAuth();
   const { theme, toggle: toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const resetToken = searchParams.get('token') || '';
   const from = location.state?.from || '/app';
   // Login Form States
   const [email, setEmail] = useState('');
@@ -1002,6 +1006,11 @@ export default function ProvidedLogin({ register = false }) {
   const [isForgotMode, setIsForgotMode] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showResetPasswordConfirm, setShowResetPasswordConfirm] = useState(false);
+  const [resetComplete, setResetComplete] = useState(false);
 
   // GIF-Style Continuous Illustration Loop States
   const [activeScene, setActiveScene] = useState(0);
@@ -1023,6 +1032,26 @@ export default function ProvidedLogin({ register = false }) {
       setResetSent(true);
     } catch (err) {
       showToast(errorMessage(err, 'Unable to request a reset email. Please try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    if (!resetToken) return showToast('This reset link is incomplete. Request a new reset email.');
+    if (resetPassword.length < 10) return showToast('Use at least 10 characters for your password.');
+    if (resetPassword !== resetPasswordConfirm) return showToast('Passwords do not match.');
+    setBusy(true);
+    try {
+      await api.post('/auth/reset-password/', {
+        token: resetToken,
+        new_password: resetPassword,
+        confirm_password: resetPasswordConfirm,
+      });
+      setResetComplete(true);
+    } catch (err) {
+      showToast(errorMessage(err, 'This reset link is invalid or expired.'));
     } finally {
       setBusy(false);
     }
@@ -1070,7 +1099,7 @@ export default function ProvidedLogin({ register = false }) {
     }
   };
 
-  if (!authLoading && user) return <Navigate to={user.is_superuser ? '/super-admin/dashboard' : from} replace />;
+  if (!reset && !authLoading && user) return <Navigate to={user.is_superuser ? '/super-admin/dashboard' : from} replace />;
 
   const CurrentSceneComponent = SCENES[activeScene].component;
 
@@ -1135,10 +1164,12 @@ export default function ProvidedLogin({ register = false }) {
           {/* Heading & Subheading */}
           <div className="text-center mb-7">
               <h1 className="text-[24px] sm:text-[26px] font-bold text-[#1E293B] tracking-[-0.015em] dark:text-slate-50">
-              {isForgotMode ? (resetSent ? 'Check your inbox' : 'Forgot your password?') : isRegisterMode ? 'Create your SahaCollab account' : 'Welcome back'}
+              {reset ? (resetComplete ? 'Password updated' : 'Choose a new password') : isForgotMode ? (resetSent ? 'Check your inbox' : 'Forgot your password?') : isRegisterMode ? 'Create your SahaCollab account' : 'Welcome back'}
             </h1>
             <p className="text-[13px] text-[#64748B] mt-1.5 dark:text-slate-400">
-              {isForgotMode ? (
+              {reset ? (
+                resetComplete ? 'Your password has been changed. You can now sign in with your new credentials.' : 'Set a new password to secure your SahaCollab account.'
+              ) : isForgotMode ? (
                 resetSent ? (
                   <>If an account exists for <span className="font-semibold text-[#1E293B] dark:text-slate-100">{resetEmail}</span>, reset instructions are on the way.</>
                 ) : (
@@ -1160,7 +1191,66 @@ export default function ProvidedLogin({ register = false }) {
           </div>
 
           {/* Login / Register / Forgot Form */}
-          {isForgotMode ? (
+          {reset ? (
+            resetComplete ? (
+              <div className="space-y-4 text-center">
+                <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+                  <CheckCircle2 size={28} aria-hidden="true" />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigate('/login', { replace: true })}
+                  className="w-full h-[46px] rounded-[8px] bg-[#1976D2] hover:bg-[#1565C0] text-white text-[14px] font-semibold shadow-[0_6px_16px_rgba(25,118,210,0.25)] transition-colors cursor-pointer"
+                >
+                  Continue to sign in <ArrowRight className="ml-1 inline-block size-4" aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleResetSubmit} className="space-y-4">
+                {!resetToken ? <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] leading-5 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">This link is missing its reset token. Request a new reset email to continue.</p> : null}
+                <div className="relative">
+                  <input
+                    type={showResetPassword ? 'text' : 'password'}
+                    value={resetPassword}
+                    onChange={(e) => setResetPassword(e.target.value)}
+                    autoComplete="new-password"
+                    minLength={10}
+                    placeholder="New password (at least 10 characters)"
+                    aria-label="New password"
+                    className="w-full h-[46px] pl-4 pr-11 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500"
+                  />
+                  <button type="button" onClick={() => setShowResetPassword((value) => !value)} className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#1E293B] dark:text-slate-400 dark:hover:text-slate-100" aria-label={showResetPassword ? 'Hide new password' : 'Show new password'}>
+                    {showResetPassword ? <Eye className="size-[18px]" /> : <EyeOff className="size-[18px]" />}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showResetPasswordConfirm ? 'text' : 'password'}
+                    value={resetPasswordConfirm}
+                    onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                    autoComplete="new-password"
+                    minLength={10}
+                    placeholder="Confirm new password"
+                    aria-label="Confirm new password"
+                    className="w-full h-[46px] pl-4 pr-11 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500"
+                  />
+                  <button type="button" onClick={() => setShowResetPasswordConfirm((value) => !value)} className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#1E293B] dark:text-slate-400 dark:hover:text-slate-100" aria-label={showResetPasswordConfirm ? 'Hide confirm password' : 'Show confirm password'}>
+                    {showResetPasswordConfirm ? <Eye className="size-[18px]" /> : <EyeOff className="size-[18px]" />}
+                  </button>
+                </div>
+                <motion.button
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.985 }}
+                  type="submit"
+                  disabled={busy || !resetToken}
+                  className="w-full h-[46px] rounded-[8px] bg-[#1976D2] hover:bg-[#1565C0] disabled:opacity-60 text-white text-[14px] font-semibold shadow-[0_6px_16px_rgba(25,118,210,0.25)] transition-colors cursor-pointer"
+                >
+                  {busy ? 'Updating password…' : 'Reset password'}
+                </motion.button>
+                <Link to="/login" className="block w-full text-center text-[13px] font-medium text-[#64748B] transition hover:text-[#1E293B] dark:text-slate-400 dark:hover:text-slate-100">Back to sign in</Link>
+              </form>
+            )
+          ) : isForgotMode ? (
             resetSent ? (
               <div className="space-y-4">
                 <button

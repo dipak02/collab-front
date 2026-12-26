@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   ArrowRight,
@@ -712,109 +712,9 @@ function ForgotPassword() {
 }
 
 function ResetPassword() {
-  const [params] = useSearchParams()
-  const token = params.get('token') || ''
-  const [done, setDone] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
-  const [showConfirm, setShowConfirm] = useState(false)
-  const {
-    register: bind,
-    handleSubmit,
-    formState: { errors },
-  } = useForm({ defaultValues: { password: '', password_confirm: '' }, mode: 'onTouched' })
-
-  const submit = async ({ password, password_confirm }) => {
-    if (!token) {
-      setError('This reset link is missing its token. Request a new reset email.')
-      return
-    }
-    if (password.length < 10) {
-      setError('Use at least 10 characters.')
-      return
-    }
-    if (password !== password_confirm) {
-      setError('Passwords do not match.')
-      return
-    }
-    setError('')
-    setBusy(true)
-    try {
-      await api.post('/auth/reset-password/', { token, new_password: password, confirm_password: password_confirm })
-      setDone(true)
-    } catch (err) {
-      setError(errorMessage(err, 'This reset link is invalid or expired.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <AuthLayout>
-      <AuthCard>
-        {done ? (
-          <div className="text-center">
-            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
-              <CheckCircle2 size={28} aria-hidden="true" />
-            </span>
-            <h1 className="mt-5 text-2xl font-bold tracking-tight text-heading">Password updated</h1>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">Your password has been changed. You can now sign in with your new credentials.</p>
-            <Link to="/login" className="btn btn-primary btn-lg mt-6 w-full">
-              Continue to sign in <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-          </div>
-        ) : (
-          <>
-            <div className="eyebrow">Account security</div>
-            <h1 className="mt-2 text-[26px] font-bold leading-tight tracking-tight text-heading sm:text-[28px]">Choose a new password</h1>
-            <p className="mt-2 text-sm leading-6 text-muted">Use a strong password with at least 10 characters.</p>
-            {!token ? (
-              <div className="mt-5">
-                <Alert tone="warning" title="Reset link incomplete">
-                  This link does not include a reset token. Request a new email to continue.
-                </Alert>
-              </div>
-            ) : null}
-            <ErrorAlert message={error} onDismiss={() => setError('')} className="mt-5 !mb-0" />
-            <form onSubmit={handleSubmit(submit)} noValidate className="mt-6 space-y-4">
-              <Field label="New password" htmlFor="new-password" error={errors.password} required>
-                <PasswordInput
-                  id="new-password"
-                  visible={showPassword}
-                  onToggle={() => setShowPassword((value) => !value)}
-                  autoComplete="new-password"
-                  placeholder="At least 10 characters"
-                  {...bind('password', { required: 'Enter a new password' })}
-                />
-              </Field>
-              <Field label="Confirm new password" htmlFor="confirm-password" error={errors.password_confirm} required>
-                <PasswordInput
-                  id="confirm-password"
-                  visible={showConfirm}
-                  onToggle={() => setShowConfirm((value) => !value)}
-                  autoComplete="new-password"
-                  placeholder="Re-enter your new password"
-                  {...bind('password_confirm', { required: 'Confirm your new password' })}
-                />
-              </Field>
-              <Button type="submit" size="lg" className="w-full" loading={busy} iconRight={ArrowRight} disabled={!token}>
-                {busy ? 'Updating…' : 'Update password'}
-              </Button>
-            </form>
-            <p className="mt-6 text-center text-sm">
-              <Link to="/login" className="inline-flex items-center gap-1.5 font-semibold text-primary transition hover:text-primary-hover hover:underline">
-                <ArrowLeft size={15} aria-hidden="true" /> Back to sign in
-              </Link>
-            </p>
-          </>
-        )}
-      </AuthCard>
-    </AuthLayout>
-  )
+  return <ProvidedLogin reset />
 }
 
-/* ------------------------------------------------------------------ */
 /* Route guard                                                         */
 /* ------------------------------------------------------------------ */
 
