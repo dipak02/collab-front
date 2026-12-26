@@ -163,7 +163,7 @@ function PlatformUsers({ canCreate }) {
     <PageHeader
       eyebrow="Platform administration"
       title="User accounts"
-      description="Review global Collab accounts. A user can belong to more than one organization."
+      description="Review global SahaCollab accounts. A user can belong to more than one organization."
       actions={
         canCreate ? (
           <Button icon={Plus} onClick={() => setCreateOpen(true)}>
@@ -745,12 +745,13 @@ function ListLoading({ label = 'Loading records…' }) {
 function AdminBrand() {
   return (
     <div className="flex items-center gap-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10 text-indigo-300">
-        <ShieldCheck size={20} aria-hidden="true" />
+      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white dark:bg-transparent">
+        <img src="/logo.png" alt="SahaCollab" className="h-9 w-auto max-w-9 object-contain dark:hidden" />
+        <img src="/light_logo.png" alt="" aria-hidden="true" className="hidden h-9 w-auto max-w-9 object-contain dark:block" />
       </span>
       <div className="min-w-0">
-        <div className="truncate text-sm font-semibold text-white">Platform admin</div>
-        <div className="truncate text-[11px] text-slate-400">Collab operations console</div>
+        <div className="truncate text-sm font-semibold text-white">SahaCollab</div>
+        <div className="truncate text-[11px] text-slate-400">Platform admin</div>
       </div>
     </div>
   )
@@ -871,13 +872,8 @@ export function PlatformAdminLogin() {
         />
 
         <div className="relative">
-          <Link to="/login" className="inline-flex items-center gap-2.5">
-            <span className="grid size-9 place-items-center rounded-xl bg-white/10 text-indigo-300">
-              <Building2 size={19} aria-hidden="true" />
-            </span>
-            <span className="text-lg font-bold tracking-tight text-white">
-              Collab<span className="text-indigo-400">.</span>
-            </span>
+          <Link to="/login" className="inline-flex items-center gap-2.5" aria-label="SahaCollab home">
+            <img src="/light_logo.png" alt="SahaCollab" className="h-10 w-auto max-w-32 object-contain" />
           </Link>
         </div>
 
@@ -915,13 +911,9 @@ export function PlatformAdminLogin() {
 
       <div className="flex min-h-dvh flex-col">
         <header className="flex items-center justify-between gap-3 px-5 py-5 sm:px-8">
-          <Link to="/login" className="inline-flex items-center gap-2.5 lg:hidden">
-            <span className="grid size-9 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
-              <Building2 size={19} aria-hidden="true" />
-            </span>
-            <span className="text-lg font-bold tracking-tight text-heading">
-              Collab<span className="text-primary">.</span>
-            </span>
+          <Link to="/login" className="inline-flex items-center gap-2.5 lg:hidden" aria-label="SahaCollab home">
+            <img src="/logo.png" alt="SahaCollab" className="h-10 w-auto max-w-32 object-contain dark:hidden" />
+            <img src="/light_logo.png" alt="" aria-hidden="true" className="hidden h-10 w-auto max-w-32 object-contain dark:block" />
           </Link>
           <div className="ml-auto flex items-center gap-1.5">
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
@@ -1663,7 +1655,7 @@ export default function PlatformAdmin() {
         <PageHeader
           eyebrow="Platform administration"
           title="Operations dashboard"
-          description="A live view of organizations, subscriptions, and manual activation work across Collab."
+          description="A live view of organizations, subscriptions, and manual activation work across SahaCollab."
         />
 
         {overviewError ? (
@@ -1734,7 +1726,7 @@ export default function PlatformAdmin() {
 
               <AdminPanel
                 title="Commercial reporting"
-                description="How billing and revenue are handled on Collab."
+                description="How billing and revenue are handled on SahaCollab."
                 icon={ShieldCheck}
               >
                 <Alert tone="info">
@@ -1751,7 +1743,7 @@ export default function PlatformAdmin() {
                   <li className="flex gap-2.5">
                     <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
                     <span>
-                      <strong className="font-semibold text-heading">No card processing.</strong> Collab never collects
+                      <strong className="font-semibold text-heading">No card processing.</strong> SahaCollab never collects
                       card details or charges organizations directly.
                     </span>
                   </li>
@@ -1852,7 +1844,7 @@ export default function PlatformAdmin() {
         <PageHeader
           eyebrow="Platform administration"
           title="Organizations"
-          description="Every organization on Collab with its owner, current plan, live resource counts, and account status."
+          description="Every organization on SahaCollab with its owner, current plan, live resource counts, and account status."
         />
 
         <AdminPanel
@@ -2824,7 +2816,7 @@ export default function PlatformAdmin() {
         <PageHeader
           eyebrow="Platform administration"
           title="Usage oversight"
-          description="Resource consumption for every organization on Collab. Figures are live and count active records only."
+          description="Resource consumption for every organization on SahaCollab. Figures are live and count active records only."
         />
 
         {overviewError ? (
@@ -3474,7 +3466,7 @@ export default function PlatformAdmin() {
 
                 <Alert tone="info" title="This is not a payment confirmation">
                   Activating applies {requestTarget.plan_name || 'the plan'} immediately and replaces the organization's
-                  current active subscription. No charge is recorded in Collab.
+                  current active subscription. No charge is recorded in SahaCollab.
                 </Alert>
               </>
             ) : (

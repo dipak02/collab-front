@@ -730,17 +730,10 @@ function EmployeesPage() {
       className: 'text-right',
       cellClassName: 'text-right',
       render: (row) => (
-        <Button
-          size="sm"
-          variant="soft"
-          icon={Eye}
-          onClick={(event) => {
-            event.stopPropagation()
-            setSelected(row)
-          }}
-        >
-          View
-        </Button>
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="secondary" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button>
+          <Button size="sm" variant="soft" icon={Eye} onClick={(event) => { event.stopPropagation(); setSelected(row) }}>View</Button>
+        </div>
       ),
     },
   ]
@@ -1058,17 +1051,10 @@ function ClientsPage() {
       className: 'text-right',
       cellClassName: 'text-right',
       render: (row) => (
-        <Button
-          size="sm"
-          variant="soft"
-          icon={Eye}
-          onClick={(event) => {
-            event.stopPropagation()
-            setSelected(row)
-          }}
-        >
-          View
-        </Button>
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="secondary" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button>
+          <Button size="sm" variant="soft" icon={Eye} onClick={(event) => { event.stopPropagation(); setSelected(row) }}>View</Button>
+        </div>
       ),
     },
   ]
@@ -1438,17 +1424,10 @@ function DepartmentsPage() {
       className: 'text-right',
       cellClassName: 'text-right',
       render: (row) => (
-        <Button
-          size="sm"
-          variant="soft"
-          icon={Eye}
-          onClick={(event) => {
-            event.stopPropagation()
-            setSelected(row)
-          }}
-        >
-          View
-        </Button>
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="secondary" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button>
+          <Button size="sm" variant="soft" icon={Eye} onClick={(event) => { event.stopPropagation(); setSelected(row) }}>View</Button>
+        </div>
       ),
     },
   ]
@@ -1813,17 +1792,10 @@ function TeamsPage() {
       className: 'text-right',
       cellClassName: 'text-right',
       render: (row) => (
-        <Button
-          size="sm"
-          variant="soft"
-          icon={Eye}
-          onClick={(event) => {
-            event.stopPropagation()
-            setSelected(row)
-          }}
-        >
-          View
-        </Button>
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="secondary" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button>
+          <Button size="sm" variant="soft" icon={Eye} onClick={(event) => { event.stopPropagation(); setSelected(row) }}>View</Button>
+        </div>
       ),
     },
   ]

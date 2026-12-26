@@ -578,6 +578,11 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged, can
                         </td>
                         <td className="text-right" onClick={(event) => event.stopPropagation()}>
                           <div className="flex flex-wrap justify-end gap-2">
+                            {canManageMilestones ? (
+                              <Button size="sm" variant="secondary" icon={Pencil} onClick={() => openEdit(milestone)}>
+                                Edit
+                              </Button>
+                            ) : null}
                             <Button size="sm" variant="soft" icon={Eye} onClick={() => setViewing(milestone)}>
                               View
                             </Button>
@@ -2433,6 +2438,7 @@ export default function Projects() {
           </div>
         </>
       )}
+      {createModal}
     </div>
   )
 }

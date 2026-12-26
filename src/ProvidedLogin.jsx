@@ -37,9 +37,9 @@ function SceneVectorCollaboration() {
         <span className="inline-block px-3 py-1 rounded-full bg-[#F3E8FF] text-[#6D28D9] text-[11px] font-semibold mb-2">
           Team discussions
         </span>
-        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug">
+        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug dark:text-slate-100">
           Share updates and files with{' '}
-          <span className="text-[#5B46D6]">your teammates</span>
+          <span className="text-[#5B46D6] dark:text-violet-300">your teammates</span>
         </h2>
       </motion.div>
 
@@ -322,9 +322,9 @@ function SceneIsometricKanban() {
         <span className="inline-block px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-semibold mb-2">
           Task workflow
         </span>
-        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug">
-          Track work from <span className="text-[#5B54E8]">To Do</span> to{' '}
-          <span className="text-[#5B54E8]">Done</span> in real time
+        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug dark:text-slate-100">
+          Track work from <span className="text-[#5B54E8] dark:text-indigo-300">To Do</span> to{' '}
+          <span className="text-[#5B54E8] dark:text-indigo-300">Done</span> in real time
         </h2>
       </motion.div>
 
@@ -549,8 +549,8 @@ function SceneTeamHolograms() {
         <span className="inline-block px-3 py-1 rounded-full bg-[#EFF6FF] text-[#2563EB] text-[11px] font-semibold mb-2">
           Team workspace
         </span>
-        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug">
-          Bring <span className="text-[#2563EB]">your work tools</span>{' '}
+        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug dark:text-slate-100">
+          Bring <span className="text-[#2563EB] dark:text-blue-300">your work tools</span>{' '}
           together in one workspace
         </h2>
       </motion.div>
@@ -763,9 +763,9 @@ function SceneDigitalEcosystem() {
         <span className="inline-block px-3 py-1 rounded-full bg-[#DBEAFE] text-[#1D4ED8] text-[11px] font-semibold mb-2">
           Connected workspace
         </span>
-        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug">
+        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug dark:text-slate-100">
           Keep your projects and team work{' '}
-          <span className="text-[#1D4ED8]">in sync automatically</span>
+          <span className="text-[#1D4ED8] dark:text-blue-300">in sync automatically</span>
         </h2>
       </motion.div>
 
@@ -917,13 +917,61 @@ function SceneDigitalEcosystem() {
 
 /**
  * ============================================================================
- * ProCollab Brand Logo Component
+ * SahaCollab brand logo component
  * ============================================================================
  */
-function ProCollabLogo() {
+function SahaCollabLogo() {
   return (
-    <img src="/logo.png" alt="ProCollab" className="h-12 w-auto max-w-[240px] object-contain" />
+    <>
+      <img src="/logo.png" alt="SahaCollab" className="h-12 w-auto max-w-[240px] object-contain dark:hidden" />
+      <img src="/light_logo.png" alt="" aria-hidden="true" className="hidden h-12 w-auto max-w-[240px] object-contain dark:block" />
+    </>
   );
+}
+
+function LoginNetworkPattern() {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-[0.14] dark:opacity-[0.22]" aria-hidden="true">
+      <svg className="h-full w-full" viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="login-poly-base" x1="0" y1="0" x2="1" y2="1">
+            <stop stopColor="#164b93" />
+            <stop offset="0.52" stopColor="#1683c6" />
+            <stop offset="1" stopColor="#36b9df" />
+          </linearGradient>
+          <linearGradient id="login-poly-light" x1="0" y1="0" x2="1" y2="1">
+            <stop stopColor="#4ebfe9" />
+            <stop offset="1" stopColor="#9be6f6" />
+          </linearGradient>
+          <linearGradient id="login-poly-dark" x1="0" y1="0" x2="1" y2="1">
+            <stop stopColor="#092e66" />
+            <stop offset="1" stopColor="#1768ad" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#login-poly-base)" d="M0 0h800v1000H0z" />
+        <g stroke="#b6eeff" strokeOpacity=".16" strokeWidth="2">
+          <path fill="url(#login-poly-dark)" d="M0 0h210L75 180z" />
+          <path fill="#1d5da6" d="m210 0 185 0-120 175L75 180z" />
+          <path fill="url(#login-poly-light)" d="M395 0h405v185L570 145 445 220 275 175z" />
+          <path fill="#2378bb" d="m0 0 75 180L0 310z" />
+          <path fill="#2f9bd0" d="m75 180 200-5 85 175-210 35z" />
+          <path fill="url(#login-poly-dark)" d="m275 175 170 45 125-75-30 220-185-15z" />
+          <path fill="#54c7e7" d="m570 145 230 40v180l-200 0-100-80z" />
+          <path fill="#14528f" d="M0 310 150 385 0 530z" />
+          <path fill="url(#login-poly-light)" d="m150 385 210-35 120 170-210 25z" />
+          <path fill="#1c69ad" d="m360 350 180 15 100 190-160-35z" />
+          <path fill="#75d7ee" d="m600 365 200 0v235l-160-45-100-50z" />
+          <path fill="url(#login-poly-dark)" d="M0 530 150 385l120 160-70 200L0 690z" />
+          <path fill="#2b86c3" d="m270 545 210-25 60 215-215 30z" />
+          <path fill="url(#login-poly-light)" d="m480 520 160 45 160 35v180l-270-45z" />
+          <path fill="#145394" d="M0 690 200 745 120 1000H0z" />
+          <path fill="#2379b7" d="m200 745 125 20 120 120-40 115H120z" />
+          <path fill="url(#login-poly-light)" d="m325 765 215-30 180 45 80 220H445z" />
+          <path fill="#1b64a5" d="m540 735 270 45-90-180-100-35z" />
+        </g>
+      </svg>
+    </div>
+  )
 }
 
 const SCENES = [
@@ -1045,7 +1093,8 @@ export default function ProvidedLogin({ register = false }) {
       {/* ====================================================================
           LEFT COLUMN: myEdlinks AUTHENTICATION FORM
       ==================================================================== */}
-      <section className="lg:col-span-6 relative bg-white flex flex-col justify-center items-center px-6 sm:px-12 md:px-16 py-10 min-h-screen dark:bg-slate-950">
+      <section className="lg:col-span-6 relative isolate bg-gradient-to-br from-white via-[#f7fbfe] to-[#eaf5fa] flex flex-col justify-center items-center px-6 sm:px-12 md:px-16 py-10 min-h-screen dark:from-slate-950 dark:via-[#0d1b2a] dark:to-[#102c3c]">
+        <LoginNetworkPattern />
         <button
           type="button"
           onClick={toggleTheme}
@@ -1076,17 +1125,17 @@ export default function ProvidedLogin({ register = false }) {
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="w-full max-w-[390px]"
+          className="relative z-10 w-full max-w-[390px]"
         >
           {/* Brand Logo */}
           <div className="flex justify-center mb-5">
-            <ProCollabLogo />
+            <SahaCollabLogo />
           </div>
 
           {/* Heading & Subheading */}
           <div className="text-center mb-7">
               <h1 className="text-[24px] sm:text-[26px] font-bold text-[#1E293B] tracking-[-0.015em] dark:text-slate-50">
-              {isForgotMode ? (resetSent ? 'Check your inbox' : 'Forgot your password?') : isRegisterMode ? 'Create your ProCollab account' : 'Welcome back'}
+              {isForgotMode ? (resetSent ? 'Check your inbox' : 'Forgot your password?') : isRegisterMode ? 'Create your SahaCollab account' : 'Welcome back'}
             </h1>
             <p className="text-[13px] text-[#64748B] mt-1.5 dark:text-slate-400">
               {isForgotMode ? (
@@ -1097,7 +1146,7 @@ export default function ProvidedLogin({ register = false }) {
                 )
               ) : (
                 <>
-                  {isRegisterMode ? 'Already have an account? ' : 'New to ProCollab? '}
+                  {isRegisterMode ? 'Already have an account? ' : 'New to SahaCollab? '}
                   <button
                     type="button"
                     onClick={() => { setIsRegisterMode((value) => !value); setIsForgotMode(false); setResetSent(false); }}
@@ -1248,7 +1297,7 @@ export default function ProvidedLogin({ register = false }) {
           Displays all 5 uploaded illustrations with staggered component
           entrances, smooth looping motion, and interactive scene controls.
       ==================================================================== */}
-      <section className="lg:col-span-6 relative bg-gradient-to-b from-[#F4F8FD] via-[#EBF2FB] to-[#E2ECFA] border-t lg:border-t-0 lg:border-l border-[#E2E8F0] flex flex-col justify-between min-h-[540px] lg:min-h-screen overflow-hidden dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 dark:border-slate-800">
+      <section className="hidden lg:col-span-6 lg:relative lg:flex lg:flex-col lg:justify-between lg:min-h-screen lg:overflow-hidden lg:border-l lg:border-[#E2E8F0] lg:bg-gradient-to-b lg:from-[#F4F8FD] lg:via-[#EBF2FB] lg:to-[#E2ECFA] dark:lg:from-slate-900 dark:lg:via-slate-900 dark:lg:to-slate-950 dark:lg:border-slate-800">
         {/* Subtle Animated Ambient Glow Orbs */}
         <motion.div
           animate={{ scale: [1, 1.15, 1], opacity: [0.35, 0.55, 0.35] }}

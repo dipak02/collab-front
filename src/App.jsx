@@ -18,8 +18,11 @@ import {
   ChevronRight,
   Clock3,
   CreditCard,
+  Download,
   Eye,
   EyeOff,
+  FileText,
+  Flag,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -28,12 +31,15 @@ import {
   MessageCircle,
   Network,
   Plus,
+  RefreshCw,
+  Search,
   ShieldCheck,
   Send,
   Sparkles,
   UserCheck,
   Users,
   UsersRound,
+  Upload,
   X,
 } from 'lucide-react'
 import { z } from 'zod'
@@ -42,7 +48,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { OrganizationProvider, useOrganization } from './context/OrganizationContext'
 import api, { getAccessToken, setAccessToken } from './lib/api'
-import { cls, displayName, errorMessage, humanize } from './lib/format'
+import { cls, displayName, errorMessage, formatDate, humanize } from './lib/format'
 import { lazyWithPreload } from './lib/lazy'
 import {
   Alert,
@@ -120,8 +126,9 @@ const registerSchema = z
 
 function Logo({ light: _light = false, to = '/login', onClick }) {
   return (
-    <Link to={to} onClick={onClick} aria-label="ProCollab home" className="inline-flex items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary">
-      <img src="/logo.png" alt="ProCollab — Work. Collaborate. Achieve." className="h-10 w-auto max-w-[210px] object-contain" />
+    <Link to={to} onClick={onClick} aria-label="SahaCollab home" className="inline-flex items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary">
+      <img src="/logo.png" alt="SahaCollab — Work. Collaborate. Achieve." className="h-10 w-auto max-w-[210px] object-contain dark:hidden" />
+      <img src="/light_logo.png" alt="" aria-hidden="true" className="hidden h-10 w-auto max-w-[210px] object-contain dark:block" />
     </Link>
   )
 }
@@ -168,7 +175,7 @@ function AuthShowcase() {
     <aside className="relative hidden min-h-dvh overflow-hidden border-l border-indigo-100/70 bg-[#f1f3ff] p-8 lg:flex lg:flex-col lg:justify-between xl:p-12">
       <div className="pointer-events-none absolute -right-20 -top-24 size-[390px] rounded-full bg-indigo-300/35 blur-3xl" aria-hidden="true" />
       <div className="pointer-events-none absolute -bottom-24 -left-20 size-[340px] rounded-full bg-blue-300/30 blur-3xl" aria-hidden="true" />
-      <div className="relative z-10 flex items-center justify-between"><span className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/75 px-3 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm"><Sparkles size={14} aria-hidden="true" /> ProCollab workspace</span><span className="text-xs font-medium text-slate-500">{String(active + 1).padStart(2, '0')} / {String(AUTH_SCENES.length).padStart(2, '0')}</span></div>
+      <div className="relative z-10 flex items-center justify-between"><span className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/75 px-3 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm"><Sparkles size={14} aria-hidden="true" /> SahaCollab workspace</span><span className="text-xs font-medium text-slate-500">{String(active + 1).padStart(2, '0')} / {String(AUTH_SCENES.length).padStart(2, '0')}</span></div>
       <div className="relative z-10 mx-auto flex w-full max-w-[630px] flex-1 flex-col justify-center py-8">
         <div key={scene.title} className="mb-7 max-w-lg animate-fade-up"><p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-600">{scene.kicker}</p><h2 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-slate-900 xl:text-[40px]">{scene.title}</h2><p className="mt-3 max-w-lg text-sm leading-6 text-slate-600">{scene.description}</p></div>
         <div className="relative rounded-[28px] border border-white/90 bg-white/70 p-4 shadow-[0_24px_70px_rgba(48,55,120,0.14)] backdrop-blur-xl sm:p-6">
@@ -258,7 +265,7 @@ function _AuthLayoutLegacy({ children, footer }) {
         <footer className="relative px-6 pb-6 text-center text-xs text-muted">
           {footer || (
             <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-              <span>© {new Date().getFullYear()} Collab.</span>
+              <span>© {new Date().getFullYear()} SahaCollab.</span>
               <span className="text-border-strong">·</span>
               <Link to="/terms" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">
                 Terms & Conditions
@@ -286,7 +293,7 @@ function AuthLayout({ children, footer }) {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,rgba(79,70,229,0.10),transparent_65%)]" aria-hidden="true" />
         <header className="relative flex items-center justify-between px-5 py-5 sm:px-8 lg:px-12"><Logo to="/login" /><span className="hidden text-xs font-medium text-muted sm:inline">Your work, in sync</span><Link to="/login" className="text-xs font-semibold text-muted transition hover:text-primary">Sign in</Link></header>
         <main className="relative flex flex-1 items-center justify-center px-4 py-6 sm:px-8 lg:px-12"><div className="w-full max-w-[460px]">{children}</div></main>
-        <footer className="relative px-6 pb-6 text-center text-xs text-muted">{footer || <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1"><span>Copyright © {new Date().getFullYear()} ProCollab.</span><span className="text-border-strong">·</span><Link to="/terms" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">Terms & Conditions</Link><span className="text-border-strong">·</span><Link to="/privacy" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">Privacy Policy</Link></span>}</footer>
+        <footer className="relative px-6 pb-6 text-center text-xs text-muted">{footer || <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1"><span>Copyright © {new Date().getFullYear()} SahaCollab.</span><span className="text-border-strong">·</span><Link to="/terms" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">Terms & Conditions</Link><span className="text-border-strong">·</span><Link to="/privacy" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">Privacy Policy</Link></span>}</footer>
       </div>
       <AuthShowcase />
     </div>
@@ -559,7 +566,7 @@ function AuthPage({ register = false }) {
         </form>
 
         <p className="mt-6 text-center text-sm text-muted">
-          {register ? 'Already have an account?' : 'New to Collab?'}{' '}
+          {register ? 'Already have an account?' : 'New to SahaCollab?'}{' '}
           <Link to={register ? '/login' : '/register'} className="font-semibold text-primary transition hover:text-primary-hover hover:underline">
             {register ? 'Sign in' : 'Create an account'}
           </Link>
@@ -672,7 +679,7 @@ function ForgotPassword() {
           <>
             <div className="eyebrow">Account security</div>
             <h1 className="mt-2 text-[26px] font-bold leading-tight tracking-tight text-heading sm:text-[28px]">Forgot your password?</h1>
-            <p className="mt-2 max-w-sm text-sm leading-6 text-muted">Enter the email you use for Collab and we&apos;ll send a secure reset link.</p>
+            <p className="mt-2 max-w-sm text-sm leading-6 text-muted">Enter the email you use for SahaCollab and we&apos;ll send a secure reset link.</p>
             <ErrorAlert message={error} onDismiss={() => setError('')} className="mt-5 !mb-0" />
             <form onSubmit={handleSubmit(submit)} noValidate className="mt-6 space-y-5">
               <Field label="Work email" htmlFor="reset-email" error={errors.email} required>
@@ -872,11 +879,14 @@ function ClientLayout() {
   const { current } = useOrganization()
   const { section = 'dashboard' } = useParams()
   const navigate = useNavigate()
+  const { theme, toggle: toggleTheme } = useTheme()
   const [projects, setProjects] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [drafts, setDrafts] = useState({})
   const [commentBusy, setCommentBusy] = useState('')
+  const [uploadBusy, setUploadBusy] = useState('')
+  const [query, setQuery] = useState('')
   const clientSections = new Set(['dashboard', 'projects', 'tasks', 'milestones', 'profile'])
   const validSection = clientSections.has(section)
   useEffect(() => {
@@ -891,13 +901,24 @@ function ClientLayout() {
   }, [current?.id, validSection, section])
   if (!validSection) return <Navigate to="/client/dashboard" replace />
   const nav = [
-    ['dashboard', 'Dashboard'], ['projects', 'Projects'], ['tasks', 'Shared tasks'], ['milestones', 'Milestones'], ['profile', 'My profile'],
+    { key: 'dashboard', label: 'Overview', icon: LayoutDashboard },
+    { key: 'projects', label: 'Projects', icon: FolderKanban },
+    { key: 'tasks', label: 'Shared tasks', icon: ClipboardList },
+    { key: 'milestones', label: 'Milestones', icon: Flag },
+    { key: 'profile', label: 'My profile', icon: UserCheck },
   ]
-  const shownProjects = section === 'tasks'
-    ? projects.filter(project => project.tasks?.length)
-    : section === 'milestones'
-      ? projects.filter(project => project.milestones?.length)
-      : projects
+  const allTasks = projects.flatMap((project) => (project.tasks || []).map((task) => ({ ...task, project })))
+  const allMilestones = projects.flatMap((project) => (project.milestones || []).map((milestone) => ({ ...milestone, project })))
+  const allDocuments = projects.flatMap((project) => (project.documents || []).map((document) => ({ ...document, project })))
+  const activeProjects = projects.filter((project) => !['completed', 'cancelled'].includes(project.status))
+  const completedTasks = allTasks.filter((task) => task.status__category === 'completed').length
+  const normalizedQuery = query.trim().toLowerCase()
+  const shownProjects = projects.filter((project) => {
+    if (section === 'tasks' && !project.tasks?.length) return false
+    if (section === 'milestones' && !project.milestones?.length) return false
+    if (!normalizedQuery) return true
+    return `${project.name} ${project.code || ''} ${project.description || ''}`.toLowerCase().includes(normalizedQuery)
+  })
   const sendComment = async (project, task) => {
     const body = String(drafts[task.id] || '').trim()
     if (!body) return
@@ -905,6 +926,7 @@ function ClientLayout() {
     try {
       await api.post(`/v1/client/projects/${project.id}/comments/`, { task_id: task.id, body })
       setDrafts(current => ({ ...current, [task.id]: '' }))
+      toast.success('Comment sent to the project team.')
     } catch (err) { setError(errorMessage(err, 'Comment could not be sent.')) }
     finally { setCommentBusy('') }
   }
@@ -916,36 +938,210 @@ function ClientLayout() {
       anchor.href = url
       anchor.download = document.original_filename || document.title
       anchor.click()
-      URL.revokeObjectURL(url)
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (err) { setError(errorMessage(err, 'Shared document could not be downloaded.')) }
   }
   const uploadClientDocument = async (project, file) => {
     if (!file) return
     const form = new FormData()
     form.append('file', file)
+    setUploadBusy(project.id)
     try {
       await api.post(`/v1/client/projects/${project.id}/upload/`, form)
       const { data } = await api.get('/v1/client/projects/')
       setProjects(Array.isArray(data) ? data : data?.results || [])
+      toast.success('File shared with the project team.')
     } catch (err) { setError(errorMessage(err, 'File could not be uploaded.')) }
+    finally { setUploadBusy('') }
   }
   const signOut = async () => { await logout(); navigate('/login', { replace: true }) }
-  return <div className="min-h-dvh bg-app-bg lg:flex">
-    <aside className="border-b border-border bg-sidebar text-slate-200 lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:border-0">
-      <div className="px-5 py-5 text-lg font-bold text-white">Client portal</div>
-      <nav className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col" aria-label="Client navigation">
-        {nav.map(([key, label]) => <Link key={key} to={key === 'dashboard' ? '/client/dashboard' : `/client/${key}`} className={cls('whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium',section===key?'bg-sidebar-active text-white':'text-slate-300 hover:bg-sidebar-hover')} aria-current={section===key?'page':undefined}>{label}</Link>)}
-      </nav>
-      <div className="hidden px-5 py-4 text-xs text-slate-400 lg:block">{current?.name || 'Client account'}</div>
-      <Button variant="ghost" size="sm" onClick={signOut} className="mx-4 mb-4 text-slate-200 hover:bg-sidebar-hover hover:text-white">Sign out</Button>
-    </aside>
-    <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:ml-64 lg:px-10">
-      <div className="mb-3 flex justify-end">
-        <NotificationBell portal="client" />
+  const refresh = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const { data } = await api.get('/v1/client/projects/')
+      setProjects(Array.isArray(data) ? data : data?.results || [])
+    } catch (err) { setError(errorMessage(err, 'Shared client projects could not be loaded.')) }
+    finally { setLoading(false) }
+  }
+  const pageTitle = {
+    dashboard: `Welcome back${user?.first_name ? `, ${user.first_name}` : ''}`,
+    projects: 'Shared projects',
+    tasks: 'Shared tasks',
+    milestones: 'Milestones',
+    profile: 'My profile',
+  }[section]
+  const pageDescription = {
+    dashboard: 'A clear view of the project work and resources shared with you.',
+    projects: 'Project scope, timelines, progress, and files shared by your project teams.',
+    tasks: 'Follow the tasks your organization has shared and send comments when enabled.',
+    milestones: 'Track the shared project checkpoints, progress, and target dates.',
+    profile: 'Manage your account details and security settings.',
+  }[section]
+
+  const renderTask = (task, project, compact = false) => (
+    <article key={`${project.id}-${task.id}`} className={cls('rounded-2xl border border-border bg-surface p-4', compact && 'p-3')}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {task.task_code ? <span className="font-mono text-[11px] font-semibold text-primary">{task.task_code}</span> : null}
+            <span className="text-xs text-muted">{project.name}</span>
+          </div>
+          <h3 className="mt-1 font-semibold text-heading">{task.title}</h3>
+          {!compact && task.description ? <p className="mt-1.5 line-clamp-3 text-sm leading-6 text-muted">{task.description}</p> : null}
+        </div>
+        <StatusBadge status={task.status__category || task.status__name} />
       </div>
-      <PageHeader eyebrow={current?.name || 'Client portal'} title={section === 'dashboard' ? `Welcome, ${user?.first_name || 'there'}` : humanize(section)} description="Only projects and resources explicitly shared with your client account appear here." />
-      {error ? <ErrorAlert message={error} /> : null}
-      {section === 'profile' ? <Suspense fallback={<WorkspaceLoading />}><ProfilePage /></Suspense> : loading ? <WorkspaceLoading /> : !shownProjects.length ? <div className="surface p-8 text-center"><h2 className="text-lg font-semibold text-heading">No shared {section === 'tasks' ? 'tasks' : section === 'milestones' ? 'milestones' : 'projects'} yet</h2><p className="mt-2 text-sm text-muted">An organization member must explicitly share project access with your account.</p></div> : <div className="grid gap-4 lg:grid-cols-2">{shownProjects.map(project => <article key={project.id} className="surface p-5"><div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold text-heading">{project.name}</h2><StatusBadge status={project.status} /></div>{project.can_view_details && project.description ? <p className="mt-3 text-sm leading-6 text-muted">{project.description}</p> : null}{project.can_view_details ? <p className="mt-3 text-xs text-muted">Deadline: {project.deadline || 'Not set'}</p> : null}{project.tasks?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><ul className="mt-2 space-y-3">{project.tasks.map(task => <li key={task.id} className="rounded-lg border border-border p-3"><div className="flex items-center justify-between gap-3 text-sm"><span className="text-body">{task.title}</span><span className="text-xs text-muted">{task.status__name} · {task.due_date || 'No due date'}</span></div>{project.can_comment ? <div className="mt-2 flex gap-2"><input className="input min-w-0 flex-1" aria-label={`Comment on ${task.title}`} value={drafts[task.id] || ''} onChange={event => setDrafts(current => ({ ...current, [task.id]: event.target.value }))} placeholder="Write a comment"/><Button size="sm" icon={Send} loading={commentBusy===task.id} disabled={!String(drafts[task.id]||'').trim()} onClick={() => sendComment(project,task)}>Send</Button></div> : null}</li>)}</ul></div> : null}{project.documents?.length || project.can_upload ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared documents</h3>{project.documents?.map(doc=><button key={doc.id} type="button" className="mt-2 block text-left text-sm text-primary hover:underline" onClick={() => downloadClientDocument(project, doc)}>{doc.title}</button>)}{project.can_upload ? <label className="mt-3 block text-xs text-muted">Upload a project file<input type="file" className="mt-2 block" onChange={event => uploadClientDocument(project, event.target.files?.[0])}/></label> : null}</div> : null}{project.milestones?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared milestones</h3>{project.milestones.map(milestone=><p key={milestone.id} className="mt-2 text-sm text-body">{milestone.name} · {milestone.status} · {milestone.deadline || 'No deadline'}</p>)}</div> : null}</article>)}</div>}
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
+        {task.priority ? <span>Priority: <span className="font-medium text-body">{humanize(task.priority)}</span></span> : null}
+        {task.due_date ? <span>Due {formatDate(task.due_date)}</span> : <span>No due date</span>}
+        {project.can_view_progress ? <span>{Number(task.progress_percent) || 0}% complete</span> : null}
+      </div>
+      {project.can_comment ? (
+        <div className="mt-3 flex gap-2 border-t border-border pt-3" onClick={(event) => event.stopPropagation()}>
+          <input className="input min-w-0 flex-1" aria-label={`Comment on ${task.title}`} value={drafts[task.id] || ''} onChange={(event) => setDrafts((current) => ({ ...current, [task.id]: event.target.value }))} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendComment(project, task) } }} placeholder="Write a comment to the team" />
+          <Button size="sm" icon={Send} loading={commentBusy === task.id} disabled={!String(drafts[task.id] || '').trim()} onClick={() => sendComment(project, task)}>Send</Button>
+        </div>
+      ) : null}
+    </article>
+  )
+
+  const renderMilestone = (milestone, project) => (
+    <article key={`${project.id}-${milestone.id}`} className="rounded-2xl border border-border bg-surface p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {milestone.code ? <span className="font-mono text-[11px] font-semibold text-primary">{milestone.code}</span> : null}
+            <span className="text-xs text-muted">{project.name}</span>
+          </div>
+          <h3 className="mt-1 font-semibold text-heading">{milestone.name}</h3>
+          {milestone.description ? <p className="mt-1.5 line-clamp-3 text-sm leading-6 text-muted">{milestone.description}</p> : null}
+        </div>
+        <StatusBadge status={milestone.status} />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
+        {milestone.priority ? <span>Priority: <span className="font-medium text-body">{humanize(milestone.priority)}</span></span> : null}
+        {milestone.start_date ? <span>Starts {formatDate(milestone.start_date)}</span> : null}
+        {milestone.deadline ? <span>Due {formatDate(milestone.deadline)}</span> : <span>No target date</span>}
+        <span>{milestone.progress || 0}% complete</span>
+      </div>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, Math.max(0, Number(milestone.progress) || 0))}%` }} /></div>
+    </article>
+  )
+
+  const renderProjectCard = (project) => (
+    <article key={project.id} className="surface overflow-hidden">
+      <div className="border-b border-border bg-gradient-to-r from-indigo-50/80 via-surface to-sky-50/50 p-5 dark:from-indigo-500/10 dark:via-surface dark:to-sky-500/5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {project.code ? <span className="rounded-md bg-surface px-2 py-1 font-mono text-[11px] font-semibold text-primary">{project.code}</span> : null}
+              {project.priority ? <span className="text-xs text-muted">{humanize(project.priority)} priority</span> : null}
+            </div>
+            <h2 className="mt-2 text-lg font-bold tracking-tight text-heading">{project.name}</h2>
+          </div>
+          <StatusBadge status={project.status} dot />
+        </div>
+        {project.can_view_details ? <p className="mt-3 line-clamp-3 text-sm leading-6 text-muted">{project.description || 'The project team has not added a description yet.'}</p> : <p className="mt-3 text-sm text-muted">Your team shared selected project resources with you.</p>}
+        {project.can_view_details ? (
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
+            <span>Start: <span className="font-medium text-body">{formatDate(project.start_date, 'Not set')}</span></span>
+            <span>Deadline: <span className="font-medium text-body">{formatDate(project.deadline, 'Not set')}</span></span>
+          </div>
+        ) : null}
+        {project.can_view_progress ? (
+          <div className="mt-4">
+            <div className="mb-1.5 flex items-center justify-between text-xs"><span className="font-medium text-body">Shared task progress</span><span className="font-semibold tabular-nums text-heading">{project.progress_percent || 0}%</span></div>
+            <div className="h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-sky-400" style={{ width: `${Math.min(100, Math.max(0, Number(project.progress_percent) || 0))}%` }} /></div>
+          </div>
+        ) : null}
+      </div>
+      <div className="grid gap-5 p-5 sm:p-6 xl:grid-cols-2">
+        {project.can_view_progress && project.tasks?.length ? (
+          <section className="min-w-0">
+            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><span className="text-xs text-muted">{project.tasks.length}</span></div>
+            <div className="space-y-2">{project.tasks.slice(0, 3).map((task) => <div key={task.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-2/60 px-3 py-2.5"><div className="min-w-0"><p className="truncate text-sm font-medium text-heading">{task.title}</p><p className="mt-0.5 text-xs text-muted">{task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}</p></div><StatusBadge status={task.status__category || task.status__name} /></div>)}</div>
+          </section>
+        ) : null}
+        {project.can_view_progress && project.milestones?.length ? (
+          <section className="min-w-0">
+            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold text-heading">Milestones</h3><span className="text-xs text-muted">{project.milestones.length}</span></div>
+            <div className="space-y-2">{project.milestones.slice(0, 3).map((milestone) => <div key={milestone.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-2/60 px-3 py-2.5"><div className="min-w-0"><p className="truncate text-sm font-medium text-heading">{milestone.name}</p><p className="mt-0.5 text-xs text-muted">{milestone.deadline ? `Due ${formatDate(milestone.deadline)}` : 'No target date'}</p></div><StatusBadge status={milestone.status} /></div>)}</div>
+          </section>
+        ) : null}
+        {project.documents?.length || project.can_upload ? (
+          <section className="min-w-0 xl:col-span-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold text-heading">Project files</h3><p className="mt-0.5 text-xs text-muted">Files selected by your project team.</p></div>{project.can_upload ? <label className={cls('inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-heading transition hover:bg-surface-2', uploadBusy === project.id && 'pointer-events-none opacity-60')}><Upload size={14} aria-hidden="true" />{uploadBusy === project.id ? 'Uploading…' : 'Share a file'}<input className="sr-only" type="file" disabled={uploadBusy === project.id} onChange={(event) => { uploadClientDocument(project, event.target.files?.[0]); event.target.value = '' }} /></label> : null}</div>
+            {project.documents?.length ? <div className="grid gap-2 sm:grid-cols-2">{project.documents.map((document) => <button key={document.id} type="button" onClick={() => downloadClientDocument(project, document)} className="flex min-w-0 items-center gap-3 rounded-xl border border-border p-3 text-left transition hover:border-primary/30 hover:bg-surface-2"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300"><FileText size={17} aria-hidden="true" /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-heading">{document.title}</span><span className="mt-0.5 block truncate text-xs text-muted">{document.document_type ? humanize(document.document_type) : 'Shared file'}{document.file_size ? ` · ${Math.max(1, Math.round(document.file_size / 1024))} KB` : ''}</span></span><Download size={15} className="shrink-0 text-muted" aria-hidden="true" /></button>)}</div> : <p className="rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted">No project files have been shared yet.</p>}
+          </section>
+        ) : null}
+      </div>
+    </article>
+  )
+
+  const emptyState = (title, description) => <div className="surface px-6 py-12 text-center"><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300"><FolderKanban size={21} aria-hidden="true" /></span><h2 className="mt-4 text-lg font-semibold text-heading">{title}</h2><p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-muted">{description}</p></div>
+
+  return <div className="min-h-dvh bg-app-bg lg:flex">
+    <aside className="border-b border-border bg-sidebar text-slate-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[270px] lg:flex-col lg:border-0">
+      <Link to="/client/dashboard" className="flex items-center gap-3 border-b border-white/10 px-5 py-5" aria-label="SahaCollab client portal home">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white"><img src="/logo.png" alt="" className="h-8 w-8 object-contain" /></span>
+        <span className="min-w-0"><span className="block truncate text-sm font-bold text-white">SahaCollab</span><span className="mt-0.5 block text-[11px] text-slate-400">Client workspace</span></span>
+      </Link>
+      <div className="hidden px-5 pb-2 pt-6 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-500 lg:block">Workspace</div>
+      <nav className="flex gap-1 overflow-x-auto px-3 py-3 lg:flex-col lg:py-1" aria-label="Client navigation">
+        {nav.map(({ key, label, icon: Icon }) => <Link key={key} to={key === 'dashboard' ? '/client/dashboard' : `/client/${key}`} className={cls('inline-flex shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium transition lg:w-full', section === key ? 'bg-sidebar-active text-white shadow-sm' : 'text-slate-300 hover:bg-sidebar-hover hover:text-white')} aria-current={section === key ? 'page' : undefined}><Icon size={17} aria-hidden="true" /><span>{label}</span></Link>)}
+      </nav>
+      <div className="hidden px-4 pt-5 lg:mt-auto lg:block">
+        <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3"><div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Workspace</div><div className="mt-1 truncate text-sm font-medium text-slate-200">{current?.name || 'Client account'}</div></div>
+        <Button variant="ghost" size="sm" icon={LogOut} onClick={signOut} className="mb-4 mt-3 w-full justify-start text-slate-300 hover:bg-sidebar-hover hover:text-white">Sign out</Button>
+      </div>
+      <div className="flex justify-end px-4 pb-3 lg:hidden"><Button variant="ghost" size="sm" icon={LogOut} onClick={signOut} className="text-slate-200">Sign out</Button></div>
+    </aside>
+    <main className="min-w-0 flex-1 px-4 pb-10 pt-5 sm:px-6 lg:ml-[270px] lg:px-9 xl:px-12">
+      <header className="mb-7 flex items-center justify-between gap-4 border-b border-border pb-4">
+        <div className="min-w-0"><div className="text-xs font-medium text-muted">{current?.name || 'Client workspace'}</div><div className="mt-0.5 truncate text-sm font-semibold text-heading">{humanize(section === 'dashboard' ? 'overview' : section)}</div></div>
+        <div className="flex shrink-0 items-center gap-2"><Button variant="ghost" size="sm" icon={RefreshCw} loading={loading} onClick={refresh} className="hidden sm:inline-flex">Refresh</Button><ThemeToggle theme={theme} onToggle={toggleTheme} /><NotificationBell portal="client" /><div className="hidden h-9 items-center gap-2 rounded-full border border-border bg-surface px-3 sm:flex"><Avatar name={displayName(user)} src={user?.avatar} size="xs" /><span className="max-w-36 truncate text-xs font-medium text-heading">{displayName(user, 'Client')}</span></div></div>
+      </header>
+      <PageHeader eyebrow="SahaCollab · Client portal" title={pageTitle} description={pageDescription} />
+      {error ? <div className="mb-5"><ErrorAlert message={error} onDismiss={() => setError('')} /></div> : null}
+      {section === 'profile' ? <Suspense fallback={<WorkspaceLoading />}><ProfilePage /></Suspense> : loading ? <WorkspaceLoading /> : (
+        <div className="space-y-6">
+          {section === 'dashboard' ? (
+            <>
+              <section className="overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-blue-500 p-6 text-white shadow-lg shadow-indigo-900/10 sm:p-8">
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between"><div className="max-w-2xl"><div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium"><CheckCircle2 size={14} aria-hidden="true" /> Your shared workspace</div><h2 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">Project updates, all in one place.</h2><p className="mt-2 max-w-xl text-sm leading-6 text-indigo-100">Review the projects, checkpoints, and files your team has shared with you.</p></div><Link to="/client/projects" className="inline-flex w-fit items-center rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50">View projects <ChevronRight size={16} className="ml-1" aria-hidden="true" /></Link></div>
+              </section>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard label="Shared projects" value={projects.length} icon={FolderKanban} tone="indigo" hint={`${activeProjects.length} active`} />
+                <StatCard label="Shared tasks" value={allTasks.length} icon={ClipboardList} tone="blue" hint={`${completedTasks} completed`} />
+                <StatCard label="Milestones" value={allMilestones.length} icon={Flag} tone="amber" hint="Project checkpoints" />
+                <StatCard label="Project files" value={allDocuments.length} icon={FileText} tone="green" hint="Available to view" />
+              </div>
+              <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold tracking-tight text-heading">Your projects</h2><p className="mt-1 text-sm text-muted">The latest shared project information and progress.</p></div><Link to="/client/projects" className="text-sm font-semibold text-primary hover:underline">See all projects</Link></div>
+              {projects.length ? <div className="grid gap-5 xl:grid-cols-2">{projects.slice(0, 4).map(renderProjectCard)}</div> : emptyState('Nothing has been shared yet', 'When your project team shares a project or resource, it will appear here.')}
+              {allTasks.length ? <section><div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold tracking-tight text-heading">Recent shared tasks</h2><Link to="/client/tasks" className="text-sm font-semibold text-primary hover:underline">View all tasks</Link></div><div className="grid gap-3 xl:grid-cols-2">{allTasks.slice(0, 4).map(({ project, ...task }) => renderTask(task, project, true))}</div></section> : null}
+            </>
+          ) : null}
+          {section === 'projects' ? (
+            <>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="text-sm text-muted">{shownProjects.length} {shownProjects.length === 1 ? 'project' : 'projects'} shared with your account</div><label className="relative block w-full sm:max-w-xs"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" /><input className="input pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search shared projects" aria-label="Search shared projects" /></label></div>
+              {shownProjects.length ? <div className="grid gap-5 xl:grid-cols-2">{shownProjects.map(renderProjectCard)}</div> : emptyState(projects.length ? 'No matching projects' : 'No shared projects yet', projects.length ? 'Try another project name or code.' : 'An organization member must share a project with your account before it appears here.')}
+            </>
+          ) : null}
+          {section === 'tasks' ? (
+            <>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="text-sm text-muted">Only tasks explicitly shared with your client account are listed.</div><label className="relative block w-full sm:max-w-xs"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" /><input className="input pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" aria-label="Search task projects" /></label></div>
+              {allTasks.filter(({ project }) => !normalizedQuery || `${project.name} ${project.code || ''}`.toLowerCase().includes(normalizedQuery)).length ? <div className="grid gap-3 xl:grid-cols-2">{allTasks.filter(({ project }) => !normalizedQuery || `${project.name} ${project.code || ''}`.toLowerCase().includes(normalizedQuery)).map(({ project, ...task }) => renderTask(task, project))}</div> : emptyState('No shared tasks yet', 'Tasks appear here when a project team explicitly shares them with you.')}
+            </>
+          ) : null}
+          {section === 'milestones' ? (
+            <>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="text-sm text-muted">Milestones shared with your client account.</div><label className="relative block w-full sm:max-w-xs"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" /><input className="input pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" aria-label="Search milestone projects" /></label></div>
+              {allMilestones.filter(({ project }) => !normalizedQuery || `${project.name} ${project.code || ''}`.toLowerCase().includes(normalizedQuery)).length ? <div className="grid gap-3 xl:grid-cols-2">{allMilestones.filter(({ project }) => !normalizedQuery || `${project.name} ${project.code || ''}`.toLowerCase().includes(normalizedQuery)).map(({ project, ...milestone }) => renderMilestone(milestone, project))}</div> : emptyState('No shared milestones yet', 'Milestones appear here when a project team selects them for your client view.')}
+            </>
+          ) : null}
+        </div>
+      )}
     </main>
   </div>
 }
@@ -1052,8 +1248,9 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
   return (
     <div className="flex h-full flex-col bg-sidebar text-slate-300">
       <div className="flex items-center justify-between px-5 pb-1 pt-5">
-        <Link to={basePath} onClick={onNavigate} className="inline-flex items-center rounded-lg bg-white px-3 py-2">
-          <img src="/logo.png" alt="Collab" className="h-10 w-auto object-contain" decoding="async" fetchPriority="high" />
+        <Link to={basePath} onClick={onNavigate} className="inline-flex items-center rounded-lg bg-white px-3 py-2 dark:bg-transparent">
+          <img src="/logo.png" alt="SahaCollab" className="h-10 w-auto object-contain dark:hidden" decoding="async" fetchPriority="high" />
+          <img src="/light_logo.png" alt="" aria-hidden="true" className="hidden h-10 w-auto object-contain dark:block" decoding="async" />
         </Link>
         {onClose ? (
           <button
@@ -1481,7 +1678,7 @@ function AppShell({ portal = 'business' }) {
                 <Menu size={21} />
               </button>
               <div className="min-w-0 flex-1 text-center">
-                <div className="truncate text-sm font-semibold text-heading">{current?.name || 'Collab'}</div>
+                <div className="truncate text-sm font-semibold text-heading">{current?.name || 'SahaCollab'}</div>
                 <div className="truncate text-xs text-muted">{meta.label}</div>
               </div>
               <div className="flex items-center gap-2">
@@ -1496,7 +1693,7 @@ function AppShell({ portal = 'business' }) {
               <nav className="flex min-w-0 items-center gap-2 text-sm" aria-label="Breadcrumb">
                 <span className="text-muted">Workspace</span>
                 <ChevronRight size={14} className="shrink-0 text-muted/60" aria-hidden="true" />
-                <span className="max-w-[220px] truncate font-medium text-heading">{current?.name || 'Collab'}</span>
+                <span className="max-w-[220px] truncate font-medium text-heading">{current?.name || 'SahaCollab'}</span>
                 <span className="text-border-strong" aria-hidden="true">
                   /
                 </span>

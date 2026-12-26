@@ -1283,6 +1283,7 @@ export function DailyReports({ reviewQueue = false }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-sm font-semibold text-heading">{report.employee_name}</span>
+                  {report.employee_email ? <span className="text-xs text-muted">{report.employee_email}</span> : null}
                   <span className="text-xs text-muted">· {report.project_name}</span>
                 </div>
                 {report.work_completed ? (

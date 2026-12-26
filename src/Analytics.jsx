@@ -938,7 +938,7 @@ export default function Analytics() {
       const link = document.createElement('a')
       const day = String(report.created_at || '').slice(0, 10) || todayISO()
       link.href = url
-      link.download = `collab-${report.report_type || 'analytics'}-report-${day}.csv`
+      link.download = `sahacollab-${report.report_type || 'analytics'}-report-${day}.csv`
       document.body.appendChild(link)
       link.click()
       link.remove()

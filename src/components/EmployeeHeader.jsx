@@ -64,11 +64,12 @@ export default function EmployeeHeader({ section = 'overview', className = '' })
         className="order-1 flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[#784ef2]/20 sm:gap-3 lg:flex-none"
       >
         <span className="flex size-9 shrink-0 items-center justify-center rounded-2xl bg-white shadow-[0_4px_15px_rgba(0,0,0,0.04)] sm:size-11 dark:bg-slate-800 dark:shadow-none">
-          <img src="/logo.png" alt="Collab" className="h-7 w-auto object-contain sm:h-8" />
+          <img src="/logo.png" alt="SahaCollab" className="h-7 w-auto object-contain sm:h-8 dark:hidden" />
+          <img src="/light_logo.png" alt="" aria-hidden="true" className="hidden h-7 w-auto object-contain sm:h-8 dark:block" />
         </span>
         <span className="min-w-0">
           <span className="block truncate text-lg font-bold leading-none tracking-tight text-[#14151a] sm:text-[22px] dark:text-slate-50">
-            {current?.name || 'Collab'}
+            {current?.name || 'SahaCollab'}
           </span>
           <span className="mt-1 hidden truncate text-[11px] font-medium text-[#5c5e6b] sm:block dark:text-slate-400">
             Empower. Engage. Elevate.

@@ -17,7 +17,7 @@ const TERMS_SECTIONS = [
     id: 'acceptance',
     title: 'Acceptance of These Terms',
     paragraphs: [
-      'These Terms & Conditions ("Terms") govern your access to and use of the Collab workspace platform, including its websites, applications, and related services (together, the "Service").',
+      'These Terms & Conditions ("Terms") govern your access to and use of the SahaCollab workspace platform, including its websites, applications, and related services (together, the "Service").',
       'By creating an account, accepting these Terms during registration, or using the Service, you agree to be bound by these Terms. If you are using the Service on behalf of an organization, you represent that you have authority to accept these Terms for that organization.',
       'If you do not agree to these Terms, you must not access or use the Service.',
     ],
@@ -26,7 +26,7 @@ const TERMS_SECTIONS = [
     id: 'the-service',
     title: 'The Service',
     paragraphs: [
-      'Collab provides tools for project and task management, documents and knowledge sharing, team communication, people operations, scheduling, attendance, analytics, and related workspace features.',
+      'SahaCollab provides tools for project and task management, documents and knowledge sharing, team communication, people operations, scheduling, attendance, analytics, and related workspace features.',
       'We may improve, update, or modify features from time to time. Some features may depend on your subscription plan, your organization’s configuration, or the permissions assigned to your role.',
     ],
   },
@@ -77,7 +77,7 @@ const TERMS_SECTIONS = [
       'You and your organization retain ownership of the content you submit to the Service, including projects, tasks, documents, messages, employee records, and other materials ("Customer Content").',
       'You grant us a limited, non-exclusive license to host, store, process, transmit, and display Customer Content solely to provide and secure the Service and as otherwise described in our Privacy Policy.',
       'You represent that you have the necessary rights and permissions to submit Customer Content and that our processing of it as described in these Terms will not violate any law or third-party right.',
-      'The Service itself, including its software, design, trademarks, and underlying technology, is owned by Collab or its licensors and is protected by intellectual property laws. We reserve all rights not expressly granted to you.',
+      'The Service itself, including its software, design, trademarks, and underlying technology, is owned by SahaCollab or its licensors and is protected by intellectual property laws. We reserve all rights not expressly granted to you.',
     ],
   },
   {
@@ -134,7 +134,7 @@ const TERMS_SECTIONS = [
     id: 'liability',
     title: 'Limitation of Liability',
     paragraphs: [
-      'To the maximum extent permitted by law, Collab and its affiliates, officers, employees, and agents will not be liable for any indirect, incidental, special, consequential, or punitive damages, or for loss of profits, revenue, data, or goodwill, arising from or related to your use of the Service.',
+      'To the maximum extent permitted by law, SahaCollab and its affiliates, officers, employees, and agents will not be liable for any indirect, incidental, special, consequential, or punitive damages, or for loss of profits, revenue, data, or goodwill, arising from or related to your use of the Service.',
       'To the maximum extent permitted by law, our total aggregate liability for claims relating to the Service will not exceed the greater of the amount you paid for the Service in the twelve months preceding the claim or the minimum amount required by applicable law.',
       'Nothing in these Terms limits liability that cannot be limited or excluded under applicable law.',
     ],
@@ -143,14 +143,14 @@ const TERMS_SECTIONS = [
     id: 'indemnification',
     title: 'Indemnification',
     paragraphs: [
-      'You agree to defend, indemnify, and hold harmless Collab and its affiliates from claims, damages, liabilities, and expenses arising out of your Customer Content, your misuse of the Service, or your violation of these Terms or applicable law, to the extent permitted by law.',
+      'You agree to defend, indemnify, and hold harmless SahaCollab and its affiliates from claims, damages, liabilities, and expenses arising out of your Customer Content, your misuse of the Service, or your violation of these Terms or applicable law, to the extent permitted by law.',
     ],
   },
   {
     id: 'governing-law',
     title: 'Governing Law and Disputes',
     paragraphs: [
-      'These Terms are governed by the laws applicable in the jurisdiction where the operator of Collab is established, without regard to conflict-of-law principles.',
+      'These Terms are governed by the laws applicable in the jurisdiction where the operator of SahaCollab is established, without regard to conflict-of-law principles.',
       'Before starting formal proceedings, the parties will attempt in good faith to resolve any dispute through informal negotiation. Any dispute that cannot be resolved informally will be brought before the competent courts of that jurisdiction, unless mandatory law provides otherwise.',
     ],
   },
@@ -177,8 +177,8 @@ const PRIVACY_SECTIONS = [
     id: 'overview',
     title: 'Overview',
     paragraphs: [
-      'This Privacy Policy explains how Collab collects, uses, shares, and protects personal information when you use our workspace platform and related services (the "Service").',
-      'Where an organization uses Collab, that organization is typically the controller of the workspace data it manages, and Collab processes that data on its behalf. This policy also describes how we handle information for our own account, security, and service operations.',
+      'This Privacy Policy explains how SahaCollab collects, uses, shares, and protects personal information when you use our workspace platform and related services (the "Service").',
+      'Where an organization uses SahaCollab, that organization is typically the controller of the workspace data it manages, and SahaCollab processes that data on its behalf. This policy also describes how we handle information for our own account, security, and service operations.',
     ],
   },
   {
@@ -232,7 +232,7 @@ const PRIVACY_SECTIONS = [
       { label: 'Within your organization:', text: 'workspace members, managers, and administrators can access information according to their roles and permissions.' },
       { label: 'With clients you share with:', text: 'when your organization explicitly shares a project or document with a client account, that client can access only the content that was shared.' },
       { label: 'Service providers:', text: 'trusted providers that help us host, operate, secure, and support the Service, bound by appropriate confidentiality and data protection obligations.' },
-      { label: 'Legal and safety:', text: 'when required by law, valid legal process, or when necessary to protect the rights, safety, and security of our users, the public, or Collab.' },
+      { label: 'Legal and safety:', text: 'when required by law, valid legal process, or when necessary to protect the rights, safety, and security of our users, the public, or SahaCollab.' },
       { label: 'Business transactions:', text: 'in connection with a merger, acquisition, financing, or sale of assets, subject to appropriate confidentiality protections.' },
     ],
   },
@@ -306,7 +306,7 @@ const PAGES = {
     title: 'Terms & Conditions',
     eyebrow: 'Legal · Terms of service',
     description:
-      'The rules that govern access to and use of Collab workspaces, projects, documents, people operations, and communication features.',
+      'The rules that govern access to and use of SahaCollab workspaces, projects, documents, people operations, and communication features.',
     icon: FileText,
     sections: TERMS_SECTIONS,
     other: {
@@ -320,7 +320,7 @@ const PAGES = {
     title: 'Privacy Policy',
     eyebrow: 'Legal · Privacy',
     description:
-      'How Collab collects, uses, shares, and protects personal information when you and your team use the Service.',
+      'How SahaCollab collects, uses, shares, and protects personal information when you and your team use the Service.',
     icon: ShieldCheck,
     sections: PRIVACY_SECTIONS,
     other: {
@@ -334,13 +334,9 @@ const PAGES = {
 
 function BrandLogo() {
   return (
-    <Link to="/login" className="inline-flex items-center gap-2.5" aria-label="Collab home">
-      <span className="grid size-9 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
-        <Building2 size={19} aria-hidden="true" />
-      </span>
-      <span className="text-lg font-bold tracking-tight text-heading">
-        Collab<span className="text-indigo-400">.</span>
-      </span>
+    <Link to="/login" className="inline-flex items-center gap-2.5" aria-label="SahaCollab home">
+      <img src="/logo.png" alt="SahaCollab" className="h-10 w-auto max-w-32 object-contain dark:hidden" />
+      <img src="/light_logo.png" alt="" aria-hidden="true" className="hidden h-10 w-auto max-w-32 object-contain dark:block" />
     </Link>
   )
 }
@@ -371,9 +367,9 @@ export default function Legal({ kind = 'terms' }) {
   const Icon = page.icon
 
   useEffect(() => {
-    document.title = `${page.title} — Collab`
+    document.title = `${page.title} — SahaCollab`
     return () => {
-      document.title = 'Collab — Workspace platform'
+      document.title = 'SahaCollab — Workspace platform'
     }
   }, [page.title])
 
@@ -451,7 +447,7 @@ export default function Legal({ kind = 'terms' }) {
             <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
               <span>Last updated: {LAST_UPDATED}</span>
               <span className="hidden h-3 w-px bg-border sm:block" aria-hidden="true" />
-              <span>Applies to all Collab workspaces and portals</span>
+              <span>Applies to all SahaCollab workspaces and portals</span>
             </div>
           </div>
         </section>
@@ -551,7 +547,7 @@ export default function Legal({ kind = 'terms' }) {
 
         <footer className="mt-10 border-t border-border pt-6">
           <div className="flex flex-col items-center justify-between gap-3 text-xs text-muted sm:flex-row">
-            <span>© {CURRENT_YEAR} Collab. All rights reserved.</span>
+            <span>© {CURRENT_YEAR} SahaCollab. All rights reserved.</span>
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
               <Link to="/terms" className="transition hover:text-primary">
                 Terms & Conditions

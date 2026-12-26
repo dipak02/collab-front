@@ -1555,7 +1555,7 @@ export default function Billing() {
       <div>
         <Alert tone="info" title="Plans are activated manually" className="mb-4">
           Paid plans create a pending request for a platform administrator. No card is collected and no payment is
-          processed in Collab.
+          processed in SahaCollab.
         </Alert>
         {hasPending ? (
           <Alert tone="warning" title="You already have a pending request" className="mb-4">
@@ -1820,7 +1820,7 @@ export default function Billing() {
           </Panel>
 
           <Alert tone="info" title="No payment processing is configured">
-            Plan requests are reviewed and activated manually by a platform administrator. Collab does not store card
+            Plan requests are reviewed and activated manually by a platform administrator. SahaCollab does not store card
             details or charge organizations directly.
           </Alert>
         </div>
