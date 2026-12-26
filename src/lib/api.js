@@ -10,6 +10,13 @@ let accessToken = null
 let currentOrganizationId = null
 let refreshPromise = null
 const inflightGets = new Map()
+const PWA_WRITE_ACTIVITY_EVENT = 'sahacollab:api-write-activity'
+
+function finishPwaWrite(config, ok) {
+  if (!config?._pwaWriteTracked) return
+  config._pwaWriteTracked = false
+  window.dispatchEvent(new CustomEvent(PWA_WRITE_ACTIVITY_EVENT, { detail: { phase: 'end', ok } }))
+}
 
 function stableKey(value) {
   if (value == null || typeof value !== 'object') return String(value)
@@ -35,6 +42,11 @@ export function refreshAccessToken() {
 }
 
 api.interceptors.request.use((config) => {
+  const method = String(config.method || 'get').toLowerCase()
+  if (!['get', 'head', 'options'].includes(method) && !config._pwaWriteTracked) {
+    config._pwaWriteTracked = true
+    window.dispatchEvent(new CustomEvent(PWA_WRITE_ACTIVITY_EVENT, { detail: { phase: 'start' } }))
+  }
   if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
     // Let the browser set multipart/form-data with its boundary. A fixed JSON
     // default (or a manually set multipart header without a boundary) makes
@@ -47,15 +59,22 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-api.interceptors.response.use((response) => response, async (error) => {
+api.interceptors.response.use((response) => {
+  finishPwaWrite(response.config, true)
+  return response
+}, async (error) => {
   const original = error.config
-  if (error.response?.status !== 401 || original?._retried || original?.url?.includes('/auth/refresh/')) throw error
+  if (error.response?.status !== 401 || original?._retried || original?.url?.includes('/auth/refresh/')) {
+    finishPwaWrite(original, false)
+    throw error
+  }
   original._retried = true
   try {
     const token = await refreshAccessToken()
     original.headers.Authorization = `Bearer ${token}`
     return api(original)
   } catch (refreshError) {
+    finishPwaWrite(original, false)
     accessToken = null
     window.dispatchEvent(new Event('auth:expired'))
     throw refreshError

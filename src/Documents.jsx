@@ -1057,6 +1057,15 @@ export default function Documents() {
     saveNowRef.current = saveNow
   }, [saveNow])
 
+  const selectedDocumentId = selected?.id
+  useEffect(() => {
+    const busy = Boolean(selectedDocumentId && (saving || ['unsaved', 'saving', 'error'].includes(saveState)))
+    window.dispatchEvent(new CustomEvent('sahacollab:document-activity', { detail: { busy } }))
+    return () => {
+      window.dispatchEvent(new CustomEvent('sahacollab:document-activity', { detail: { busy: false } }))
+    }
+  }, [selectedDocumentId, saveState, saving])
+
   useEffect(
     () => () => {
       window.clearTimeout(saveTimerRef.current)
@@ -1442,7 +1451,7 @@ export default function Documents() {
 
   if (selected) {
     return (
-      <div className="page-shell">
+      <div className="page-shell" data-document-editor="true">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
