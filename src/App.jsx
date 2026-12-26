@@ -980,17 +980,17 @@ function ClientLayout() {
   }[section]
 
   const renderTask = (task, project, compact = false) => (
-    <article key={`${project.id}-${task.id}`} className={cls('rounded-2xl border border-border bg-surface p-4', compact && 'p-3')}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <article key={`${project.id}-${task.id}`} className={cls('rounded-2xl border border-border bg-surface p-4', compact && 'p-3.5 sm:p-4')}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {task.task_code ? <span className="font-mono text-[11px] font-semibold text-primary">{task.task_code}</span> : null}
-            <span className="text-xs text-muted">{project.name}</span>
+            <span className="max-w-full truncate text-xs text-muted">{project.name}</span>
           </div>
-          <h3 className="mt-1 font-semibold text-heading">{task.title}</h3>
+          <h3 className="mt-1 text-sm font-semibold text-heading sm:text-[15px]">{task.title}</h3>
           {!compact && task.description ? <p className="mt-1.5 line-clamp-3 text-sm leading-6 text-muted">{task.description}</p> : null}
         </div>
-        <StatusBadge status={task.status__category || task.status__name} />
+        <div className="shrink-0"><StatusBadge status={task.status__category || task.status__name} /></div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
         {task.priority ? <span>Priority: <span className="font-medium text-body">{humanize(task.priority)}</span></span> : null}
@@ -998,9 +998,9 @@ function ClientLayout() {
         {project.can_view_progress ? <span>{Number(task.progress_percent) || 0}% complete</span> : null}
       </div>
       {project.can_comment ? (
-        <div className="mt-3 flex gap-2 border-t border-border pt-3" onClick={(event) => event.stopPropagation()}>
+        <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3 sm:flex-row" onClick={(event) => event.stopPropagation()}>
           <input className="input min-w-0 flex-1" aria-label={`Comment on ${task.title}`} value={drafts[task.id] || ''} onChange={(event) => setDrafts((current) => ({ ...current, [task.id]: event.target.value }))} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendComment(project, task) } }} placeholder="Write a comment to the team" />
-          <Button size="sm" icon={Send} loading={commentBusy === task.id} disabled={!String(drafts[task.id] || '').trim()} onClick={() => sendComment(project, task)}>Send</Button>
+          <Button size="sm" icon={Send} loading={commentBusy === task.id} disabled={!String(drafts[task.id] || '').trim()} onClick={() => sendComment(project, task)} className="sm:self-auto">Send</Button>
         </div>
       ) : null}
     </article>
@@ -1008,16 +1008,16 @@ function ClientLayout() {
 
   const renderMilestone = (milestone, project) => (
     <article key={`${project.id}-${milestone.id}`} className="rounded-2xl border border-border bg-surface p-4">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {milestone.code ? <span className="font-mono text-[11px] font-semibold text-primary">{milestone.code}</span> : null}
-            <span className="text-xs text-muted">{project.name}</span>
+            <span className="max-w-full truncate text-xs text-muted">{project.name}</span>
           </div>
-          <h3 className="mt-1 font-semibold text-heading">{milestone.name}</h3>
+          <h3 className="mt-1 text-sm font-semibold text-heading sm:text-[15px]">{milestone.name}</h3>
           {milestone.description ? <p className="mt-1.5 line-clamp-3 text-sm leading-6 text-muted">{milestone.description}</p> : null}
         </div>
-        <StatusBadge status={milestone.status} />
+        <div className="shrink-0"><StatusBadge status={milestone.status} /></div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
         {milestone.priority ? <span>Priority: <span className="font-medium text-body">{humanize(milestone.priority)}</span></span> : null}
@@ -1031,16 +1031,16 @@ function ClientLayout() {
 
   const renderProjectCard = (project) => (
     <article key={project.id} className="surface overflow-hidden">
-      <div className="border-b border-border bg-gradient-to-r from-indigo-50/80 via-surface to-sky-50/50 p-5 dark:from-indigo-500/10 dark:via-surface dark:to-sky-500/5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="border-b border-border bg-gradient-to-r from-indigo-50/80 via-surface to-sky-50/50 p-4 dark:from-indigo-500/10 dark:via-surface dark:to-sky-500/5 sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {project.code ? <span className="rounded-md bg-surface px-2 py-1 font-mono text-[11px] font-semibold text-primary">{project.code}</span> : null}
               {project.priority ? <span className="text-xs text-muted">{humanize(project.priority)} priority</span> : null}
             </div>
-            <h2 className="mt-2 text-lg font-bold tracking-tight text-heading">{project.name}</h2>
+            <h2 className="mt-2 text-base font-bold tracking-tight text-heading sm:text-lg">{project.name}</h2>
           </div>
-          <StatusBadge status={project.status} dot />
+          <div className="shrink-0"><StatusBadge status={project.status} dot /></div>
         </div>
         {project.can_view_details ? <p className="mt-3 line-clamp-3 text-sm leading-6 text-muted">{project.description || 'The project team has not added a description yet.'}</p> : <p className="mt-3 text-sm text-muted">Your team shared selected project resources with you.</p>}
         {project.can_view_details ? (
@@ -1051,27 +1051,27 @@ function ClientLayout() {
         ) : null}
         {project.can_view_progress ? (
           <div className="mt-4">
-            <div className="mb-1.5 flex items-center justify-between text-xs"><span className="font-medium text-body">Shared task progress</span><span className="font-semibold tabular-nums text-heading">{project.progress_percent || 0}%</span></div>
+            <div className="mb-1.5 flex items-center justify-between gap-3 text-xs"><span className="font-medium text-body">Shared task progress</span><span className="font-semibold tabular-nums text-heading">{project.progress_percent || 0}%</span></div>
             <div className="h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-sky-400" style={{ width: `${Math.min(100, Math.max(0, Number(project.progress_percent) || 0))}%` }} /></div>
           </div>
         ) : null}
       </div>
-      <div className="grid gap-5 p-5 sm:p-6 xl:grid-cols-2">
+      <div className="grid gap-5 p-4 sm:p-6 xl:grid-cols-2">
         {project.can_view_progress && project.tasks?.length ? (
           <section className="min-w-0">
-            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><span className="text-xs text-muted">{project.tasks.length}</span></div>
-            <div className="space-y-2">{project.tasks.slice(0, 3).map((task) => <div key={task.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-2/60 px-3 py-2.5"><div className="min-w-0"><p className="truncate text-sm font-medium text-heading">{task.title}</p><p className="mt-0.5 text-xs text-muted">{task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}</p></div><StatusBadge status={task.status__category || task.status__name} /></div>)}</div>
+            <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><span className="text-xs text-muted">{project.tasks.length}</span></div>
+            <div className="space-y-2">{project.tasks.slice(0, 3).map((task) => <div key={task.id} className="flex items-start justify-between gap-3 rounded-xl bg-surface-2/60 px-3 py-2.5 sm:items-center"><div className="min-w-0"><p className="truncate text-sm font-medium text-heading">{task.title}</p><p className="mt-0.5 text-xs text-muted">{task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}</p></div><div className="shrink-0"><StatusBadge status={task.status__category || task.status__name} /></div></div>)}</div>
           </section>
         ) : null}
         {project.can_view_progress && project.milestones?.length ? (
           <section className="min-w-0">
-            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold text-heading">Milestones</h3><span className="text-xs text-muted">{project.milestones.length}</span></div>
-            <div className="space-y-2">{project.milestones.slice(0, 3).map((milestone) => <div key={milestone.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface-2/60 px-3 py-2.5"><div className="min-w-0"><p className="truncate text-sm font-medium text-heading">{milestone.name}</p><p className="mt-0.5 text-xs text-muted">{milestone.deadline ? `Due ${formatDate(milestone.deadline)}` : 'No target date'}</p></div><StatusBadge status={milestone.status} /></div>)}</div>
+            <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold text-heading">Milestones</h3><span className="text-xs text-muted">{project.milestones.length}</span></div>
+            <div className="space-y-2">{project.milestones.slice(0, 3).map((milestone) => <div key={milestone.id} className="flex items-start justify-between gap-3 rounded-xl bg-surface-2/60 px-3 py-2.5 sm:items-center"><div className="min-w-0"><p className="truncate text-sm font-medium text-heading">{milestone.name}</p><p className="mt-0.5 text-xs text-muted">{milestone.deadline ? `Due ${formatDate(milestone.deadline)}` : 'No target date'}</p></div><div className="shrink-0"><StatusBadge status={milestone.status} /></div></div>)}</div>
           </section>
         ) : null}
         {project.documents?.length || project.can_upload ? (
           <section className="min-w-0 xl:col-span-2">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold text-heading">Project files</h3><p className="mt-0.5 text-xs text-muted">Files selected by your project team.</p></div>{project.can_upload ? <label className={cls('inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-heading transition hover:bg-surface-2', uploadBusy === project.id && 'pointer-events-none opacity-60')}><Upload size={14} aria-hidden="true" />{uploadBusy === project.id ? 'Uploading…' : 'Share a file'}<input className="sr-only" type="file" disabled={uploadBusy === project.id} onChange={(event) => { uploadClientDocument(project, event.target.files?.[0]); event.target.value = '' }} /></label> : null}</div>
+            <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h3 className="text-sm font-semibold text-heading">Project files</h3><p className="mt-0.5 text-xs text-muted">Files selected by your project team.</p></div>{project.can_upload ? <label className={cls('inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-heading transition hover:bg-surface-2 sm:w-auto', uploadBusy === project.id && 'pointer-events-none opacity-60')}><Upload size={14} aria-hidden="true" />{uploadBusy === project.id ? 'Uploading…' : 'Share a file'}<input className="sr-only" type="file" disabled={uploadBusy === project.id} onChange={(event) => { uploadClientDocument(project, event.target.files?.[0]); event.target.value = '' }} /></label> : null}</div>
             {project.documents?.length ? <div className="grid gap-2 sm:grid-cols-2">{project.documents.map((document) => <button key={document.id} type="button" onClick={() => downloadClientDocument(project, document)} className="flex min-w-0 items-center gap-3 rounded-xl border border-border p-3 text-left transition hover:border-primary/30 hover:bg-surface-2"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300"><FileText size={17} aria-hidden="true" /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-heading">{document.title}</span><span className="mt-0.5 block truncate text-xs text-muted">{document.document_type ? humanize(document.document_type) : 'Shared file'}{document.file_size ? ` · ${Math.max(1, Math.round(document.file_size / 1024))} KB` : ''}</span></span><Download size={15} className="shrink-0 text-muted" aria-hidden="true" /></button>)}</div> : <p className="rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted">No project files have been shared yet.</p>}
           </section>
         ) : null}
@@ -1082,25 +1082,52 @@ function ClientLayout() {
   const emptyState = (title, description) => <div className="surface px-6 py-12 text-center"><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300"><FolderKanban size={21} aria-hidden="true" /></span><h2 className="mt-4 text-lg font-semibold text-heading">{title}</h2><p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-muted">{description}</p></div>
 
   return <div className="min-h-dvh bg-app-bg lg:flex">
-    <aside className="border-b border-border bg-sidebar text-slate-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[270px] lg:flex-col lg:border-0">
-      <Link to="/client/dashboard" className="flex items-center gap-3 border-b border-white/10 px-5 py-5" aria-label="SahaCollab client portal home">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white"><img src="/logo.png" alt="" className="h-8 w-8 object-contain" /></span>
-        <span className="min-w-0"><span className="block truncate text-sm font-bold text-white">SahaCollab</span><span className="mt-0.5 block text-[11px] text-slate-400">Client workspace</span></span>
-      </Link>
+    <aside className="border-b border-border bg-sidebar text-slate-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[270px] lg:flex-col lg:border-b-0 lg:border-r lg:border-white/10">
+      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-5">
+        <Link to="/client/dashboard" className="flex min-w-0 items-center gap-3" aria-label="SahaCollab client portal home">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white"><img src="/logo.png" alt="" className="h-8 w-8 object-contain" /></span>
+          <span className="min-w-0"><span className="block truncate text-sm font-bold text-white">SahaCollab</span><span className="mt-0.5 block truncate text-[11px] text-slate-400">Client workspace</span></span>
+        </Link>
+        <div className="flex shrink-0 items-center gap-2 lg:hidden">
+          <ThemeToggle theme={theme} onToggle={toggleTheme} className="border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white" />
+          <NotificationBell portal="client" buttonClassName="border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white" />
+        </div>
+      </div>
       <div className="hidden px-5 pb-2 pt-6 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-500 lg:block">Workspace</div>
-      <nav className="flex gap-1 overflow-x-auto px-3 py-3 lg:flex-col lg:py-1" aria-label="Client navigation">
-        {nav.map(({ key, label, icon: Icon }) => <Link key={key} to={key === 'dashboard' ? '/client/dashboard' : `/client/${key}`} className={cls('inline-flex shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium transition lg:w-full', section === key ? 'bg-sidebar-active text-white shadow-sm' : 'text-slate-300 hover:bg-sidebar-hover hover:text-white')} aria-current={section === key ? 'page' : undefined}><Icon size={17} aria-hidden="true" /><span>{label}</span></Link>)}
+      <nav className="flex gap-1 overflow-x-auto px-3 py-3 scrollbar-hide lg:flex-col lg:overflow-visible lg:px-3 lg:py-1" aria-label="Client navigation">
+        {nav.map(({ key, label, icon: Icon }) => <Link key={key} to={key === 'dashboard' ? '/client/dashboard' : `/client/${key}`} className={cls('inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium transition lg:w-full lg:gap-3', section === key ? 'bg-sidebar-active text-white shadow-sm' : 'text-slate-300 hover:bg-sidebar-hover hover:text-white')} aria-current={section === key ? 'page' : undefined}><Icon size={17} aria-hidden="true" /><span>{label}</span></Link>)}
       </nav>
       <div className="hidden px-4 pt-5 lg:mt-auto lg:block">
         <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3"><div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Workspace</div><div className="mt-1 truncate text-sm font-medium text-slate-200">{current?.name || 'Client account'}</div></div>
         <Button variant="ghost" size="sm" icon={LogOut} onClick={signOut} className="mb-4 mt-3 w-full justify-start text-slate-300 hover:bg-sidebar-hover hover:text-white">Sign out</Button>
       </div>
-      <div className="flex justify-end px-4 pb-3 lg:hidden"><Button variant="ghost" size="sm" icon={LogOut} onClick={signOut} className="text-slate-200">Sign out</Button></div>
+      <div className="border-t border-white/10 px-3 py-3 lg:hidden">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Avatar name={displayName(user)} src={user?.avatar} size="xs" />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium text-white">{displayName(user, 'Client')}</div>
+              <div className="truncate text-[11px] text-slate-400">{current?.name || 'Client account'}</div>
+            </div>
+          </div>
+          <Button variant="ghost" size="sm" icon={LogOut} onClick={signOut} className="shrink-0 text-slate-200 hover:bg-sidebar-hover hover:text-white">Sign out</Button>
+        </div>
+      </div>
     </aside>
-    <main className="min-w-0 flex-1 px-4 pb-10 pt-5 sm:px-6 lg:ml-[270px] lg:px-9 xl:px-12">
-      <header className="mb-7 flex items-center justify-between gap-4 border-b border-border pb-4">
-        <div className="min-w-0"><div className="text-xs font-medium text-muted">{current?.name || 'Client workspace'}</div><div className="mt-0.5 truncate text-sm font-semibold text-heading">{humanize(section === 'dashboard' ? 'overview' : section)}</div></div>
-        <div className="flex shrink-0 items-center gap-2"><Button variant="ghost" size="sm" icon={RefreshCw} loading={loading} onClick={refresh} className="hidden sm:inline-flex">Refresh</Button><ThemeToggle theme={theme} onToggle={toggleTheme} /><NotificationBell portal="client" /><div className="hidden h-9 items-center gap-2 rounded-full border border-border bg-surface px-3 sm:flex"><Avatar name={displayName(user)} src={user?.avatar} size="xs" /><span className="max-w-36 truncate text-xs font-medium text-heading">{displayName(user, 'Client')}</span></div></div>
+    <main className="min-w-0 flex-1 px-4 pb-8 pt-4 sm:px-6 sm:pb-10 sm:pt-5 lg:ml-[270px] lg:px-9 xl:px-12">
+      <header className="mb-6 flex flex-col gap-4 border-b border-border pb-4 sm:mb-7 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <div className="truncate text-xs font-medium text-muted">{current?.name || 'Client workspace'}</div>
+          <div className="mt-0.5 truncate text-sm font-semibold text-heading">{humanize(section === 'dashboard' ? 'overview' : section)}</div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+          <Button variant="ghost" size="sm" icon={RefreshCw} loading={loading} onClick={refresh} className="sm:inline-flex">Refresh</Button>
+          <div className="hidden lg:contents">
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
+            <NotificationBell portal="client" />
+          </div>
+          <div className="hidden h-9 items-center gap-2 rounded-full border border-border bg-surface px-3 sm:flex"><Avatar name={displayName(user)} src={user?.avatar} size="xs" /><span className="max-w-36 truncate text-xs font-medium text-heading">{displayName(user, 'Client')}</span></div>
+        </div>
       </header>
       <PageHeader eyebrow="SahaCollab · Client portal" title={pageTitle} description={pageDescription} />
       {error ? <div className="mb-5"><ErrorAlert message={error} onDismiss={() => setError('')} /></div> : null}
@@ -1108,18 +1135,25 @@ function ClientLayout() {
         <div className="space-y-6">
           {section === 'dashboard' ? (
             <>
-              <section className="overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-blue-500 p-6 text-white shadow-lg shadow-indigo-900/10 sm:p-8">
-                <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between"><div className="max-w-2xl"><div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium"><CheckCircle2 size={14} aria-hidden="true" /> Your shared workspace</div><h2 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">Project updates, all in one place.</h2><p className="mt-2 max-w-xl text-sm leading-6 text-indigo-100">Review the projects, checkpoints, and files your team has shared with you.</p></div><Link to="/client/projects" className="inline-flex w-fit items-center rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50">View projects <ChevronRight size={16} className="ml-1" aria-hidden="true" /></Link></div>
+              <section className="overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-blue-500 p-5 text-white shadow-lg shadow-indigo-900/10 sm:p-8">
+                <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                  <div className="max-w-2xl">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium"><CheckCircle2 size={14} aria-hidden="true" /> Your shared workspace</div>
+                    <h2 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">Project updates, all in one place.</h2>
+                    <p className="mt-2 max-w-xl text-sm leading-6 text-indigo-100">Review the projects, checkpoints, and files your team has shared with you.</p>
+                  </div>
+                  <Link to="/client/projects" className="inline-flex w-full items-center justify-center rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50 sm:w-fit">View projects <ChevronRight size={16} className="ml-1" aria-hidden="true" /></Link>
+                </div>
               </section>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard label="Shared projects" value={projects.length} icon={FolderKanban} tone="indigo" hint={`${activeProjects.length} active`} />
                 <StatCard label="Shared tasks" value={allTasks.length} icon={ClipboardList} tone="blue" hint={`${completedTasks} completed`} />
                 <StatCard label="Milestones" value={allMilestones.length} icon={Flag} tone="amber" hint="Project checkpoints" />
                 <StatCard label="Project files" value={allDocuments.length} icon={FileText} tone="green" hint="Available to view" />
               </div>
-              <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold tracking-tight text-heading">Your projects</h2><p className="mt-1 text-sm text-muted">The latest shared project information and progress.</p></div><Link to="/client/projects" className="text-sm font-semibold text-primary hover:underline">See all projects</Link></div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><h2 className="text-lg font-semibold tracking-tight text-heading">Your projects</h2><p className="mt-1 text-sm text-muted">The latest shared project information and progress.</p></div><Link to="/client/projects" className="text-sm font-semibold text-primary hover:underline">See all projects</Link></div>
               {projects.length ? <div className="grid gap-5 xl:grid-cols-2">{projects.slice(0, 4).map(renderProjectCard)}</div> : emptyState('Nothing has been shared yet', 'When your project team shares a project or resource, it will appear here.')}
-              {allTasks.length ? <section><div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold tracking-tight text-heading">Recent shared tasks</h2><Link to="/client/tasks" className="text-sm font-semibold text-primary hover:underline">View all tasks</Link></div><div className="grid gap-3 xl:grid-cols-2">{allTasks.slice(0, 4).map(({ project, ...task }) => renderTask(task, project, true))}</div></section> : null}
+              {allTasks.length ? <section><div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><h2 className="text-lg font-semibold tracking-tight text-heading">Recent shared tasks</h2><Link to="/client/tasks" className="text-sm font-semibold text-primary hover:underline">View all tasks</Link></div><div className="grid gap-3 xl:grid-cols-2">{allTasks.slice(0, 4).map(({ project, ...task }) => renderTask(task, project, true))}</div></section> : null}
             </>
           ) : null}
           {section === 'projects' ? (
