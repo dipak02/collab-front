@@ -644,7 +644,7 @@ function ForgotPassword() {
     <AuthLayout>
       <AuthCard>
         {sent ? (
-          <div className="text-center">
+          <div className="py-2 text-center">
             <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
               <MailCheck size={28} aria-hidden="true" />
             </span>
@@ -652,27 +652,29 @@ function ForgotPassword() {
             <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">
               If an account exists for <span className="font-semibold text-heading">{sentEmail}</span>, reset instructions are on their way.
             </p>
-            <Link to="/login" className="btn btn-primary btn-lg mt-6 w-full">
-              Back to sign in <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                setSent(false)
-                setError('')
-              }}
-              className="mt-4 text-sm font-medium text-muted transition hover:text-heading"
-            >
-              Use a different email
-            </button>
+            <div className="mt-7 space-y-3">
+              <Link to="/login" className="btn btn-primary btn-lg w-full">
+                Back to sign in <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setSent(false)
+                  setError('')
+                }}
+                className="text-sm font-medium text-muted transition hover:text-heading"
+              >
+                Use a different email
+              </button>
+            </div>
           </div>
         ) : (
           <>
             <div className="eyebrow">Account security</div>
-            <h1 className="mt-2 text-[26px] font-bold leading-tight tracking-tight text-heading sm:text-[28px]">Reset your password</h1>
-            <p className="mt-2 text-sm leading-6 text-muted">Enter your account email and we&apos;ll send you a secure reset link.</p>
+            <h1 className="mt-2 text-[26px] font-bold leading-tight tracking-tight text-heading sm:text-[28px]">Forgot your password?</h1>
+            <p className="mt-2 max-w-sm text-sm leading-6 text-muted">Enter the email you use for Collab and we&apos;ll send a secure reset link.</p>
             <ErrorAlert message={error} onDismiss={() => setError('')} className="mt-5 !mb-0" />
-            <form onSubmit={handleSubmit(submit)} noValidate className="mt-6 space-y-4">
+            <form onSubmit={handleSubmit(submit)} noValidate className="mt-6 space-y-5">
               <Field label="Work email" htmlFor="reset-email" error={errors.email} required>
                 <input
                   id="reset-email"
@@ -687,14 +689,14 @@ function ForgotPassword() {
                 />
               </Field>
               <Button type="submit" size="lg" className="w-full" loading={busy} iconRight={ArrowRight}>
-                {busy ? 'Sending…' : 'Send reset link'}
+                {busy ? 'Sending link…' : 'Send reset link'}
               </Button>
             </form>
-            <p className="mt-6 text-center text-sm">
-              <Link to="/login" className="inline-flex items-center gap-1.5 font-semibold text-primary transition hover:text-primary-hover hover:underline">
+            <div className="mt-6 border-t border-border pt-5 text-center">
+              <Link to="/login" className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition hover:text-primary-hover hover:underline">
                 <ArrowLeft size={15} aria-hidden="true" /> Back to sign in
               </Link>
-            </p>
+            </div>
           </>
         )}
       </AuthCard>

@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   List,
   Plus,
+  Pencil,
   Receipt,
   RefreshCw,
   RotateCcw,
@@ -370,6 +371,8 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged, can
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
   const [showCreate, setShowCreate] = useState(false)
+  const [editingBudget, setEditingBudget] = useState(null)
+  const [editingMilestone, setEditingMilestone] = useState(null)
   const [viewing, setViewing] = useState(null)
   const [form, setForm] = useState(blankMilestone)
   const [createError, setCreateError] = useState('')
@@ -393,7 +396,20 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged, can
   }, [load, refreshKey])
 
   const openCreate = () => {
+    setEditingMilestone(null)
     setForm({ ...blankMilestone, code: nextMilestoneCode(items) })
+    setCreateError('')
+    setShowCreate(true)
+  }
+
+  const openEdit = (milestone) => {
+    setEditingMilestone(milestone)
+    setForm({
+      name: milestone.name || '', code: milestone.code || '', description: milestone.description || '',
+      start_date: milestone.start_date || '', deadline: milestone.deadline || '', priority: milestone.priority || 'medium',
+      status: milestone.status || 'not_started', progress: milestone.progress ?? 0,
+      responsible_employee: milestone.responsible_employee || '', responsible_team: milestone.responsible_team || '',
+    })
     setCreateError('')
     setShowCreate(true)
   }
@@ -445,10 +461,12 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged, can
         responsible_team: form.responsible_team || null,
         completed_at: completed ? new Date().toISOString() : null,
       })
-      await api.post('/v1/milestones/', payload)
+      if (editingMilestone) await api.patch(`/v1/milestones/${editingMilestone.id}/`, payload)
+      else await api.post('/v1/milestones/', payload)
       setShowCreate(false)
+      setEditingMilestone(null)
       setForm(blankMilestone)
-      toast.success('Milestone created.')
+      toast.success(editingMilestone ? 'Milestone updated.' : 'Milestone created.')
       await load()
       onChanged?.()
     } catch (err) {
@@ -640,7 +658,7 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged, can
         <Modal
           open
           onClose={creating ? undefined : () => setShowCreate(false)}
-          title="Add milestone"
+          title={editingMilestone ? 'Edit milestone' : 'Add milestone'}
           description="Define a clear checkpoint with an owner and target date."
           size="lg"
         >
@@ -768,7 +786,7 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged, can
                 />
               </Field>
             </div>
-            <FormActions onCancel={() => setShowCreate(false)} busy={creating} submitLabel="Create milestone" />
+            <FormActions onCancel={() => { setShowCreate(false); setEditingMilestone(null) }} busy={creating} submitLabel={editingMilestone ? 'Save changes' : 'Create milestone'} />
           </form>
         </Modal>
       ) : null}
@@ -780,9 +798,7 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged, can
         description={viewing ? `Milestone${viewing.code ? ` · ${viewing.code}` : ''}` : ''}
         size="md"
         footer={
-          <Button variant="secondary" onClick={() => setViewing(null)}>
-            Close
-          </Button>
+          <><Button variant="secondary" onClick={() => setViewing(null)}>Close</Button>{canManageMilestones && viewing ? <Button icon={Pencil} onClick={() => { const milestone = viewing; setViewing(null); openEdit(milestone) }}>Edit milestone</Button> : null}</>
         }
       >
         {viewing
@@ -910,7 +926,22 @@ function BudgetTab({ projectId, currency, refreshKey, onChanged }) {
   const activeTotal = active.reduce((sum, item) => sum + (Number(item.total_amount) || 0), 0)
 
   const openCreate = () => {
+    setEditingBudget(null)
     setForm(blankBudget(currency))
+    setCreateError('')
+    setShowCreate(true)
+  }
+
+  const openEditBudget = (budget) => {
+    setEditingBudget(budget)
+    setForm({
+      name: budget.name || '',
+      total_amount: String(budget.total_amount ?? ''),
+      currency: budget.currency || currency || 'USD',
+      effective_start: budget.effective_start || '',
+      effective_end: budget.effective_end || '',
+      status: budget.status || 'active',
+    })
     setCreateError('')
     setShowCreate(true)
   }
@@ -958,9 +989,11 @@ function BudgetTab({ projectId, currency, refreshKey, onChanged }) {
         effective_end: form.effective_end || null,
         status: form.status,
       })
-      await api.post('/v1/project-budgets/', payload)
+      if (editingBudget) await api.patch(`/v1/project-budgets/${editingBudget.id}/`, payload)
+      else await api.post('/v1/project-budgets/', payload)
       setShowCreate(false)
-      toast.success('Budget created.')
+      setEditingBudget(null)
+      toast.success(editingBudget ? 'Budget updated.' : 'Budget created.')
       await load()
       onChanged?.()
     } catch (err) {
@@ -1027,9 +1060,12 @@ function BudgetTab({ projectId, currency, refreshKey, onChanged }) {
                     <div className="text-[11px] font-medium uppercase tracking-wide text-muted">Total allocation</div>
                     <div className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-heading">{formatMoney(budget.total_amount, budget.currency || currency)}</div>
                   </div>
-                  <Button size="sm" variant="secondary" loading={busyId === budget.id} disabled={Boolean(busyId)} onClick={() => toggleStatus(budget)}>
-                    {isActive ? 'Close budget' : 'Reopen budget'}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="secondary" icon={Pencil} onClick={() => openEditBudget(budget)}>Edit</Button>
+                    <Button size="sm" variant="secondary" loading={busyId === budget.id} disabled={Boolean(busyId)} onClick={() => toggleStatus(budget)}>
+                      {isActive ? 'Close budget' : 'Reopen budget'}
+                    </Button>
+                  </div>
                 </div>
               </article>
             )
@@ -1041,7 +1077,7 @@ function BudgetTab({ projectId, currency, refreshKey, onChanged }) {
         <Modal
           open
           onClose={creating ? undefined : () => setShowCreate(false)}
-          title="Add budget"
+          title={editingBudget ? 'Edit budget' : 'Add budget'}
           description="Set an allocation for this project. Only active budgets count toward the project total."
           size="lg"
         >
@@ -1111,7 +1147,7 @@ function BudgetTab({ projectId, currency, refreshKey, onChanged }) {
                 </select>
               </Field>
             </div>
-            <FormActions onCancel={() => setShowCreate(false)} busy={creating} submitLabel="Create budget" />
+            <FormActions onCancel={() => setShowCreate(false)} busy={creating} submitLabel={editingBudget ? 'Save changes' : 'Create budget'} />
           </form>
         </Modal>
       ) : null}
@@ -1131,6 +1167,7 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
   const [statusFilter, setStatusFilter] = useState('all')
   const [busyId, setBusyId] = useState('')
   const [showCreate, setShowCreate] = useState(false)
+  const [editingExpense, setEditingExpense] = useState(null)
   const [form, setForm] = useState(blankExpense(currency))
   const [createError, setCreateError] = useState('')
   const [creating, setCreating] = useState(false)
@@ -1170,7 +1207,24 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
   const visible = statusFilter === 'all' ? expenses : expenses.filter((item) => item.status === statusFilter)
 
   const openCreate = () => {
+    setEditingExpense(null)
     setForm(blankExpense(currency))
+    setCreateError('')
+    setShowCreate(true)
+  }
+
+  const openEditExpense = (expense) => {
+    setEditingExpense(expense)
+    setForm({
+      title: expense.title || '',
+      category: expense.category || '',
+      amount: String(expense.amount ?? ''),
+      currency: expense.currency || currency || 'USD',
+      expense_date: expense.expense_date || '',
+      vendor: expense.vendor || '',
+      description: expense.description || '',
+      notes: expense.notes || '',
+    })
     setCreateError('')
     setShowCreate(true)
   }
@@ -1242,9 +1296,11 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
         description: form.description.trim(),
         notes: form.notes.trim(),
       })
-      await api.post('/v1/project-expenses/', payload)
+      if (editingExpense) await api.patch(`/v1/project-expenses/${editingExpense.id}/`, payload)
+      else await api.post('/v1/project-expenses/', payload)
       setShowCreate(false)
-      toast.success('Expense saved as draft.')
+      setEditingExpense(null)
+      toast.success(editingExpense ? 'Expense updated.' : 'Expense saved as draft.')
       await load()
       onChanged?.()
     } catch (err) {
@@ -1264,6 +1320,9 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
         <Button size="sm" variant="soft" icon={Eye} onClick={() => setViewing(expense)}>
           View
         </Button>
+        {['draft', 'pending', 'rejected'].includes(expense.status) ? (
+          <Button size="sm" variant="secondary" icon={Pencil} disabled={busy} onClick={() => openEditExpense(expense)}>Edit</Button>
+        ) : null}
         {expense.status === 'draft' ? (
           <Button size="sm" variant="soft" icon={Send} loading={busyId === expense.id} disabled={busy} onClick={() => runAction(expense, 'submit')}>
             Submit
@@ -1430,8 +1489,8 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
         <Modal
           open
           onClose={creating ? undefined : () => setShowCreate(false)}
-          title="Add expense"
-          description="New expenses start as drafts. Submit them for review when they are ready."
+          title={editingExpense ? 'Edit expense' : 'Add expense'}
+          description={editingExpense ? 'Update this expense record.' : 'New expenses start as drafts. Submit them for review when they are ready.'}
           size="lg"
         >
           <ErrorAlert message={createError} onDismiss={() => setCreateError('')} />
@@ -1524,7 +1583,7 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
                 />
               </Field>
             </div>
-            <FormActions onCancel={() => setShowCreate(false)} busy={creating} submitLabel="Save draft" />
+            <FormActions onCancel={() => setShowCreate(false)} busy={creating} submitLabel={editingExpense ? 'Save changes' : 'Save draft'} />
           </form>
         </Modal>
       ) : null}
@@ -1712,6 +1771,7 @@ export default function Projects() {
   const [statusFilter, setStatusFilter] = useState('')
   const [priorityFilter, setPriorityFilter] = useState('')
   const [showCreate, setShowCreate] = useState(false)
+  const [editingProject, setEditingProject] = useState(null)
   const [form, setForm] = useState(initialForm)
   const [createError, setCreateError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -1809,7 +1869,27 @@ export default function Projects() {
   }
 
   const openCreate = () => {
+    setEditingProject(null)
     setForm(initialForm)
+    setCreateError('')
+    setShowCreate(true)
+    api.get('/v1/teams/').then(({ data }) => setTeams(getList(data))).catch(() => setTeams([]))
+  }
+
+  const openEditProject = (project) => {
+    setEditingProject(project)
+    setForm({
+      name: project.name || '',
+      description: project.description || '',
+      team_id: String(projectTeamId(project) || ''),
+      status: project.status || 'planning',
+      priority: project.priority || 'medium',
+      visibility: project.visibility || 'organization',
+      start_date: project.start_date || '',
+      deadline: project.deadline || '',
+      currency: (project.currency || 'USD').toUpperCase(),
+      budget_amount: project.budget_amount ?? '',
+    })
     setCreateError('')
     setShowCreate(true)
     api.get('/v1/teams/').then(({ data }) => setTeams(getList(data))).catch(() => setTeams([]))
@@ -1844,13 +1924,17 @@ export default function Projects() {
         currency: (form.currency || 'USD').toUpperCase().slice(0, 3),
         budget_amount: form.budget_amount === '' ? undefined : Math.max(0, Number(form.budget_amount) || 0),
       })
-      const { data } = await api.post('/v1/projects/', payload)
+      const { data } = editingProject
+        ? await api.patch(`/v1/projects/${editingProject.id}/`, payload)
+        : await api.post('/v1/projects/', payload)
       const created = unwrap(data)
       setShowCreate(false)
       setForm(initialForm)
-      toast.success('Project created.')
+      setEditingProject(null)
+      toast.success(editingProject ? 'Project details updated.' : 'Project created.')
       await load({ silent: true })
-      if (created?.id) setParams({ id: created.id })
+      if (!editingProject && created?.id) setParams({ id: created.id })
+      else if (editingProject) await loadDetail({ silent: true })
     } catch (err) {
       setCreateError(errorMessage(err, 'Project could not be created.'))
     } finally {
@@ -1909,8 +1993,8 @@ export default function Projects() {
     <Modal
       open
       onClose={saving ? undefined : () => setShowCreate(false)}
-      title="Create project"
-      description="Set the project foundation. You can add milestones, budgets, and tasks after creation."
+      title={editingProject ? 'Edit project details' : 'Create project'}
+      description={editingProject ? 'Update the project name, scope, team, schedule, and planning details.' : 'Set the project foundation. You can add milestones, budgets, and tasks after creation.'}
       size="lg"
     >
       <ErrorAlert message={createError} onDismiss={() => setCreateError('')} />
@@ -2026,7 +2110,7 @@ export default function Projects() {
             />
           </Field>
         </div>
-        <FormActions onCancel={() => setShowCreate(false)} busy={saving} submitLabel="Create project" />
+        <FormActions onCancel={() => { setShowCreate(false); setEditingProject(null) }} busy={saving} submitLabel={editingProject ? 'Save changes' : 'Create project'} />
       </form>
     </Modal>
   ) : null
@@ -2261,6 +2345,7 @@ export default function Projects() {
                       ))}
                     </select>
                   </div>
+                  {canManageProjects ? <Button variant="secondary" icon={Pencil} onClick={() => openEditProject(project)}>Edit details</Button> : null}
                   <Button variant="secondary" icon={RefreshCw} loading={refreshing} onClick={refreshAll}>
                     Refresh
                   </Button>

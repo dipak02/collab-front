@@ -3,10 +3,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { errorMessage } from './lib/format';
+import { useTheme } from './components/ui';
+import api from './lib/api';
 import {
   Eye,
   EyeOff,
-  Check,
+  Moon,
+  Sun,
 } from 'lucide-react';
 
 /**
@@ -932,6 +935,7 @@ const SCENES = [
 
 export default function ProvidedLogin({ register = false }) {
   const { user, loading: authLoading, login, register: signup } = useAuth();
+  const { theme, toggle: toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from || '/app';
@@ -939,7 +943,6 @@ export default function ProvidedLogin({ register = false }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberDevice, setRememberDevice] = useState(true);
   const [isRegisterMode, setIsRegisterMode] = useState(register);
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -948,6 +951,9 @@ export default function ProvidedLogin({ register = false }) {
   const [organizationName, setOrganizationName] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [isForgotMode, setIsForgotMode] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
 
   // GIF-Style Continuous Illustration Loop States
   const [activeScene, setActiveScene] = useState(0);
@@ -957,6 +963,21 @@ export default function ProvidedLogin({ register = false }) {
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    if (!email.trim()) return showToast('Enter your email address.');
+    setBusy(true);
+    try {
+      await api.post('/auth/forgot-password/', { email: email.trim() });
+      setResetEmail(email.trim());
+      setResetSent(true);
+    } catch (err) {
+      showToast(errorMessage(err, 'Unable to request a reset email. Please try again.'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   // Auto-advance through all 5 illustrated scenes continuously like an animated GIF
@@ -1006,7 +1027,7 @@ export default function ProvidedLogin({ register = false }) {
   const CurrentSceneComponent = SCENES[activeScene].component;
 
   return (
-    <div className="min-h-screen w-full bg-white text-[#1E293B] grid grid-cols-1 lg:grid-cols-12 font-sans antialiased overflow-x-hidden">
+    <div className="min-h-screen w-full bg-white text-[#1E293B] grid grid-cols-1 lg:grid-cols-12 font-sans antialiased overflow-x-hidden dark:bg-slate-950 dark:text-slate-100">
       {/* Toast Notification */}
       <AnimatePresence>
         {toast && (
@@ -1014,7 +1035,7 @@ export default function ProvidedLogin({ register = false }) {
             initial={{ opacity: 0, y: -24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -24 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#1E293B] text-white text-xs sm:text-sm font-medium px-5 py-2.5 rounded-full shadow-xl"
+            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#1E293B] text-white text-xs sm:text-sm font-medium px-5 py-2.5 rounded-full shadow-xl dark:bg-slate-100 dark:text-slate-900"
           >
             {toast}
           </motion.div>
@@ -1024,7 +1045,16 @@ export default function ProvidedLogin({ register = false }) {
       {/* ====================================================================
           LEFT COLUMN: myEdlinks AUTHENTICATION FORM
       ==================================================================== */}
-      <section className="lg:col-span-6 relative bg-white flex flex-col justify-center items-center px-6 sm:px-12 md:px-16 py-10 min-h-screen">
+      <section className="lg:col-span-6 relative bg-white flex flex-col justify-center items-center px-6 sm:px-12 md:px-16 py-10 min-h-screen dark:bg-slate-950">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          className="absolute right-5 top-5 z-30 inline-flex size-10 items-center justify-center rounded-full border border-[#CBD5E1] bg-white text-[#334155] shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+        >
+          {theme === 'dark' ? <Sun className="size-[18px]" aria-hidden="true" /> : <Moon className="size-[18px]" aria-hidden="true" />}
+        </button>
         {/* Top-Right Decorative Diagonal Lines (from reference) */}
         <div className="hidden sm:flex items-center gap-2 absolute top-0 right-4 pointer-events-none opacity-45">
           {[...Array(7)].map((_, idx) => (
@@ -1055,30 +1085,90 @@ export default function ProvidedLogin({ register = false }) {
 
           {/* Heading & Subheading */}
           <div className="text-center mb-7">
-              <h1 className="text-[24px] sm:text-[26px] font-bold text-[#1E293B] tracking-[-0.015em]">
-              {isRegisterMode ? 'Create your ProCollab account' : 'Welcome back'}
+              <h1 className="text-[24px] sm:text-[26px] font-bold text-[#1E293B] tracking-[-0.015em] dark:text-slate-50">
+              {isForgotMode ? (resetSent ? 'Check your inbox' : 'Forgot your password?') : isRegisterMode ? 'Create your ProCollab account' : 'Welcome back'}
             </h1>
-            <p className="text-[13px] text-[#64748B] mt-1.5">
-              {isRegisterMode ? 'Already have an account? ' : 'New to ProCollab? '}
-              <button
-                type="button"
-                onClick={() => setIsRegisterMode((value) => !value)}
-                className="text-[#1A73E8] font-medium underline underline-offset-2 hover:text-[#1557B0] cursor-pointer"
-              >
-                {isRegisterMode ? 'Sign in' : 'Create an account'}
-              </button>
+            <p className="text-[13px] text-[#64748B] mt-1.5 dark:text-slate-400">
+              {isForgotMode ? (
+                resetSent ? (
+                  <>If an account exists for <span className="font-semibold text-[#1E293B] dark:text-slate-100">{resetEmail}</span>, reset instructions are on the way.</>
+                ) : (
+                  <>Enter your account email and we&apos;ll send you a secure reset link.</>
+                )
+              ) : (
+                <>
+                  {isRegisterMode ? 'Already have an account? ' : 'New to ProCollab? '}
+                  <button
+                    type="button"
+                    onClick={() => { setIsRegisterMode((value) => !value); setIsForgotMode(false); setResetSent(false); }}
+                    className="text-[#1A73E8] font-medium underline underline-offset-2 hover:text-[#1557B0] cursor-pointer dark:text-sky-400 dark:hover:text-sky-300"
+                  >
+                    {isRegisterMode ? 'Sign in' : 'Create an account'}
+                  </button>
+                </>
+              )}
             </p>
           </div>
 
-          {/* Login Form */}
+          {/* Login / Register / Forgot Form */}
+          {isForgotMode ? (
+            resetSent ? (
+              <div className="space-y-4">
+                <button
+                  type="button"
+                  onClick={() => { setIsForgotMode(false); setResetSent(false); setIsRegisterMode(false); }}
+                  className="w-full h-[46px] rounded-[8px] bg-[#1976D2] hover:bg-[#1565C0] text-white text-[14px] font-semibold shadow-[0_6px_16px_rgba(25,118,210,0.25)] transition-colors cursor-pointer"
+                >
+                  Back to sign in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setResetSent(false); }}
+                  className="w-full text-[13px] font-medium text-[#64748B] transition hover:text-[#1E293B] dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
+                >
+                  Use a different email
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleForgotSubmit} className="space-y-4">
+                <div>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    aria-label="Email address"
+                    className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500"
+                  />
+                </div>
+                <motion.button
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.985 }}
+                  type="submit"
+                  disabled={busy}
+                  className="w-full h-[46px] rounded-[8px] bg-[#1976D2] hover:bg-[#1565C0] disabled:opacity-60 text-white text-[14px] font-semibold shadow-[0_6px_16px_rgba(25,118,210,0.25)] transition-colors cursor-pointer"
+                >
+                  {busy ? 'Sending link…' : 'Send reset link'}
+                </motion.button>
+                <button
+                  type="button"
+                  onClick={() => { setIsForgotMode(false); setResetSent(false); }}
+                  className="w-full text-[13px] font-medium text-[#64748B] transition hover:text-[#1E293B] dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
+                >
+                  Back to sign in
+                </button>
+              </form>
+            )
+          ) : (
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             {isRegisterMode ? (
               <>
                 <div className="grid grid-cols-2 gap-3">
-                  <input required value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" placeholder="First name" aria-label="First name" className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all" />
-                  <input required value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" placeholder="Last name" aria-label="Last name" className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all" />
+                  <input required value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" placeholder="First name" aria-label="First name" className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" />
+                  <input required value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" placeholder="Last name" aria-label="Last name" className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" />
                 </div>
-                <input required value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} autoComplete="organization" placeholder="Organization name" aria-label="Organization name" className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all" />
+                <input required value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} autoComplete="organization" placeholder="Organization name" aria-label="Organization name" className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" />
               </>
             ) : null}
             {/* Email Input */}
@@ -1089,7 +1179,7 @@ export default function ProvidedLogin({ register = false }) {
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
                 placeholder="you@example.com"
-                className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all"
+                className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500"
               />
             </div>
 
@@ -1102,12 +1192,12 @@ export default function ProvidedLogin({ register = false }) {
                 autoComplete={isRegisterMode ? 'new-password' : 'current-password'}
                 minLength={isRegisterMode ? 10 : undefined}
                 placeholder={isRegisterMode ? 'At least 10 characters' : 'Enter your password'}
-                className="w-full h-[46px] pl-4 pr-11 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all"
+                className="w-full h-[46px] pl-4 pr-11 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#1E293B] p-1 cursor-pointer"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#1E293B] p-1 cursor-pointer dark:text-slate-400 dark:hover:text-slate-100"
                 aria-label="Toggle password visibility"
               >
                 {showPassword ? (
@@ -1117,6 +1207,13 @@ export default function ProvidedLogin({ register = false }) {
                 )}
               </button>
             </div>
+
+            {isRegisterMode ? (
+              <>
+                <input required type={showPassword ? 'text' : 'password'} value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} autoComplete="new-password" minLength={10} placeholder="Confirm password" aria-label="Confirm password" className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-500" />
+                <label className="flex items-start gap-2.5 pt-1 text-[12px] leading-5 text-[#64748B] dark:text-slate-400"><input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#1976D2]" /><span>I agree to the <Link to="/terms" className="font-medium text-[#1A73E8] underline underline-offset-2 hover:text-[#1557B0] dark:text-sky-400 dark:hover:text-sky-300">Terms &amp; Conditions</Link> and <Link to="/privacy" className="font-medium text-[#1A73E8] underline underline-offset-2 hover:text-[#1557B0] dark:text-sky-400 dark:hover:text-sky-300">Privacy Policy</Link>.</span></label>
+              </>
+            ) : null}
 
             {/* Primary sign-in button */}
             <motion.button
@@ -1129,57 +1226,20 @@ export default function ProvidedLogin({ register = false }) {
               {busy ? 'Please wait...' : isRegisterMode ? 'Create account' : 'Sign in'}
             </motion.button>
 
-            {isRegisterMode ? (
-              <>
-                <input required type={showPassword ? 'text' : 'password'} value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} autoComplete="new-password" minLength={10} placeholder="Confirm password" aria-label="Confirm password" className="w-full h-[46px] px-4 rounded-[8px] bg-white border border-[#CBD5E1] text-[13.5px] text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#1A73E8] focus:ring-2 focus:ring-[#1A73E8]/15 transition-all" />
-                <label className="flex items-start gap-2 text-[12px] leading-5 text-[#64748B]"><input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-1 accent-[#1976D2]" /><span>I agree to the <Link to="/terms" className="text-[#1A73E8] underline">Terms & Conditions</Link> and <Link to="/privacy" className="text-[#1A73E8] underline">Privacy Policy</Link>.</span></label>
-              </>
-            ) : null}
-
             {/* Forgot Password Link */}
             {!isRegisterMode && (
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={() => navigate('/forgot-password')}
-                  className="text-[12.5px] font-medium text-[#1A73E8] underline underline-offset-2 hover:text-[#1557B0] cursor-pointer"
+                  onClick={() => { setIsForgotMode(true); setResetSent(false); }}
+                  className="text-[12.5px] font-medium text-[#1A73E8] underline underline-offset-2 hover:text-[#1557B0] cursor-pointer dark:text-sky-400 dark:hover:text-sky-300"
                 >
                   Forgot password?
                 </button>
               </div>
             )}
           </form>
-
-
-          <div className="border-t border-[#E2E8F0] my-5" />
-
-          {/* Remember Device Checkbox */}
-          <label className="flex items-center gap-2.5 cursor-pointer select-none">
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={rememberDevice}
-              onClick={() => setRememberDevice(!rememberDevice)}
-              className={`w-[18px] h-[18px] rounded-[4px] flex items-center justify-center transition-colors ${
-                rememberDevice
-                  ? 'bg-[#1976D2] text-white'
-                  : 'border border-[#CBD5E1] bg-white'
-              }`}
-            >
-              {rememberDevice && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-            </button>
-            <span className="text-[13px] text-[#334155]">
-              Remember this device
-            </span>
-          </label>
-
-          {/* Terms & Privacy Notice */}
-          <p className="text-[11.5px] leading-[1.6] text-[#64748B] mt-5">
-            By continuing, you agree to our{' '}
-            <Link to="/terms" className="text-[#1A73E8] underline underline-offset-2">Terms & Conditions</Link>{' '}
-            and{' '}
-            <Link to="/privacy" className="text-[#1A73E8] underline underline-offset-2">Privacy Policy</Link>.
-          </p>
+          )}
         </motion.div>
       </section>
 
@@ -1188,7 +1248,7 @@ export default function ProvidedLogin({ register = false }) {
           Displays all 5 uploaded illustrations with staggered component
           entrances, smooth looping motion, and interactive scene controls.
       ==================================================================== */}
-      <section className="lg:col-span-6 relative bg-gradient-to-b from-[#F4F8FD] via-[#EBF2FB] to-[#E2ECFA] border-t lg:border-t-0 lg:border-l border-[#E2E8F0] flex flex-col justify-between min-h-[540px] lg:min-h-screen overflow-hidden">
+      <section className="lg:col-span-6 relative bg-gradient-to-b from-[#F4F8FD] via-[#EBF2FB] to-[#E2ECFA] border-t lg:border-t-0 lg:border-l border-[#E2E8F0] flex flex-col justify-between min-h-[540px] lg:min-h-screen overflow-hidden dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 dark:border-slate-800">
         {/* Subtle Animated Ambient Glow Orbs */}
         <motion.div
           animate={{ scale: [1, 1.15, 1], opacity: [0.35, 0.55, 0.35] }}

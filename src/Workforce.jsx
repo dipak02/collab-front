@@ -17,6 +17,7 @@ import {
   LogIn,
   LogOut,
   Network,
+  Pencil,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -506,7 +507,7 @@ function EmployeeFormModal({ onClose, onCreated, initialAccountType = 'employee'
   )
 }
 
-function EmployeeViewModal({ employee, onClose }) {
+function EmployeeViewModal({ employee, onClose, onEdit }) {
   const [detail, setDetail] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -552,6 +553,9 @@ function EmployeeViewModal({ employee, onClose }) {
         <>
           <Button variant="secondary" onClick={onClose}>
             Close
+          </Button>
+          <Button icon={Pencil} onClick={() => onEdit(person)}>
+            Edit profile
           </Button>
           {email ? (
             <Button icon={Copy} onClick={copyEmail}>
@@ -616,12 +620,75 @@ function EmployeeViewModal({ employee, onClose }) {
   )
 }
 
+function EmployeeEditModal({ employee, onClose, onSaved }) {
+  const [form, setForm] = useState({
+    first_name: employee.first_name || '',
+    last_name: employee.last_name || '',
+    display_name: employee.display_name || '',
+    job_title: employee.job_title || '',
+    employment_type: employee.employment_type || 'full_time',
+    joining_date: employee.joining_date || '',
+    phone_number: employee.phone_number || '',
+    personal_email: employee.personal_email || '',
+    work_location: employee.work_location || '',
+    work_arrangement: employee.work_arrangement || '',
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const { data } = await api.patch(`/v1/employees/${employee.id}/`, compact(form))
+      toast.success('Employee profile updated.')
+      onSaved(unwrap(data))
+    } catch (err) {
+      setError(errorMessage(err, 'Could not update this employee profile.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={busy ? undefined : onClose} title="Edit employee profile" description={employee.employee_id ? `Employee ID · ${employee.employee_id}` : undefined} size="lg">
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+      <form onSubmit={submit}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="First name"><input className="input" value={form.first_name} onChange={set('first_name')} /></Field>
+          <Field label="Last name"><input className="input" value={form.last_name} onChange={set('last_name')} /></Field>
+          <Field label="Display name"><input className="input" value={form.display_name} onChange={set('display_name')} /></Field>
+          <Field label="Job title" required><input className="input" required value={form.job_title} onChange={set('job_title')} /></Field>
+          <Field label="Employment type">
+            <select className="select" value={form.employment_type} onChange={set('employment_type')}>
+              {EMPLOYMENT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </Field>
+          <Field label="Joining date"><input className="input" type="date" value={form.joining_date || ''} onChange={set('joining_date')} /></Field>
+          <Field label="Phone"><input className="input" value={form.phone_number} onChange={set('phone_number')} /></Field>
+          <Field label="Personal email"><input className="input" type="email" value={form.personal_email} onChange={set('personal_email')} /></Field>
+          <Field label="Work location"><input className="input" value={form.work_location} onChange={set('work_location')} /></Field>
+          <Field label="Work arrangement">
+            <select className="select" value={form.work_arrangement} onChange={set('work_arrangement')}>
+              <option value="">Not specified</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option>
+            </select>
+          </Field>
+        </div>
+        <FormActions onCancel={onClose} busy={busy} submitLabel="Save changes" />
+      </form>
+    </Modal>
+  )
+}
+
 function EmployeesPage() {
   const { rows, loading, error, load } = useCollection('/v1/employees/')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [selected, setSelected] = useState(null)
+  const [editing, setEditing] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
 
   const statusOptions = useMemo(
@@ -772,7 +839,8 @@ function EmployeesPage() {
           }}
         />
       ) : null}
-      {selected ? <EmployeeViewModal key={selected.id} employee={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <EmployeeViewModal key={selected.id} employee={selected} onClose={() => setSelected(null)} onEdit={(employee) => { setSelected(null); setEditing(employee) }} /> : null}
+      {editing ? <EmployeeEditModal key={editing.id} employee={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load({ silent: true }) }} /> : null}
     </div>
   )
 }
@@ -781,7 +849,7 @@ function EmployeesPage() {
 /* Clients                                                              */
 /* ------------------------------------------------------------------ */
 
-function ClientViewModal({ client, onClose }) {
+function ClientViewModal({ client, onClose, onEdit }) {
   const projects = Array.isArray(client.projects) ? client.projects : []
   const email = client.email || ''
 
@@ -805,6 +873,9 @@ function ClientViewModal({ client, onClose }) {
         <>
           <Button variant="secondary" onClick={onClose}>
             Close
+          </Button>
+          <Button icon={Pencil} onClick={() => onEdit(client)}>
+            Edit client
           </Button>
           {email ? (
             <Button icon={Copy} onClick={copyEmail}>
@@ -881,12 +952,59 @@ function ClientViewModal({ client, onClose }) {
   )
 }
 
+function ClientEditModal({ client, onClose, onSaved }) {
+  const [form, setForm] = useState({
+    first_name: client.first_name || '',
+    last_name: client.last_name || '',
+    phone_number: client.phone_number || '',
+    status: client.status || 'active',
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const { data } = await api.patch(`/v1/clients/${client.id}/`, form)
+      toast.success('Client account updated.')
+      onSaved(unwrap(data))
+    } catch (err) {
+      setError(errorMessage(err, 'Could not update this client account.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={busy ? undefined : onClose} title="Edit client account" description={client.email || 'Update the client details and access status.'} size="md">
+      <ErrorAlert message={error} onDismiss={() => setError('')} />
+      <form onSubmit={submit}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="First name"><input className="input" value={form.first_name} onChange={set('first_name')} /></Field>
+          <Field label="Last name"><input className="input" value={form.last_name} onChange={set('last_name')} /></Field>
+          <Field label="Phone"><input className="input" value={form.phone_number} onChange={set('phone_number')} /></Field>
+          <Field label="Membership status">
+            <select className="select" value={form.status} onChange={set('status')}>
+              <option value="active">Active</option><option value="suspended">Suspended</option>
+            </select>
+          </Field>
+        </div>
+        <FormActions onCancel={onClose} busy={busy} submitLabel="Save changes" />
+      </form>
+    </Modal>
+  )
+}
+
 function ClientsPage() {
   const { rows, loading, error, load } = useCollection('/v1/clients/')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [selected, setSelected] = useState(null)
+  const [editing, setEditing] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
 
   const statusOptions = useMemo(
@@ -1056,7 +1174,8 @@ function ClientsPage() {
           }}
         />
       ) : null}
-      {selected ? <ClientViewModal key={selected.id} client={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <ClientViewModal key={selected.id} client={selected} onClose={() => setSelected(null)} onEdit={(item) => { setSelected(null); setEditing(item) }} /> : null}
+      {editing ? <ClientEditModal key={editing.id} client={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load({ silent: true }) }} /> : null}
     </div>
   )
 }
@@ -1065,10 +1184,13 @@ function ClientsPage() {
 /* Departments                                                         */
 /* ------------------------------------------------------------------ */
 
-function DepartmentFormModal({ onClose, onCreated }) {
+function DepartmentFormModal({ onClose, onCreated, department = null }) {
   const [departments, setDepartments] = useState([])
   const [employees, setEmployees] = useState([])
-  const [form, setForm] = useState({ name: '', code: '', description: '', location: '', parent_department: '', department_head: '' })
+  const [form, setForm] = useState({
+    name: department?.name || '', code: department?.code || '', description: department?.description || '',
+    location: department?.location || '', parent_department: department?.parent_department || '', department_head: department?.department_head || '',
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [codeEdited, setCodeEdited] = useState(false)
@@ -1103,11 +1225,10 @@ function DepartmentFormModal({ onClose, onCreated }) {
     }
     setBusy(true)
     try {
-      await api.post(
-        '/v1/departments/',
-        compact({ ...form, name: form.name.trim(), code: form.code.trim().toUpperCase(), description: form.description.trim(), location: form.location.trim() }),
-      )
-      toast.success('Department created.')
+      const payload = compact({ ...form, name: form.name.trim(), code: form.code.trim().toUpperCase(), description: form.description.trim(), location: form.location.trim() })
+      if (department) await api.patch(`/v1/departments/${department.id}/`, payload)
+      else await api.post('/v1/departments/', payload)
+      toast.success(department ? 'Department updated.' : 'Department created.')
       onCreated()
     } catch (err) {
       setError(errorMessage(err, 'Could not create this department.'))
@@ -1117,7 +1238,7 @@ function DepartmentFormModal({ onClose, onCreated }) {
   }
 
   return (
-    <Modal open onClose={busy ? undefined : onClose} title="New department" description="Group your teams and employees into a clear organizational structure." size="lg">
+    <Modal open onClose={busy ? undefined : onClose} title={department ? 'Edit department' : 'New department'} description="Group your teams and employees into a clear organizational structure." size="lg">
       <ErrorAlert message={error} onDismiss={() => setError('')} />
       <form onSubmit={submit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1154,13 +1275,13 @@ function DepartmentFormModal({ onClose, onCreated }) {
             <textarea id="dept-desc" className="textarea" rows={3} placeholder="What does this department own?" value={form.description} onChange={set('description')} />
           </Field>
         </div>
-        <FormActions onCancel={onClose} busy={busy} submitLabel="Create department" />
+        <FormActions onCancel={onClose} busy={busy} submitLabel={department ? 'Save changes' : 'Create department'} />
       </form>
     </Modal>
   )
 }
 
-function DepartmentViewModal({ department, onClose }) {
+function DepartmentViewModal({ department, onClose, onEdit }) {
   const [employees, setEmployees] = useState([])
   const [teams, setTeams] = useState([])
   const [loading, setLoading] = useState(true)
@@ -1193,9 +1314,7 @@ function DepartmentViewModal({ department, onClose }) {
       description={department.code ? `Code · ${department.code}` : undefined}
       size="lg"
       footer={
-        <Button variant="secondary" onClick={onClose}>
-          Close
-        </Button>
+        <><Button variant="secondary" onClick={onClose}>Close</Button><Button icon={Pencil} onClick={() => onEdit(department)}>Edit department</Button></>
       }
     >
       <div className="flex items-start gap-4">
@@ -1278,6 +1397,7 @@ function DepartmentsPage() {
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [selected, setSelected] = useState(null)
+  const [editing, setEditing] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
 
   const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
@@ -1427,7 +1547,8 @@ function DepartmentsPage() {
           }}
         />
       ) : null}
-      {selected ? <DepartmentViewModal key={selected.id} department={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <DepartmentViewModal key={selected.id} department={selected} onClose={() => setSelected(null)} onEdit={(item) => { setSelected(null); setEditing(item) }} /> : null}
+      {editing ? <DepartmentFormModal key={editing.id} department={editing} onClose={() => setEditing(null)} onCreated={() => { setEditing(null); load({ silent: true }) }} /> : null}
     </div>
   )
 }
@@ -1436,10 +1557,13 @@ function DepartmentsPage() {
 /* Teams                                                               */
 /* ------------------------------------------------------------------ */
 
-function TeamFormModal({ onClose, onCreated }) {
+function TeamFormModal({ onClose, onCreated, team = null }) {
   const [departments, setDepartments] = useState([])
   const [employees, setEmployees] = useState([])
-  const [form, setForm] = useState({ name: '', code: '', description: '', department: '', team_leader: '', assistant_leader: '', color: '#4f46e5' })
+  const [form, setForm] = useState({
+    name: team?.name || '', code: team?.code || '', description: team?.description || '', department: team?.department || '',
+    team_leader: team?.team_leader || '', assistant_leader: team?.assistant_leader || '', color: team?.color || '#4f46e5',
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [codeEdited, setCodeEdited] = useState(false)
@@ -1474,11 +1598,10 @@ function TeamFormModal({ onClose, onCreated }) {
     }
     setBusy(true)
     try {
-      await api.post(
-        '/v1/teams/',
-        compact({ ...form, name: form.name.trim(), code: form.code.trim().toUpperCase(), description: form.description.trim() }),
-      )
-      toast.success('Team created.')
+      const payload = compact({ ...form, name: form.name.trim(), code: form.code.trim().toUpperCase(), description: form.description.trim() })
+      if (team) await api.patch(`/v1/teams/${team.id}/`, payload)
+      else await api.post('/v1/teams/', payload)
+      toast.success(team ? 'Team updated.' : 'Team created.')
       onCreated()
     } catch (err) {
       setError(errorMessage(err, 'Could not create this team.'))
@@ -1488,7 +1611,7 @@ function TeamFormModal({ onClose, onCreated }) {
   }
 
   return (
-    <Modal open onClose={busy ? undefined : onClose} title="New team" description="Bring people together around a shared mission, leader, and department." size="lg">
+    <Modal open onClose={busy ? undefined : onClose} title={team ? 'Edit team' : 'New team'} description="Bring people together around a shared mission, leader, and department." size="lg">
       <ErrorAlert message={error} onDismiss={() => setError('')} />
       <form onSubmit={submit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1545,13 +1668,13 @@ function TeamFormModal({ onClose, onCreated }) {
             <textarea id="team-desc" className="textarea" rows={3} placeholder="What does this team own?" value={form.description} onChange={set('description')} />
           </Field>
         </div>
-        <FormActions onCancel={onClose} busy={busy} submitLabel="Create team" />
+        <FormActions onCancel={onClose} busy={busy} submitLabel={team ? 'Save changes' : 'Create team'} />
       </form>
     </Modal>
   )
 }
 
-function TeamViewModal({ team, onClose }) {
+function TeamViewModal({ team, onClose, onEdit }) {
   const [members, setMembers] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -1582,9 +1705,7 @@ function TeamViewModal({ team, onClose }) {
       description={team.code ? `Code · ${team.code}` : undefined}
       size="lg"
       footer={
-        <Button variant="secondary" onClick={onClose}>
-          Close
-        </Button>
+        <><Button variant="secondary" onClick={onClose}>Close</Button><Button icon={Pencil} onClick={() => onEdit(team)}>Edit team</Button></>
       }
     >
       <div className="flex items-start gap-4">
@@ -1650,6 +1771,7 @@ function TeamsPage() {
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [selected, setSelected] = useState(null)
+  const [editing, setEditing] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
 
   const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
@@ -1801,7 +1923,8 @@ function TeamsPage() {
           }}
         />
       ) : null}
-      {selected ? <TeamViewModal key={selected.id} team={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <TeamViewModal key={selected.id} team={selected} onClose={() => setSelected(null)} onEdit={(item) => { setSelected(null); setEditing(item) }} /> : null}
+      {editing ? <TeamFormModal key={editing.id} team={editing} onClose={() => setEditing(null)} onCreated={() => { setEditing(null); load({ silent: true }) }} /> : null}
     </div>
   )
 }
@@ -1810,17 +1933,19 @@ function TeamsPage() {
 /* Schedules                                                           */
 /* ------------------------------------------------------------------ */
 
-function ScheduleFormModal({ onClose, onCreated }) {
+function ScheduleFormModal({ onClose, onCreated, schedule = null }) {
+  const initialWorkingDays = (schedule?.days || []).filter((day) => day.is_working_day).map((day) => day.weekday)
+  const firstWorkingDay = (schedule?.days || []).find((day) => day.is_working_day)
   const [form, setForm] = useState({
-    name: '',
-    description: '',
-    timezone: guessTimezone(),
-    effective_from: todayISO(),
-    start_time: '09:00',
-    end_time: '17:00',
-    break_duration_minutes: '60',
+    name: schedule?.name || '',
+    description: schedule?.description || '',
+    timezone: schedule?.timezone || guessTimezone(),
+    effective_from: schedule?.effective_from || todayISO(),
+    start_time: firstWorkingDay?.start_time || '09:00',
+    end_time: firstWorkingDay?.end_time || '17:00',
+    break_duration_minutes: String(firstWorkingDay?.break_duration_minutes ?? 60),
   })
-  const [workingDays, setWorkingDays] = useState([0, 1, 2, 3, 4])
+  const [workingDays, setWorkingDays] = useState(initialWorkingDays.length ? initialWorkingDays : schedule ? [] : [0, 1, 2, 3, 4])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -1859,17 +1984,13 @@ function ScheduleFormModal({ onClose, onCreated }) {
     })
     setBusy(true)
     try {
-      await api.post(
-        '/v1/schedules/',
-        compact({
-          name: form.name.trim(),
-          description: form.description.trim(),
-          timezone: form.timezone,
-          effective_from: form.effective_from,
-          days,
-        }),
-      )
-      toast.success('Work schedule created.')
+      const payload = compact({
+        name: form.name.trim(), description: form.description.trim(), timezone: form.timezone,
+        effective_from: form.effective_from, days,
+      })
+      if (schedule) await api.patch(`/v1/schedules/${schedule.id}/`, payload)
+      else await api.post('/v1/schedules/', payload)
+      toast.success(schedule ? 'Work schedule updated.' : 'Work schedule created.')
       onCreated()
     } catch (err) {
       setError(errorMessage(err, 'Could not create this schedule.'))
@@ -1879,7 +2000,7 @@ function ScheduleFormModal({ onClose, onCreated }) {
   }
 
   return (
-    <Modal open onClose={busy ? undefined : onClose} title="New work schedule" description="Define working days and hours for your organization, departments, teams, or employees." size="lg">
+    <Modal open onClose={busy ? undefined : onClose} title={schedule ? 'Edit work schedule' : 'New work schedule'} description="Define working days and hours for your organization, departments, teams, or employees." size="lg">
       <ErrorAlert message={error} onDismiss={() => setError('')} />
       <form onSubmit={submit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1936,7 +2057,7 @@ function ScheduleFormModal({ onClose, onCreated }) {
           <textarea id="sched-desc" className="textarea" rows={2} placeholder="Optional notes about this schedule" value={form.description} onChange={set('description')} />
         </Field>
 
-        <FormActions onCancel={onClose} busy={busy} submitLabel="Create schedule" />
+        <FormActions onCancel={onClose} busy={busy} submitLabel={schedule ? 'Save changes' : 'Create schedule'} />
       </form>
     </Modal>
   )
@@ -1947,6 +2068,7 @@ function SchedulesPage() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [editing, setEditing] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
 
   const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
@@ -1985,6 +2107,7 @@ function SchedulesPage() {
     { key: 'timezone', label: 'Timezone', render: (row) => <span className="text-xs text-muted">{String(row.timezone || '—').replaceAll('_', ' ')}</span> },
     { key: 'effective_from', label: 'Effective from', render: (row) => <span className="tabular-nums">{formatDate(row.effective_from)}</span> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
+    { key: 'actions', label: 'Actions', className: 'text-right', cellClassName: 'text-right', render: (row) => <Button size="sm" variant="soft" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button> },
   ]
 
   const renderCard = (row) => (
@@ -2008,6 +2131,7 @@ function SchedulesPage() {
           <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatDate(row.effective_from)}</dd>
         </div>
       </dl>
+      <div className="mt-4 flex justify-end border-t border-border pt-3"><Button size="sm" variant="soft" icon={Pencil} onClick={() => setEditing(row)}>Edit schedule</Button></div>
     </article>
   )
 
@@ -2072,6 +2196,7 @@ function SchedulesPage() {
           }}
         />
       ) : null}
+      {editing ? <ScheduleFormModal key={editing.id} schedule={editing} onClose={() => setEditing(null)} onCreated={() => { setEditing(null); load({ silent: true }) }} /> : null}
     </div>
   )
 }
@@ -2080,15 +2205,15 @@ function SchedulesPage() {
 /* Shifts                                                              */
 /* ------------------------------------------------------------------ */
 
-function ShiftFormModal({ onClose, onCreated }) {
+function ShiftFormModal({ onClose, onCreated, shift = null }) {
   const [form, setForm] = useState({
-    name: '',
-    start_time: '09:00',
-    end_time: '17:00',
-    ends_next_day: false,
-    break_duration_minutes: '30',
-    timezone: guessTimezone(),
-    effective_from: todayISO(),
+    name: shift?.name || '',
+    start_time: shift?.start_time || '09:00',
+    end_time: shift?.end_time || '17:00',
+    ends_next_day: Boolean(shift?.ends_next_day),
+    break_duration_minutes: String(shift?.break_duration_minutes ?? 30),
+    timezone: shift?.timezone || guessTimezone(),
+    effective_from: shift?.effective_from || todayISO(),
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -2112,9 +2237,7 @@ function ShiftFormModal({ onClose, onCreated }) {
     }
     setBusy(true)
     try {
-      await api.post(
-        '/v1/shifts/',
-        compact({
+      const payload = compact({
           name: form.name.trim(),
           start_time: form.start_time,
           end_time: form.end_time,
@@ -2122,9 +2245,10 @@ function ShiftFormModal({ onClose, onCreated }) {
           break_duration_minutes: Math.max(0, Number(form.break_duration_minutes) || 0),
           timezone: form.timezone,
           effective_from: form.effective_from,
-        }),
-      )
-      toast.success('Shift created.')
+        })
+      if (shift) await api.patch(`/v1/shifts/${shift.id}/`, payload)
+      else await api.post('/v1/shifts/', payload)
+      toast.success(shift ? 'Shift updated.' : 'Shift created.')
       onCreated()
     } catch (err) {
       setError(errorMessage(err, 'Could not create this shift.'))
@@ -2134,7 +2258,7 @@ function ShiftFormModal({ onClose, onCreated }) {
   }
 
   return (
-    <Modal open onClose={busy ? undefined : onClose} title="New shift" description="Create a shift that can be assigned to employees from the shift workflow." size="lg">
+    <Modal open onClose={busy ? undefined : onClose} title={shift ? 'Edit shift' : 'New shift'} description="Create a shift that can be assigned to employees from the shift workflow." size="lg">
       <ErrorAlert message={error} onDismiss={() => setError('')} />
       <form onSubmit={submit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -2174,7 +2298,7 @@ function ShiftFormModal({ onClose, onCreated }) {
             </label>
           </div>
         </div>
-        <FormActions onCancel={onClose} busy={busy} submitLabel="Create shift" />
+        <FormActions onCancel={onClose} busy={busy} submitLabel={shift ? 'Save changes' : 'Create shift'} />
       </form>
     </Modal>
   )
@@ -2185,6 +2309,7 @@ function ShiftsPage() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [editing, setEditing] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
 
   const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
@@ -2215,6 +2340,7 @@ function ShiftsPage() {
     { key: 'timezone', label: 'Timezone', render: (row) => <span className="text-xs text-muted">{String(row.timezone || '—').replaceAll('_', ' ')}</span> },
     { key: 'effective_from', label: 'Effective from', render: (row) => <span className="tabular-nums">{formatDate(row.effective_from)}</span> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
+    { key: 'actions', label: 'Actions', className: 'text-right', cellClassName: 'text-right', render: (row) => <Button size="sm" variant="soft" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button> },
   ]
 
   const renderCard = (row) => (
@@ -2240,6 +2366,7 @@ function ShiftsPage() {
           <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatDate(row.effective_from)}</dd>
         </div>
       </dl>
+      <div className="mt-4 flex justify-end border-t border-border pt-3"><Button size="sm" variant="soft" icon={Pencil} onClick={() => setEditing(row)}>Edit shift</Button></div>
     </article>
   )
 
@@ -2304,6 +2431,7 @@ function ShiftsPage() {
           }}
         />
       ) : null}
+      {editing ? <ShiftFormModal key={editing.id} shift={editing} onClose={() => setEditing(null)} onCreated={() => { setEditing(null); load({ silent: true }) }} /> : null}
     </div>
   )
 }
