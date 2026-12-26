@@ -35,6 +35,7 @@ import {
   Alert,
   Badge,
   Button,
+  LoadingCircle,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -42,7 +43,6 @@ import {
   Modal,
   PageHeader,
   ProgressBar,
-  Skeleton,
   StatusBadge,
   Tabs,
   toast,
@@ -73,6 +73,25 @@ const TABS = [
   { key: 'history', label: 'History', icon: History },
   { key: 'invoices', label: 'Invoices', icon: ReceiptText },
 ]
+
+const BILLING_ENDPOINTS = {
+  current: '/v1/subscriptions/current/',
+  plans: '/v1/subscriptions/available-plans/',
+  usage: '/v1/usage/overview/',
+  history: '/v1/subscriptions/history/',
+  profile: '/v1/billing/profile/',
+  invoices: '/v1/billing/invoices/',
+}
+
+/* Each tab only requests the endpoints its content actually renders. */
+const SECTION_ENDPOINTS = {
+  overview: ['current', 'plans', 'usage', 'profile'],
+  plans: ['current', 'plans'],
+  usage: ['current', 'usage'],
+  profile: ['profile'],
+  history: ['history'],
+  invoices: ['invoices'],
+}
 
 const SUBSCRIPTION_TONES = {
   active: 'green',
@@ -878,27 +897,10 @@ function InvoiceViewModal({ invoice, onClose }) {
   )
 }
 
-function BillingSkeleton() {
+function BillingLoading() {
   return (
-    <div
-      className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,.7fr)]"
-      aria-busy="true"
-      aria-label="Loading billing information"
-    >
-      {[0, 1].map((column) => (
-        <div key={column} className="min-w-0 space-y-4">
-          {[0, 1].map((card) => (
-            <div key={card} className="surface p-5 sm:p-6">
-              <Skeleton className="h-5 w-36" />
-              <Skeleton className="mt-2 h-3.5 w-52" />
-              <Skeleton className="mt-5 h-8 w-44" />
-              <Skeleton className="mt-4 h-3.5 w-full" />
-              <Skeleton className="mt-2 h-3.5 w-4/5" />
-              <Skeleton className="mt-2 h-3.5 w-3/5" />
-            </div>
-          ))}
-        </div>
-      ))}
+    <div className="surface" aria-label="Loading billing information">
+      <LoadingCircle label="Loading billing information…" minHeight="280px" />
     </div>
   )
 }
@@ -914,7 +916,7 @@ export default function Billing() {
   const [section, setSection] = useState('overview')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [loaded, setLoaded] = useState(false)
+  const [loadedSections, setLoadedSections] = useState({})
   const [error, setError] = useState('')
 
   const [subscription, setSubscription] = useState(null)
@@ -949,64 +951,78 @@ export default function Billing() {
 
   /* ----------------------------- Loader ----------------------------- */
 
-  const load = useCallback(async ({ silent = false } = {}) => {
+  const load = useCallback(async (targetSection = 'overview', { silent = false } = {}) => {
     const seq = (seqRef.current += 1)
     if (!silent) setBusy(true)
     setError('')
 
-    const results = await Promise.allSettled([
-      api.get('/v1/subscriptions/current/'),
-      api.get('/v1/subscriptions/available-plans/'),
-      api.get('/v1/usage/overview/'),
-      api.get('/v1/subscriptions/history/'),
-      api.get('/v1/billing/profile/'),
-      api.get('/v1/billing/invoices/'),
-    ])
+    /* Fetch only the endpoints the active tab renders. */
+    const keys = SECTION_ENDPOINTS[targetSection] || SECTION_ENDPOINTS.overview
+    const results = await Promise.allSettled(keys.map((key) => api.get(BILLING_ENDPOINTS[key])))
     if (seqRef.current !== seq) return
 
-    const [subRes, planRes, usageRes, historyRes, profileRes, invoiceRes] = results
     const failed = results.find((result) => result.status === 'rejected')
     if (failed) {
       setError(errorMessage(failed.reason, 'Unable to load billing information. Check your permissions and try again.'))
     }
 
-    if (subRes.status === 'fulfilled') {
-      const value = unwrap(subRes.value.data) || {}
-      setSubscription(value.subscription || null)
-      setEntitlements(value.entitlements && typeof value.entitlements === 'object' ? value.entitlements : {})
-      setPending(Array.isArray(value.pending_requests) ? value.pending_requests : [])
-    }
-    if (planRes.status === 'fulfilled') setPlans(getList(planRes.value.data))
-    if (usageRes.status === 'fulfilled') {
-      const value = unwrap(usageRes.value.data)
-      setUsage(value && typeof value === 'object' ? value : null)
-    }
-    if (historyRes.status === 'fulfilled') setHistory(getList(historyRes.value.data))
-    if (profileRes.status === 'fulfilled') {
-      const value = unwrap(profileRes.value.data) || {}
-      const next = normalizeProfile(value)
-      setProfile(next)
-      setProfileBaseline(next)
-      setProfileUpdatedAt(value.updated_at || null)
-      setProfileErrors({})
-    }
-    if (invoiceRes.status === 'fulfilled') setInvoices(getList(invoiceRes.value.data))
+    keys.forEach((key, index) => {
+      const result = results[index]
+      if (result.status !== 'fulfilled') return
+      const payload = result.value.data
+      if (key === 'current') {
+        const value = unwrap(payload) || {}
+        setSubscription(value.subscription || null)
+        setEntitlements(value.entitlements && typeof value.entitlements === 'object' ? value.entitlements : {})
+        setPending(Array.isArray(value.pending_requests) ? value.pending_requests : [])
+      } else if (key === 'plans') {
+        setPlans(getList(payload))
+      } else if (key === 'usage') {
+        const value = unwrap(payload)
+        setUsage(value && typeof value === 'object' ? value : null)
+      } else if (key === 'history') {
+        setHistory(getList(payload))
+      } else if (key === 'profile') {
+        const value = unwrap(payload) || {}
+        const next = normalizeProfile(value)
+        setProfile(next)
+        setProfileBaseline(next)
+        setProfileUpdatedAt(value.updated_at || null)
+        setProfileErrors({})
+      } else if (key === 'invoices') {
+        setInvoices(getList(payload))
+      }
+    })
 
-    setLoaded(true)
+    setLoadedSections((current) => ({ ...current, [targetSection]: true }))
     setLoading(false)
     setBusy(false)
   }, [])
 
+  /* Invalidate cached tabs and reload just the requested one. */
+  const reloadSection = useCallback(
+    (targetSection = section, { silent = false } = {}) => {
+      setLoadedSections({ [targetSection]: true })
+      return load(targetSection, { silent })
+    },
+    [load, section],
+  )
+
   useEffect(() => {
-    load()
-  }, [load])
+    if (loadedSections[section]) {
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    load(section)
+  }, [load, loadedSections, section])
 
   /* Reload from scratch when the active organization changes. */
   useEffect(() => {
     if (orgIdRef.current === organizationId) return
     orgIdRef.current = organizationId
     setSection('overview')
-    setLoaded(false)
+    setLoadedSections({})
     setLoading(true)
     setError('')
     setSubscription(null)
@@ -1024,8 +1040,7 @@ export default function Billing() {
     setRequestError('')
     setCancelOpen(false)
     setActiveInvoiceId(null)
-    load()
-  }, [organizationId, load])
+  }, [organizationId])
 
   /* ----------------------------- Derived data ----------------------------- */
 
@@ -1092,7 +1107,7 @@ export default function Billing() {
         } else {
           toast.info('Request submitted — awaiting manual approval. No payment was processed.')
         }
-        await load({ silent: true })
+        await reloadSection('plans', { silent: true })
       } catch (err) {
         toast.error(errorMessage(err, 'The Free plan could not be activated.'))
       } finally {
@@ -1135,7 +1150,7 @@ export default function Billing() {
       }
       setRequestPlan(null)
       setSection('overview')
-      await load({ silent: true })
+      await reloadSection('overview', { silent: true })
     } catch (err) {
       setRequestError(errorMessage(err, 'The plan request could not be submitted.'))
     } finally {
@@ -1163,7 +1178,7 @@ export default function Billing() {
       })
       toast.success('Cancellation scheduled for the end of the current period.')
       setCancelOpen(false)
-      await load({ silent: true })
+      await reloadSection(section, { silent: true })
     } catch (err) {
       toast.error(errorMessage(err, 'The subscription could not be scheduled for cancellation.'))
     } finally {
@@ -1177,7 +1192,7 @@ export default function Billing() {
     try {
       await api.post('/v1/subscriptions/reactivate/')
       toast.success('Subscription reactivated. It will renew as usual.')
-      await load({ silent: true })
+      await reloadSection(section, { silent: true })
     } catch (err) {
       toast.error(errorMessage(err, 'The subscription could not be reactivated.'))
     } finally {
@@ -2008,7 +2023,7 @@ export default function Billing() {
         title="Billing & subscription"
         description="Manage your organization's plan, monitor resource usage, and keep billing details up to date. Plan changes are reviewed and activated manually by a platform administrator."
         actions={
-          <Button variant="secondary" icon={RefreshCw} loading={busy} disabled={busy || loading} onClick={() => load()}>
+          <Button variant="secondary" icon={RefreshCw} loading={busy} disabled={busy || loading} onClick={() => reloadSection(section)}>
             Refresh
           </Button>
         }
@@ -2022,7 +2037,7 @@ export default function Billing() {
           className="mb-4"
           onDismiss={() => setError('')}
           action={
-            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => load()} className="shrink-0">
+            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => reloadSection(section)} className="shrink-0">
               Retry
             </Button>
           }
@@ -2031,10 +2046,10 @@ export default function Billing() {
         </Alert>
       ) : null}
 
-      {!loaded && loading ? (
-        <BillingSkeleton />
+      {!loadedSections[section] && loading ? (
+        <BillingLoading />
       ) : (
-        <div className={cls('transition-opacity duration-200', busy && loaded ? 'opacity-60' : '')} aria-busy={busy}>
+        <div className={cls('transition-opacity duration-200', busy && loadedSections[section] ? 'opacity-60' : '')} aria-busy={busy}>
           {body}
         </div>
       )}

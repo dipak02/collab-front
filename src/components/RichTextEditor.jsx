@@ -38,7 +38,7 @@ import TableHeader from '@tiptap/extension-table-header'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { cls } from '../lib/format'
-import { Button, Skeleton } from './ui'
+import { Button, LoadingCircle } from './ui'
 
 const EMPTY_DOC = { type: 'doc', content: [{ type: 'paragraph' }] }
 
@@ -108,17 +108,7 @@ export default function RichTextEditor({ initialContent, onChange }) {
   if (!editor) {
     return (
       <div className="rounded-xl border border-border bg-surface-2/40 p-5">
-        <div className="flex flex-wrap gap-2">
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((item) => (
-            <Skeleton key={item} className="size-8" />
-          ))}
-        </div>
-        <div className="mt-6 space-y-3">
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-          <Skeleton className="h-4 w-2/3" />
-        </div>
+        <LoadingCircle label="Loading editor…" minHeight="240px" />
       </div>
     )
   }

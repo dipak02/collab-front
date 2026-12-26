@@ -46,10 +46,10 @@ import {
   ErrorAlert,
   Field,
   FormActions,
+  LoadingCircle,
   Modal,
   ProgressBar,
   SearchInput,
-  Skeleton,
   Spinner,
   StatusBadge,
   toast,
@@ -1090,33 +1090,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
       </div>
 
       {loading ? (
-        view === 'Kanban' ? (
-          <div className="hide-scrollbar flex gap-4 overflow-x-auto pb-4">
-            {[0, 1, 2].map((column) => (
-              <div key={column} className="w-[286px] shrink-0 space-y-3 rounded-xl border border-border bg-surface-2/60 p-3 sm:w-[300px]">
-                <Skeleton className="h-4 w-28" />
-                {[0, 1, 2].map((card) => (
-                  <div key={card} className="space-y-2.5 rounded-xl border border-border bg-surface p-3.5">
-                    <Skeleton className="h-3 w-16" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-3 w-2/3" />
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="table-shell space-y-4 p-5">
-            {[0, 1, 2, 3, 4].map((index) => (
-              <div key={index} className="flex items-center gap-4">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-4 flex-1" />
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="hidden h-4 w-20 sm:block" />
-              </div>
-            ))}
-          </div>
-        )
+        <LoadingCircle label="Loading tasks…" minHeight="240px" />
       ) : !tasks.length ? (
         <div className="surface">
           <EmptyState
@@ -1490,9 +1464,8 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
             </form>
 
             {detailLoading ? (
-              <div className="mt-4 space-y-3">
-                <Skeleton className="h-14 w-full" />
-                <Skeleton className="h-14 w-full" />
+              <div className="mt-4 flex items-center gap-2 text-sm text-muted" role="status">
+                <Spinner label="Loading checklists" /> Loading checklists…
               </div>
             ) : checklists.length ? (
               <div className="mt-4 space-y-3">
@@ -1564,9 +1537,8 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
               </Button>
             </form>
             {detailLoading ? (
-              <div className="mt-4 space-y-2">
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-3/4" />
+              <div className="mt-4 flex items-center gap-2 text-sm text-muted" role="status">
+                <Spinner label="Loading comments" /> Loading comments…
               </div>
             ) : comments.length ? (
               <ul className="mt-4 space-y-3">
@@ -1597,9 +1569,8 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
                 Dependencies
               </h3>
               {detailLoading ? (
-                <div className="mt-3 space-y-2">
-                  <Skeleton className="h-8 w-full" />
-                  <Skeleton className="h-8 w-2/3" />
+                <div className="mt-3 flex items-center gap-2 text-sm text-muted" role="status">
+                  <Spinner label="Loading dependencies" /> Loading dependencies…
                 </div>
               ) : (
                 <>
@@ -1715,9 +1686,8 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
               Activity
             </h3>
             {detailLoading ? (
-              <div className="mt-3 space-y-2">
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-3/4" />
+              <div className="mt-3 flex items-center gap-2 text-sm text-muted" role="status">
+                <Spinner label="Loading activity" /> Loading activity…
               </div>
             ) : activity.length ? (
               <ol className="mt-3 space-y-3">

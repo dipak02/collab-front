@@ -52,11 +52,12 @@ import {
   ErrorAlert,
   Field,
   FormActions,
+  LoadingCircle,
   Modal,
   PageHeader,
   ProgressBar,
   SearchInput,
-  Skeleton,
+  Spinner,
   StatCard,
   StatusBadge,
   toast,
@@ -280,35 +281,7 @@ function CollectionView({ loading, error, onRetry, rows, columns, renderCard, on
     )
   }
   if (loading) {
-    return (
-      <div>
-        <div className="table-shell hidden space-y-4 p-5 md:block">
-          {[0, 1, 2, 3, 4].map((index) => (
-            <div key={index} className="flex items-center gap-4">
-              <Skeleton className="size-9 rounded-full" />
-              <Skeleton className="h-4 flex-1" />
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="hidden h-4 w-20 lg:block" />
-            </div>
-          ))}
-        </div>
-        <div className="space-y-3 md:hidden">
-          {[0, 1, 2, 3].map((index) => (
-            <div key={index} className="surface space-y-3 p-4">
-              <div className="flex items-center gap-3">
-                <Skeleton className="size-10 rounded-full" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-4 w-1/2" />
-                  <Skeleton className="h-3 w-1/3" />
-                </div>
-              </div>
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-3 w-2/3" />
-            </div>
-          ))}
-        </div>
-      </div>
-    )
+    return <LoadingCircle label="Loading records…" minHeight="240px" />
   }
   if (!rows.length) {
     return (
@@ -386,13 +359,7 @@ function DetailSection({ title, children, action }) {
 }
 
 function DetailLoader() {
-  return (
-    <div className="mt-6 space-y-3">
-      {[0, 1, 2, 3, 4].map((index) => (
-        <Skeleton key={index} className="h-11 w-full" />
-      ))}
-    </div>
-  )
+  return <LoadingCircle label="Loading details…" size="sm" className="py-6" />
 }
 
 /* ------------------------------------------------------------------ */
@@ -3311,17 +3278,7 @@ function OrgChartPage() {
           />
         </div>
       ) : loading ? (
-        <div className="surface space-y-4 p-5 sm:p-6">
-          {[0, 1, 2].map((index) => (
-            <div key={index} className="flex items-center gap-3" style={{ marginLeft: index * 28 }}>
-              <Skeleton className="size-9 rounded-full" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-48" />
-                <Skeleton className="h-3 w-32" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <LoadingCircle label="Loading organization chart…" minHeight="260px" />
       ) : rows.length ? (
         <div className="surface overflow-x-auto p-4 sm:p-6">
           <div className="min-w-[280px] space-y-4">
@@ -3488,14 +3445,7 @@ function Overview({ user }) {
             </Link>
           </div>
           {loading ? (
-            <div className="space-y-4">
-              {[0, 1, 2, 3].map((index) => (
-                <div key={index} className="space-y-2">
-                  <Skeleton className="h-4 w-2/3" />
-                  <Skeleton className="h-2 w-full" />
-                </div>
-              ))}
-            </div>
+            <LoadingCircle label="Loading teams…" size="sm" className="py-8" />
           ) : topTeams.length ? (
             <ul className="space-y-4">
               {topTeams.map((team) => (
@@ -3535,17 +3485,7 @@ function Overview({ user }) {
             </Link>
           </div>
           {loading ? (
-            <div className="space-y-4">
-              {[0, 1, 2].map((index) => (
-                <div key={index} className="flex items-center gap-3">
-                  <Skeleton className="size-9 rounded-full" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-4 w-1/2" />
-                    <Skeleton className="h-3 w-2/3" />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <LoadingCircle label="Loading leave requests…" size="sm" className="py-8" />
           ) : pendingLeave.length ? (
             <ul className="divide-y divide-border">
               {pendingLeave.slice(0, 5).map((row) => {
@@ -3594,7 +3534,7 @@ function Overview({ user }) {
                   <Icon size={17} aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1 text-sm text-body">{label}</span>
-                {loading ? <Skeleton className="h-5 w-8" /> : <span className="text-base font-bold tabular-nums text-heading">{value}</span>}
+                {loading ? <Spinner className="size-4" label="Loading value" /> : <span className="text-base font-bold tabular-nums text-heading">{value}</span>}
               </li>
             ))}
           </ul>
@@ -3671,7 +3611,7 @@ function EmployeeTasksPage() {
     <div className="page-shell">
       <PageHeader eyebrow="My work" title="Tasks" description="Review tasks assigned to you across your projects." />
       {error ? <div className="surface p-5"><EmptyState icon={AlertCircle} title="Unable to load tasks" description={error} action={<Button variant="secondary" icon={RefreshCw} onClick={() => load()}>Try again</Button>} /></div> : loading ? (
-        <div className="surface space-y-3 p-5">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-16 w-full rounded-xl" />)}</div>
+        <LoadingCircle label="Loading tasks…" minHeight="220px" />
       ) : tasks.length ? (
         <div className="surface divide-y divide-border overflow-hidden">
           {tasks.map((task) => (

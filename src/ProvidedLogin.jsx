@@ -139,11 +139,11 @@ function SceneVectorCollaboration() {
             <line x1="160" y1="143" x2="226" y2="143" stroke="#B7BBE0" strokeWidth="4" strokeLinecap="round" />
             <line x1="160" y1="154" x2="206" y2="154" stroke="#CFD2EB" strokeWidth="4" strokeLinecap="round" />
 
-            {/* Subtle Skeleton Lines Below Card */}
+            {/* Decorative lines below the card */}
             <line x1="116" y1="184" x2="188" y2="184" stroke="#DCE0F3" strokeWidth="4" strokeLinecap="round" />
             <line x1="116" y1="196" x2="174" y2="196" stroke="#E5E8F7" strokeWidth="4" strokeLinecap="round" />
 
-            {/* Right Pane Top: Purple Message Badge + Skeletons */}
+            {/* Right Pane Top: Purple Message Badge + decorative lines */}
             <rect x="289" y="60" width="30" height="25" rx="6" fill="#5B46D6" />
             <polygon points="296,85 304,85 296,92" fill="#5B46D6" />
             <line x1="296" y1="69" x2="312" y2="69" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />

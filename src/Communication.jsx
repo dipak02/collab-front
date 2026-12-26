@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowDown,
@@ -13,7 +13,6 @@ import {
   EllipsisVertical,
   ExternalLink,
   FileText,
-  Paperclip,
   Globe,
   Hash,
   Image as ImageIcon,
@@ -41,12 +40,23 @@ import { useAuth } from './context/AuthContext'
 import { useOrganization } from './context/OrganizationContext'
 import { cls, displayName, errorMessage, formatRelative, getList, initials, unwrap } from './lib/format'
 import { toast } from './components/ui'
-import ChatAttachmentButton from './components/chat/ChatAttachmentButton'
-import ChatAttachmentPreview from './components/chat/ChatAttachmentPreview'
-import ChatImageMessage from './components/chat/ChatImageMessage'
-import ChatFileMessage from './components/chat/ChatFileMessage'
-import ImageLightbox from './components/chat/ImageLightbox'
+import { lazyWithPreload } from './lib/lazy'
 import { isImageFile, validateChatAttachment } from './components/chat/attachmentUtils'
+
+const ChatAttachmentButton = lazyWithPreload(() => import('./components/chat/ChatAttachmentButton'))
+const ChatAttachmentPreview = lazyWithPreload(() => import('./components/chat/ChatAttachmentPreview'))
+const ChatImageMessage = lazyWithPreload(() => import('./components/chat/ChatImageMessage'))
+const ChatFileMessage = lazyWithPreload(() => import('./components/chat/ChatFileMessage'))
+const ImageLightbox = lazyWithPreload(() => import('./components/chat/ImageLightbox'))
+
+function InlineChatLoader({ label = 'Loading…', className = 'py-6' }) {
+  return (
+    <div className={`flex items-center justify-center gap-2 text-[12px] text-[#7A7A7A] ${className}`} role="status" aria-live="polite">
+      <Loader2 size={16} className="animate-spin text-[#F37A24]" aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+  )
+}
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
 const WS_BASE = API_BASE.replace(/^http/, 'ws').replace(/\/api(?:\/v\d+)?\/?$/, '')
@@ -258,27 +268,8 @@ function OverlayModal({ open, onClose, children, width = 'max-w-md', busy = fals
   )
 }
 
-function SidebarSkeleton() {
-  return (
-    <div className="space-y-5 px-1 pt-1" aria-hidden="true">
-      {[0, 1].map((section) => (
-        <div key={section}>
-          <div className="mb-3 h-3 w-20 animate-pulse rounded-full bg-[#F0F0F0]" />
-          <div className="space-y-2.5">
-            {[0, 1, 2].map((row) => (
-              <div key={row} className="flex items-center gap-3 px-1.5">
-                <div className="size-10 shrink-0 animate-pulse rounded-[13px] bg-[#F0F0F0]" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="h-3 w-2/3 animate-pulse rounded-full bg-[#F0F0F0]" />
-                  <div className="h-2.5 w-5/6 animate-pulse rounded-full bg-[#F5F5F5]" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  )
+function SidebarLoading() {
+  return <InlineChatLoader label="Loading chats…" className="py-10" />
 }
 
 function DetailsTitle({ icon: Icon, children, action }) {
@@ -2485,7 +2476,7 @@ export default function Communication() {
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-5 pt-4">
         {destinationsLoading && !channels.length && !conversations.length ? (
-          <SidebarSkeleton />
+          <SidebarLoading />
         ) : destinationsError && !channels.length && !conversations.length ? (
           <div className="rounded-[14px] border border-[#F5D6D6] bg-[#FEF6F6] p-3.5 text-[13px] text-[#B23B3B]">
             <p className="font-semibold">Could not load chats</p>
@@ -2942,11 +2933,7 @@ export default function Communication() {
           )}
 
           {notesLoading ? (
-            <div className="space-y-2">
-              {[0, 1].map((row) => (
-                <div key={row} className="h-11 animate-pulse rounded-[12px] bg-[#F4F4F4]" />
-              ))}
-            </div>
+            <InlineChatLoader label="Loading notes…" className="rounded-[12px] bg-[#FAFAFA] py-5" />
           ) : notesError ? (
             <div className="rounded-[12px] bg-[#FEF6F6] px-3 py-2.5 text-[12px] text-[#B23B3B]">
               <p>{notesError}</p>
@@ -3064,11 +3051,7 @@ export default function Communication() {
           </div>
 
           {shareablesLoading ? (
-            <div className="grid grid-cols-3 gap-2">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <div key={index} className="aspect-square animate-pulse rounded-[10px] bg-[#F2F2F2]" />
-              ))}
-            </div>
+            <InlineChatLoader label="Loading shared files…" className="rounded-[12px] bg-[#FAFAFA] py-8" />
           ) : shareablesError ? (
             <div className="rounded-[12px] bg-[#FEF6F6] px-3 py-2.5 text-[12px] text-[#B23B3B]">
               <p>{shareablesError}</p>
@@ -3206,14 +3189,7 @@ export default function Communication() {
             Members
           </DetailsTitle>
           {membersLoading && !members.length ? (
-            <div className="space-y-2.5">
-              {[0, 1, 2].map((row) => (
-                <div key={row} className="flex items-center gap-2.5">
-                  <div className="size-8 animate-pulse rounded-full bg-[#F2F2F2]" />
-                  <div className="h-3.5 flex-1 animate-pulse rounded bg-[#F2F2F2]" />
-                </div>
-              ))}
-            </div>
+            <InlineChatLoader label="Loading members…" className="py-5" />
           ) : membersError && !members.length ? (
             <div className="rounded-[12px] bg-[#FEF6F6] px-3 py-2.5 text-[12px] text-[#B23B3B]">
               <p>{membersError}</p>
@@ -3466,15 +3442,19 @@ export default function Communication() {
                   return (
                     <>
                       {images.length ? (
-                        <ChatImageMessage
-                          attachments={images}
-                          mediaBlobs={mediaBlobs}
-                          onCacheMediaBlob={cacheMediaBlob}
-                          onOpenLightbox={setLightbox}
-                        />
+                        <Suspense fallback={<InlineChatLoader label="Loading image…" className="py-2" />}>
+                          <ChatImageMessage
+                            attachments={images}
+                            mediaBlobs={mediaBlobs}
+                            onCacheMediaBlob={cacheMediaBlob}
+                            onOpenLightbox={setLightbox}
+                          />
+                        </Suspense>
                       ) : null}
                       {files.map((attachment) => (
-                        <ChatFileMessage key={String(attachment.id)} attachment={attachment} own={own} />
+                        <Suspense key={String(attachment.id)} fallback={<InlineChatLoader label="Loading attachment…" className="py-2" />}>
+                          <ChatFileMessage attachment={attachment} own={own} />
+                        </Suspense>
                       ))}
                     </>
                   )
@@ -3564,39 +3544,7 @@ export default function Communication() {
           >
             <div className="mx-auto w-full max-w-[820px]">
               {messagesLoading && !messages.length ? (
-                <div className="space-y-5" aria-hidden="true">
-                  {[
-                    { own: false, width: 'w-[62%]', lines: ['w-[86%]', 'w-1/2'] },
-                    { own: true, width: 'w-[56%]', lines: ['w-[78%]'] },
-                    { own: false, width: 'w-[68%]', lines: ['w-[90%]', 'w-[64%]'] },
-                    { own: true, width: 'w-[44%]', lines: ['w-[72%]'] },
-                  ].map((row, index) => (
-                    <div
-                      key={index}
-                      className={cls('flex items-start gap-2.5', row.own ? 'justify-end' : 'justify-start')}
-                    >
-                      {!row.own ? (
-                        <div className="size-8 shrink-0 animate-pulse rounded-full bg-[#EAEAEA]" />
-                      ) : null}
-                      <div
-                        className={cls(
-                          'animate-pulse space-y-2 rounded-[16px] px-3.5 py-3',
-                          row.width,
-                          row.own
-                            ? 'rounded-br-[5px] bg-[#E9E2DD]'
-                            : 'rounded-bl-[5px] border border-[#EFEFEF] bg-white',
-                        )}
-                      >
-                        {row.lines.map((line, lineIndex) => (
-                          <div
-                            key={lineIndex}
-                            className={cls('h-2.5 rounded-full', line, row.own ? 'bg-[#D8CEC8]' : 'bg-[#EEEEEE]')}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <InlineChatLoader label="Loading messages…" className="min-h-[320px]" />
               ) : messagesError && !messages.length ? (
                 <div className="flex min-h-[320px] flex-col items-center justify-center text-center">
                   <span className="grid size-12 place-items-center rounded-full bg-[#FEF2F2] text-[#D64545]">
@@ -3716,12 +3664,22 @@ export default function Communication() {
                 onSubmit={sendMessage}
                 className="flex flex-wrap items-end gap-2.5 rounded-[18px] border border-[#EAEAEA] bg-[#F8F8F8] p-2 pl-4 transition focus-within:border-[#F37A24] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(243,122,36,0.08)]"
               >
-                <ChatAttachmentPreview
-                  items={stagedAttachments}
-                  onRemove={handleRemoveStagedAttachment}
-                  onRetry={handleRetryStagedAttachment}
-                />
-                <ChatAttachmentButton onSelectFiles={handleSelectAttachments} disabled={sending} />
+                <Suspense fallback={null}>
+                  <ChatAttachmentPreview
+                    items={stagedAttachments}
+                    onRemove={handleRemoveStagedAttachment}
+                    onRetry={handleRetryStagedAttachment}
+                  />
+                </Suspense>
+                <Suspense
+                  fallback={
+                    <span className="grid size-10 shrink-0 place-items-center" role="status" aria-label="Loading attachment picker">
+                      <Loader2 size={16} className="animate-spin text-[#A3A3A3]" aria-hidden="true" />
+                    </span>
+                  }
+                >
+                  <ChatAttachmentButton onSelectFiles={handleSelectAttachments} disabled={sending} />
+                </Suspense>
                 <textarea
                   ref={textareaRef}
                   value={draft}
@@ -3922,11 +3880,21 @@ export default function Communication() {
         : null}
 
       {/* Media lightbox */}
-      <ImageLightbox
-        item={lightbox}
-        fallbackSrc={lightbox ? mediaBlobs[String(lightbox.id)] || lightbox.previewSrc || '' : ''}
-        onClose={() => setLightbox(null)}
-      />
+      {lightbox ? (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80" role="status" aria-label="Loading image preview">
+              <Loader2 size={28} className="animate-spin text-white/80" aria-hidden="true" />
+            </div>
+          }
+        >
+          <ImageLightbox
+            item={lightbox}
+            fallbackSrc={mediaBlobs[String(lightbox.id)] || lightbox.previewSrc || ''}
+            onClose={() => setLightbox(null)}
+          />
+        </Suspense>
+      ) : null}
 
       {/* Delete confirmation */}
       <OverlayModal

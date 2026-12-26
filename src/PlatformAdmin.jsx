@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   Archive,
   ArrowLeft,
-  ArrowUpRight,
   Ban,
   Building2,
   Check,
@@ -46,10 +45,10 @@ import {
   EmptyState,
   Field,
   IconButton,
+  LoadingCircle,
   Modal,
   PageHeader,
   SearchInput,
-  Skeleton,
   StatCard,
   StatusBadge,
   ThemeToggle,
@@ -177,7 +176,7 @@ function PlatformUsers({ canCreate }) {
     {success ? <Alert tone="success" className="mb-4">{success}</Alert> : null}
     <AdminPanel title="All platform users" description={`${formatNumber(count)} global accounts`} icon={Users} action={<div className="flex flex-col gap-2 sm:flex-row"><SearchInput value={query} onChange={setQuery} placeholder="Search name, email, or ID" ariaLabel="Search platform users"/><select className="select" value={status} onChange={e=>setStatus(e.target.value)} aria-label="Filter user status"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option></select></div>}>
       {loading ? (
-        <ListSkeleton rows={5} />
+        <ListLoading label="Loading platform users…" />
       ) : !rows.length ? (
         <EmptyState icon={Users} title="No accounts found" description="No user accounts match this search." />
       ) : (
@@ -330,7 +329,7 @@ function PlatformRemoteTable({ title, description, endpoint, columns }) {
     {error ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
     <AdminPanel title={title} description={`${formatNumber(count)} records`} icon={Layers}>
       {loading ? (
-        <ListSkeleton rows={5} />
+        <ListLoading label={`Loading ${title.toLowerCase()}…`} />
       ) : !rows.length ? (
         <EmptyState
           icon={Layers}
@@ -430,21 +429,33 @@ function PlatformHealthPage() {
   const [health, setHealth] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => { api.get('/v1/platform-admin/health/').then(({data}) => setHealth(data)).catch(err => setError(adminError(err, 'Health checks could not be loaded.'))) }, [])
-  return <><PageHeader eyebrow="Platform administration" title="System health" description="Service states come from live database, Redis, and file-storage checks. Unconfigured monitors are identified explicitly."/>{error ? <Alert tone="error">{error}</Alert> : null}<AdminPanel title="Verified infrastructure checks" description={health?.checked_at ? `Checked ${formatDateTime(health.checked_at)}` : 'Checking services…'} icon={CircleCheck}>{!health ? <ListSkeleton rows={4}/> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Object.entries(health.checks || {}).map(([name,check]) => <div key={name} className="rounded-xl border border-border p-4"><div className="font-semibold text-heading">{humanize(name)}</div><div className="mt-2"><StatusBadge status={check.status}/></div>{check.detail ? <p className="mt-2 text-xs leading-5 text-muted">{check.detail}</p> : null}</div>)}</div>}</AdminPanel></>
+  return <><PageHeader eyebrow="Platform administration" title="System health" description="Service states come from live database, Redis, and file-storage checks. Unconfigured monitors are identified explicitly."/>{error ? <Alert tone="error">{error}</Alert> : null}<AdminPanel title="Verified infrastructure checks" description={health?.checked_at ? `Checked ${formatDateTime(health.checked_at)}` : 'Checking services…'} icon={CircleCheck}>{!health ? <ListLoading label="Checking services…" /> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Object.entries(health.checks || {}).map(([name,check]) => <div key={name} className="rounded-xl border border-border p-4"><div className="font-semibold text-heading">{humanize(name)}</div><div className="mt-2"><StatusBadge status={check.status}/></div>{check.detail ? <p className="mt-2 text-xs leading-5 text-muted">{check.detail}</p> : null}</div>)}</div>}</AdminPanel></>
 }
 
 function PlatformAnnouncementPage() {
   const [rows, setRows] = useState([])
   const [organizations, setOrganizations] = useState([])
+  const [organizationsLoaded, setOrganizationsLoaded] = useState(false)
+  const [organizationsLoading, setOrganizationsLoading] = useState(false)
   const [form, setForm] = useState({title:'',body:'',target:'all',target_plan_code:'',organization_ids:[],scheduled_at:''})
   const [loading,setLoading]=useState(true)
   const [busy,setBusy]=useState(false)
   const [createOpen,setCreateOpen]=useState(false)
   const [error,setError]=useState('')
   const load=()=>{setLoading(true);api.get('/v1/platform-admin/announcements/').then(({data})=>setRows(data?.results||[])).catch(err=>setError(adminError(err,'Could not load announcements.'))).finally(()=>setLoading(false))}
-  useEffect(()=>{load();api.get('/v1/platform-admin/organizations/',{params:{page_size:100}}).then(({data})=>setOrganizations(data?.results||[])).catch(()=>{})},[])
+  useEffect(()=>{load()},[])
+  useEffect(()=>{
+    if(!createOpen || form.target!=='selected' || organizationsLoaded) return undefined
+    let live=true
+    setOrganizationsLoading(true)
+    api.get('/v1/platform-admin/organizations/',{params:{page_size:100}})
+      .then(({data})=>{ if(live){ setOrganizations(data?.results||[]); setOrganizationsLoaded(true) } })
+      .catch(()=>{})
+      .finally(()=>{ if(live) setOrganizationsLoading(false) })
+    return ()=>{ live=false }
+  },[createOpen, form.target, organizationsLoaded])
   const create=async event=>{event.preventDefault();setBusy(true);setError('');try{const payload={...form,publish:true,scheduled_at:form.scheduled_at?new Date(form.scheduled_at).toISOString():null};await api.post('/v1/platform-admin/announcements/',payload);setForm({title:'',body:'',target:'all',target_plan_code:'',organization_ids:[],scheduled_at:''});setCreateOpen(false);toast.success(payload.scheduled_at?'Announcement scheduled. Schedule the publish-due command to deliver it automatically.':'Announcement published through organization notifications.');load()}catch(err){setError(adminError(err,'Could not save announcement.'))}finally{setBusy(false)}}
-  return <><PageHeader eyebrow="Platform administration" title="Announcements" description="Publish or schedule notices through organization notifications." actions={<Button icon={Plus} onClick={()=>setCreateOpen(true)}>Create announcement</Button>}/>{error?<Alert tone="error" className="mb-4">{error}</Alert>:null}<AdminPanel title="Announcements" description="Delivery and read counts use actual notification records." icon={Layers}>{loading?<ListSkeleton/>:rows.length?<ul className="divide-y divide-border">{rows.map(row=><li key={row.id} className="py-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-heading">{row.title}</strong><StatusBadge status={row.status}/></div><p className="mt-1 text-sm text-body">{row.body}</p><p className="mt-2 text-xs text-muted">Delivered {formatNumber(row.delivered)} · Read {formatNumber(row.read)} · {row.target==='all'?'All organizations':row.target==='plan'?`Plan: ${row.target_plan_code}`:`${row.organizations?.length||0} selected organizations`}</p></li>)}</ul>:<EmptyState icon={Sparkles} title="No announcements" description="Announcements will appear here."/>}</AdminPanel>
+  return <><PageHeader eyebrow="Platform administration" title="Announcements" description="Publish or schedule notices through organization notifications." actions={<Button icon={Plus} onClick={()=>setCreateOpen(true)}>Create announcement</Button>}/>{error?<Alert tone="error" className="mb-4">{error}</Alert>:null}<AdminPanel title="Announcements" description="Delivery and read counts use actual notification records." icon={Layers}>{loading?<ListLoading label="Loading announcements…"/>:rows.length?<ul className="divide-y divide-border">{rows.map(row=><li key={row.id} className="py-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-heading">{row.title}</strong><StatusBadge status={row.status}/></div><p className="mt-1 text-sm text-body">{row.body}</p><p className="mt-2 text-xs text-muted">Delivered {formatNumber(row.delivered)} · Read {formatNumber(row.read)} · {row.target==='all'?'All organizations':row.target==='plan'?`Plan: ${row.target_plan_code}`:`${row.organizations?.length||0} selected organizations`}</p></li>)}</ul>:<EmptyState icon={Sparkles} title="No announcements" description="Announcements will appear here."/>}</AdminPanel>
     <Modal
       open={createOpen}
       onClose={busy ? undefined : () => setCreateOpen(false)}
@@ -491,7 +502,7 @@ function PlatformAnnouncementPage() {
                 value={form.organization_ids}
                 onChange={e => setForm({ ...form, organization_ids: Array.from(e.target.selectedOptions, option => option.value) })}
               >
-                {organizations.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
+                {organizationsLoading ? <option value="" disabled>Loading organizations…</option> : organizations.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
               </select>
             </Field>
           ) : null}
@@ -514,7 +525,7 @@ function PlatformSupportPage() {
   useEffect(()=>{load()},[])
   const patch=async(id,payload)=>{setBusy(id);setError('');try{await api.patch(`/v1/platform-admin/support/tickets/${id}/`,payload);load()}catch(err){setError(adminError(err,'Could not update ticket.'))}finally{setBusy('')}}
   const reply=async(ticket,isInternal)=>{const body=drafts[ticket.id]?.body||'';if(!body.trim())return;setBusy(ticket.id);setError('');try{await api.post(`/v1/platform-admin/support/tickets/${ticket.id}/`,{body,is_internal:isInternal});setDrafts({...drafts,[ticket.id]:{...drafts[ticket.id],body:''}});load()}catch(err){setError(adminError(err,'Could not add message.'))}finally{setBusy('')}}
-  return <><PageHeader eyebrow="Customer operations" title="Support & tickets" description="Review real support records, update their status and priority, and send replies or internal notes."/>{error?<Alert tone="error" className="mb-4">{error}</Alert>:null}{loading?<ListSkeleton rows={5}/>:rows.length?<div className="space-y-3">{rows.map(ticket=><AdminPanel key={ticket.id} title={ticket.subject} description={`${ticket.organization_name} · ${ticket.submitted_by} · ${formatDateTime(ticket.created_at)}`} icon={Send}><p className="whitespace-pre-wrap text-sm leading-6 text-body">{ticket.description}</p><div className="mt-4 grid gap-3 sm:grid-cols-2"><Field label="Status"><select className="select w-full" value={ticket.status} disabled={busy===ticket.id} onChange={e=>patch(ticket.id,{status:e.target.value})}>{[['open','Open'],['in_progress','In progress'],['waiting_customer','Waiting for customer'],['escalated','Escalated'],['resolved','Resolved'],['closed','Closed']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></Field><Field label="Priority"><select className="select w-full" value={ticket.priority} disabled={busy===ticket.id} onChange={e=>patch(ticket.id,{priority:e.target.value})}>{['low','medium','high','urgent'].map(value=><option key={value} value={value}>{humanize(value)}</option>)}</select></Field></div>{ticket.messages?.length?<div className="mt-4 space-y-2 border-t border-border pt-3">{ticket.messages.map(message=><div key={message.id} className="rounded-lg bg-surface-2 p-3"><div className="flex justify-between text-xs text-muted"><span>{message.author}{message.is_internal?' · Internal note':''}</span><span>{formatDateTime(message.created_at)}</span></div><p className="mt-1 whitespace-pre-wrap text-sm text-body">{message.body}</p></div>)}</div>:null}<div className="mt-4 border-t border-border pt-3"><textarea className="textarea w-full" rows={3} placeholder="Reply or internal note" value={drafts[ticket.id]?.body||''} onChange={e=>setDrafts({...drafts,[ticket.id]:{...drafts[ticket.id],body:e.target.value}})}/><div className="mt-2 flex justify-end gap-2"><Button size="sm" variant="secondary" disabled={busy===ticket.id} onClick={()=>reply(ticket,true)}>Internal note</Button><Button size="sm" icon={Send} loading={busy===ticket.id} onClick={()=>reply(ticket,false)}>Send reply</Button></div></div></AdminPanel>)}</div>:<EmptyState icon={Send} title="No support tickets" description="Tickets submitted by organizations will appear here."/>}</>
+  return <><PageHeader eyebrow="Customer operations" title="Support & tickets" description="Review real support records, update their status and priority, and send replies or internal notes."/>{error?<Alert tone="error" className="mb-4">{error}</Alert>:null}{loading?<ListLoading label="Loading support tickets…"/>:rows.length?<div className="space-y-3">{rows.map(ticket=><AdminPanel key={ticket.id} title={ticket.subject} description={`${ticket.organization_name} · ${ticket.submitted_by} · ${formatDateTime(ticket.created_at)}`} icon={Send}><p className="whitespace-pre-wrap text-sm leading-6 text-body">{ticket.description}</p><div className="mt-4 grid gap-3 sm:grid-cols-2"><Field label="Status"><select className="select w-full" value={ticket.status} disabled={busy===ticket.id} onChange={e=>patch(ticket.id,{status:e.target.value})}>{[['open','Open'],['in_progress','In progress'],['waiting_customer','Waiting for customer'],['escalated','Escalated'],['resolved','Resolved'],['closed','Closed']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></Field><Field label="Priority"><select className="select w-full" value={ticket.priority} disabled={busy===ticket.id} onChange={e=>patch(ticket.id,{priority:e.target.value})}>{['low','medium','high','urgent'].map(value=><option key={value} value={value}>{humanize(value)}</option>)}</select></Field></div>{ticket.messages?.length?<div className="mt-4 space-y-2 border-t border-border pt-3">{ticket.messages.map(message=><div key={message.id} className="rounded-lg bg-surface-2 p-3"><div className="flex justify-between text-xs text-muted"><span>{message.author}{message.is_internal?' · Internal note':''}</span><span>{formatDateTime(message.created_at)}</span></div><p className="mt-1 whitespace-pre-wrap text-sm text-body">{message.body}</p></div>)}</div>:null}<div className="mt-4 border-t border-border pt-3"><textarea className="textarea w-full" rows={3} placeholder="Reply or internal note" value={drafts[ticket.id]?.body||''} onChange={e=>setDrafts({...drafts,[ticket.id]:{...drafts[ticket.id],body:e.target.value}})}/><div className="mt-2 flex justify-end gap-2"><Button size="sm" variant="secondary" disabled={busy===ticket.id} onClick={()=>reply(ticket,true)}>Internal note</Button><Button size="sm" icon={Send} loading={busy===ticket.id} onClick={()=>reply(ticket,false)}>Send reply</Button></div></div></AdminPanel>)}</div>:<EmptyState icon={Send} title="No support tickets" description="Tickets submitted by organizations will appear here."/>}</>
 }
 
 function PlatformUnavailablePage({ title, description, detail }) {
@@ -723,59 +734,12 @@ function DistributionBars({ rows }) {
   )
 }
 
-function DashboardSkeleton() {
-  return (
-    <div aria-busy="true" aria-label="Loading platform data">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="surface p-5">
-            <div className="flex items-start justify-between gap-3">
-              <Skeleton className="mt-1 h-4 w-24" />
-              <Skeleton className="size-10 rounded-lg" />
-            </div>
-            <Skeleton className="mt-4 h-8 w-20" />
-            <Skeleton className="mt-3 h-3.5 w-32" />
-          </div>
-        ))}
-      </div>
-      <div className="mt-4 grid gap-4 xl:grid-cols-2">
-        {[0, 1].map((item) => (
-          <div key={item} className="surface p-5 sm:p-6">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="mt-2 h-3.5 w-56" />
-            <div className="mt-6 space-y-4">
-              {[0, 1, 2, 3].map((row) => (
-                <div key={row}>
-                  <div className="flex items-center justify-between">
-                    <Skeleton className="h-3.5 w-28" />
-                    <Skeleton className="h-3.5 w-8" />
-                  </div>
-                  <Skeleton className="mt-2 h-2 w-full rounded-full" />
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+function DashboardLoading({ label = 'Loading platform data…' }) {
+  return <LoadingCircle label={label} minHeight="360px" />
 }
 
-function ListSkeleton({ rows = 5 }) {
-  return (
-    <div className="space-y-3" aria-hidden="true">
-      {Array.from({ length: rows }).map((_, index) => (
-        <div key={index} className="flex items-center gap-3 rounded-xl border border-border p-4">
-          <Skeleton className="size-10 shrink-0 rounded-lg" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-3.5 w-40" />
-            <Skeleton className="h-3 w-56" />
-          </div>
-          <Skeleton className="hidden h-8 w-24 rounded-lg sm:block" />
-        </div>
-      ))}
-    </div>
-  )
+function ListLoading({ label = 'Loading records…' }) {
+  return <LoadingCircle label={label} minHeight="220px" />
 }
 
 function AdminBrand() {
@@ -1074,9 +1038,9 @@ export default function PlatformAdmin() {
   const [navOpen, setNavOpen] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
 
-  /* Overview data: dashboard, plans, usage, and a preview of pending requests */
-  const [overviewLoading, setOverviewLoading] = useState(true)
-  const [overviewLoaded, setOverviewLoaded] = useState(false)
+  /* Overview data loaded lazily per active section */
+  const [overviewLoading, setOverviewLoading] = useState(false)
+  const [overviewSection, setOverviewSection] = useState('')
   const [overviewError, setOverviewError] = useState('')
   const [dashboard, setDashboard] = useState(null)
   const [plans, setPlans] = useState([])
@@ -1085,7 +1049,7 @@ export default function PlatformAdmin() {
 
   /* Organization directory (server-side search, filters, pagination) */
   const [orgData, setOrgData] = useState({ count: 0, results: [] })
-  const [orgLoading, setOrgLoading] = useState(true)
+  const [orgLoading, setOrgLoading] = useState(false)
   const [orgLoaded, setOrgLoaded] = useState(false)
   const [orgError, setOrgError] = useState('')
   const [orgSearch, setOrgSearch] = useState('')
@@ -1097,7 +1061,7 @@ export default function PlatformAdmin() {
   /* Subscription requests (status filter) */
   const [requests, setRequests] = useState([])
   const [requestsCount, setRequestsCount] = useState(0)
-  const [requestsLoading, setRequestsLoading] = useState(true)
+  const [requestsLoading, setRequestsLoading] = useState(false)
   const [requestsLoaded, setRequestsLoaded] = useState(false)
   const [requestsError, setRequestsError] = useState('')
   const [requestStatus, setRequestStatus] = useState('')
@@ -1167,38 +1131,72 @@ export default function PlatformAdmin() {
     return () => window.clearTimeout(timer)
   }, [orgSearch])
 
+  /* Dashboard / plans / usage / analytics each fetch only their own endpoints. */
   useEffect(() => {
+    if (!['dashboard', 'analytics', 'plans', 'usage'].includes(section)) return undefined
     let active = true
     setOverviewLoading(true)
     setOverviewError('')
-    Promise.allSettled([
-      api.get('/v1/platform-admin/dashboard/'),
-      api.get('/v1/platform-admin/plans/'),
-      api.get('/v1/platform-admin/usage/'),
-      api.get('/v1/platform-admin/subscription-requests/', { params: { status: 'pending', page_size: 5 } }),
-    ]).then(([dashRes, planRes, usageRes, pendingRes]) => {
+    const requests =
+      section === 'dashboard'
+        ? [
+            api.get('/v1/platform-admin/dashboard/'),
+            api.get('/v1/platform-admin/subscription-requests/', { params: { status: 'pending', page_size: 5 } }),
+          ]
+        : section === 'analytics'
+          ? [api.get('/v1/platform-admin/dashboard/')]
+          : section === 'plans'
+            ? [api.get('/v1/platform-admin/plans/')]
+            : [api.get('/v1/platform-admin/usage/')]
+    Promise.allSettled(requests).then((results) => {
       if (!active) return
       const failures = []
-      if (dashRes.status === 'fulfilled') setDashboard(unwrap(dashRes.value.data) || null)
-      else failures.push(dashRes.reason)
-      if (planRes.status === 'fulfilled') setPlans(getList(planRes.value.data))
-      else failures.push(planRes.reason)
-      if (usageRes.status === 'fulfilled') setUsage(getList(usageRes.value.data))
-      else failures.push(usageRes.reason)
-      if (pendingRes.status === 'fulfilled') setPendingPreview(getList(pendingRes.value.data))
-      else failures.push(pendingRes.reason)
+      const first = results[0]
+      if (section === 'dashboard') {
+        if (first.status === 'fulfilled') setDashboard(unwrap(first.value.data) || null)
+        else failures.push(first.reason)
+        const pendingRes = results[1]
+        if (pendingRes.status === 'fulfilled') setPendingPreview(getList(pendingRes.value.data))
+        else failures.push(pendingRes.reason)
+      } else if (section === 'analytics') {
+        if (first.status === 'fulfilled') setDashboard(unwrap(first.value.data) || null)
+        else failures.push(first.reason)
+      } else if (section === 'plans') {
+        if (first.status === 'fulfilled') setPlans(getList(first.value.data))
+        else failures.push(first.reason)
+      } else if (first.status === 'fulfilled') {
+        setUsage(getList(first.value.data))
+      } else {
+        failures.push(first.reason)
+      }
       if (failures.length) {
         setOverviewError(adminError(failures[0], 'Some platform data could not be loaded. Please try again.'))
       }
-      setOverviewLoaded(true)
+      setOverviewSection(section)
       setOverviewLoading(false)
     })
     return () => {
       active = false
     }
-  }, [refreshKey])
+  }, [section, refreshKey])
+
+  /* Organizations load only when their section is active (plus plans for the filter). */
+  useEffect(() => {
+    if (section !== 'organizations') return undefined
+    let active = true
+    api
+      .get('/v1/platform-admin/plans/')
+      .then(({ data }) => {
+        if (active) setPlans(getList(data))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [section, refreshKey])
 
   useEffect(() => {
+    if (section !== 'organizations') return undefined
     let active = true
     setOrgLoading(true)
     setOrgError('')
@@ -1221,9 +1219,11 @@ export default function PlatformAdmin() {
     return () => {
       active = false
     }
-  }, [refreshKey, orgQuery, orgStatus, orgPlan, orgPage])
+  }, [section, refreshKey, orgQuery, orgStatus, orgPlan, orgPage])
 
+  /* Subscription requests load only when their section is active. */
   useEffect(() => {
+    if (section !== 'requests') return undefined
     let active = true
     setRequestsLoading(true)
     setRequestsError('')
@@ -1248,11 +1248,16 @@ export default function PlatformAdmin() {
     return () => {
       active = false
     }
-  }, [refreshKey, requestStatus])
+  }, [section, refreshKey, requestStatus])
 
   /* ----------------------------- Derived data ----------------------------- */
 
-  const busy = overviewLoading || orgLoading || requestsLoading
+  const overviewLoaded = overviewSection === section
+  const overviewActive = ['dashboard', 'analytics', 'plans', 'usage'].includes(section)
+  const busy =
+    (overviewActive && (overviewLoading || !overviewLoaded)) ||
+    (section === 'organizations' && (orgLoading || !orgLoaded)) ||
+    (section === 'requests' && (requestsLoading || !requestsLoaded))
   const pendingCount = Number(dashboard?.subscriptions?.pending) || 0
   const orgFiltersActive = Boolean(orgQuery || orgStatus || orgPlan)
   const orgTotalPages = Math.max(1, Math.ceil((Number(orgData.count) || 0) / PAGE_SIZE))
@@ -1676,8 +1681,8 @@ export default function PlatformAdmin() {
           </Alert>
         ) : null}
 
-        {!overviewLoaded && overviewLoading ? (
-          <DashboardSkeleton />
+        {!overviewLoaded ? (
+          <DashboardLoading />
         ) : (
           <div className={cls('transition-opacity duration-200', overviewLoading && 'opacity-60')} aria-busy={overviewLoading}>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1927,8 +1932,8 @@ export default function PlatformAdmin() {
             </Alert>
           ) : null}
 
-          {!orgLoaded && orgLoading ? (
-            <ListSkeleton rows={6} />
+          {!orgLoaded ? (
+            <ListLoading label="Loading organizations…" />
           ) : !rows.length ? (
             <EmptyState
               icon={Building2}
@@ -2139,7 +2144,67 @@ export default function PlatformAdmin() {
     content = <PlatformAnnouncementPage />
   } else if (section === 'analytics') {
     const trends = dashboard?.trends || {}
-    content = <><PageHeader eyebrow="Platform administration" title="Platform analytics" description="Registration and subscription trends are aggregated from database records. Revenue remains unavailable without verified payment records."/><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard label="Organizations" value={formatNumber(dashboard?.organizations?.total || 0)} icon={Building2} tone="indigo"/><StatCard label="Users" value={formatNumber(dashboard?.users?.total || 0)} icon={Users} tone="blue"/><StatCard label="Employees" value={formatNumber(dashboard?.employees?.total || 0)} icon={Users} tone="green"/><StatCard label="Storage" value={formatBytes(dashboard?.storage_bytes || 0)} icon={HardDrive} tone="amber"/></div><div className="mt-4 grid gap-4 xl:grid-cols-2">{[['organizations','Organization registrations'],['users','User registrations'],['subscriptions','Subscription growth'],['storage','Recorded storage consumption']].map(([key,title])=><AdminPanel key={key} title={title} description="Monthly totals from available records." icon={Layers}>{trends[key]?.length?<div className="space-y-2">{trends[key].map(row=><div key={String(row.month)} className="flex justify-between gap-3 border-b border-border py-2 text-sm"><span className="text-body">{formatDateTime(row.month)}</span><strong className="text-heading">{formatNumber(row.total)}</strong></div>)}</div>:<EmptyState icon={Layers} title="No trend records" description="No records are available for this period."/>}</AdminPanel>)}</div><Alert tone="info" className="mt-4">Retention, active-user cohorts, and trial conversion are unavailable because the current database does not record the required historical events.</Alert></>
+    content = (
+      <>
+        <PageHeader
+          eyebrow="Platform administration"
+          title="Platform analytics"
+          description="Registration and subscription trends are aggregated from database records. Revenue remains unavailable without verified payment records."
+        />
+        {overviewError ? (
+          <Alert
+            tone="error"
+            className="mb-4"
+            onDismiss={() => setOverviewError('')}
+            action={
+              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={refreshAll} className="shrink-0">
+                Retry
+              </Button>
+            }
+          >
+            {overviewError}
+          </Alert>
+        ) : null}
+        {!overviewLoaded ? (
+          <DashboardLoading label="Loading platform analytics…" />
+        ) : (
+          <div className={cls('transition-opacity duration-200', overviewLoading && 'opacity-60')} aria-busy={overviewLoading}>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard label="Organizations" value={formatNumber(dashboard?.organizations?.total || 0)} icon={Building2} tone="indigo" />
+              <StatCard label="Users" value={formatNumber(dashboard?.users?.total || 0)} icon={Users} tone="blue" />
+              <StatCard label="Employees" value={formatNumber(dashboard?.employees?.total || 0)} icon={Users} tone="green" />
+              <StatCard label="Storage" value={formatBytes(dashboard?.storage_bytes || 0)} icon={HardDrive} tone="amber" />
+            </div>
+            <div className="mt-4 grid gap-4 xl:grid-cols-2">
+              {[
+                ['organizations', 'Organization registrations'],
+                ['users', 'User registrations'],
+                ['subscriptions', 'Subscription growth'],
+                ['storage', 'Recorded storage consumption'],
+              ].map(([key, title]) => (
+                <AdminPanel key={key} title={title} description="Monthly totals from available records." icon={Layers}>
+                  {trends[key]?.length ? (
+                    <div className="space-y-2">
+                      {trends[key].map((row) => (
+                        <div key={String(row.month)} className="flex justify-between gap-3 border-b border-border py-2 text-sm">
+                          <span className="text-body">{formatDateTime(row.month)}</span>
+                          <strong className="text-heading">{formatNumber(row.total)}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState icon={Layers} title="No trend records" description="No records are available for this period." />
+                  )}
+                </AdminPanel>
+              ))}
+            </div>
+            <Alert tone="info" className="mt-4">
+              Retention, active-user cohorts, and trial conversion are unavailable because the current database does not record the required historical events.
+            </Alert>
+          </div>
+        )}
+      </>
+    )
   } else if (section === 'support') {
     content = <PlatformSupportPage />
   } else if (section === 'staff') {
@@ -2195,8 +2260,8 @@ export default function PlatformAdmin() {
             ) : null
           }
         >
-          {!overviewLoaded && overviewLoading ? (
-            <ListSkeleton rows={4} />
+          {!overviewLoaded ? (
+            <ListLoading label="Loading subscription plans…" />
           ) : !plans.length ? (
             <EmptyState
               icon={Package}
@@ -2490,8 +2555,8 @@ export default function PlatformAdmin() {
             </Alert>
           ) : null}
 
-          {!requestsLoaded && requestsLoading ? (
-            <ListSkeleton rows={5} />
+          {!requestsLoaded ? (
+            <ListLoading label="Loading subscription requests…" />
           ) : !requests.length ? (
             <EmptyState
               icon={CreditCard}
@@ -2777,8 +2842,8 @@ export default function PlatformAdmin() {
           </Alert>
         ) : null}
 
-        {!overviewLoaded && overviewLoading ? (
-          <DashboardSkeleton />
+        {!overviewLoaded ? (
+          <DashboardLoading label="Loading usage data…" />
         ) : (
           <div className={cls('transition-opacity duration-200', overviewLoading && 'opacity-60')} aria-busy={overviewLoading}>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

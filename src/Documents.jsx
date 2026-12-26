@@ -55,11 +55,12 @@ import {
   Field,
   FormActions,
   IconButton,
+  LoadingCircle,
   Modal,
   PageHeader,
   ProgressBar,
   SearchInput,
-  Skeleton,
+  Spinner,
   StatCard,
   StatusBadge,
   Tabs,
@@ -506,17 +507,7 @@ function KnowledgeBase({ onOpen, onCreate, creating }) {
       <ErrorAlert message={error} onDismiss={() => setError('')} />
 
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2, 3, 4, 5].map((item) => (
-            <div key={item} className="surface space-y-3 p-5">
-              <Skeleton className="size-10 rounded-lg" />
-              <Skeleton className="h-5 w-3/4" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-          ))}
-        </div>
+        <LoadingCircle label="Loading knowledge base…" minHeight="280px" />
       ) : !visible.length ? (
         <div className="surface">
           <EmptyState
@@ -592,20 +583,10 @@ function KnowledgeBase({ onOpen, onCreate, creating }) {
 
 const RichTextEditor = lazyWithPreload(() => import('./components/RichTextEditor'))
 
-function EditorSkeleton() {
+function EditorLoading() {
   return (
-    <div className="rounded-xl border border-border bg-surface-2/40 p-5" role="status" aria-label="Loading editor">
-      <div className="flex flex-wrap gap-2">
-        {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((item) => (
-          <Skeleton key={item} className="size-8" />
-        ))}
-      </div>
-      <div className="mt-6 space-y-3">
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
+    <div className="rounded-xl border border-border bg-surface-2/40 p-5">
+      <LoadingCircle label="Loading editor…" minHeight="240px" />
     </div>
   )
 }
@@ -1452,27 +1433,7 @@ export default function Documents() {
   if (editorLoading && !selected) {
     return (
       <div className="page-shell" aria-busy="true">
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <Skeleton className="h-5 w-32" />
-          <div className="flex gap-2">
-            <Skeleton className="h-9 w-24 rounded-lg" />
-            <Skeleton className="h-9 w-20 rounded-lg" />
-          </div>
-        </div>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="surface space-y-4 p-5 sm:p-6">
-            <Skeleton className="h-6 w-40 rounded-full" />
-            <Skeleton className="h-9 w-2/3" />
-            <Skeleton className="h-4 w-1/2" />
-            <Skeleton className="h-72 w-full rounded-xl" />
-          </div>
-          <div className="surface space-y-3 p-5">
-            <Skeleton className="h-5 w-32" />
-            {[0, 1, 2, 3, 4].map((item) => (
-              <Skeleton key={item} className="h-4 w-full" />
-            ))}
-          </div>
-        </div>
+        <LoadingCircle label="Opening document…" minHeight="50vh" />
       </div>
     )
   }
@@ -1592,7 +1553,7 @@ export default function Documents() {
                     </p>
                   </div>
                 ) : (
-                  <Suspense fallback={<EditorSkeleton />}>
+                  <Suspense fallback={<EditorLoading />}>
                     <RichTextEditor key={editorKey} initialContent={selected.content} onChange={handleContentChange} />
                   </Suspense>
                 )}
@@ -1626,15 +1587,9 @@ export default function Documents() {
 
               <div className="mt-4 space-y-3">
                 {metaLoading && !comments.length ? (
-                  [0, 1].map((item) => (
-                    <div key={item} className="flex gap-3 rounded-lg border border-border bg-surface-2/40 p-3.5">
-                      <Skeleton className="size-8 rounded-full" />
-                      <div className="flex-1 space-y-2">
-                        <Skeleton className="h-3.5 w-28" />
-                        <Skeleton className="h-4 w-full" />
-                      </div>
-                    </div>
-                  ))
+                  <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-surface-2/40 px-4 py-5 text-sm text-muted" role="status">
+                    <Spinner label="Loading comments" /> Loading comments…
+                  </div>
                 ) : comments.length ? (
                   comments.map((row) => (
                     <article key={row.id} className="flex gap-3 rounded-lg border border-border bg-surface-2/40 p-3.5">
@@ -1741,15 +1696,9 @@ export default function Documents() {
               </p>
               <div className="mt-3 space-y-2.5">
                 {metaLoading && !shares.length ? (
-                  [0, 1].map((item) => (
-                    <div key={item} className="flex items-center gap-2.5">
-                      <Skeleton className="size-8 rounded-full" />
-                      <div className="flex-1 space-y-1.5">
-                        <Skeleton className="h-3.5 w-24" />
-                        <Skeleton className="h-3 w-14" />
-                      </div>
-                    </div>
-                  ))
+                  <div className="flex items-center justify-center gap-2 py-3 text-sm text-muted" role="status">
+                    <Spinner label="Loading access list" /> Loading access…
+                  </div>
                 ) : shares.length ? (
                   shares.map((share) => (
                     <div key={share.id} className="flex items-center gap-2.5">
@@ -1774,12 +1723,9 @@ export default function Documents() {
               </h2>
               <div className="mt-3 space-y-1">
                 {metaLoading && !versions.length ? (
-                  [0, 1, 2].map((item) => (
-                    <div key={item} className="space-y-1.5 px-2.5 py-2">
-                      <Skeleton className="h-4 w-16" />
-                      <Skeleton className="h-3 w-32" />
-                    </div>
-                  ))
+                  <div className="flex items-center justify-center gap-2 py-3 text-sm text-muted" role="status">
+                    <Spinner label="Loading version history" /> Loading versions…
+                  </div>
                 ) : versions.length ? (
                   versions.map((version) => {
                     const isCurrent = Number(version.number) === Number(selected.version_number)
@@ -2150,32 +2096,7 @@ export default function Documents() {
           ) : null}
 
           {libraryLoading ? (
-            layout === 'grid' ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
-                {[0, 1, 2, 3, 4, 5].map((item) => (
-                  <div key={item} className="surface space-y-3 p-5">
-                    <Skeleton className="size-10 rounded-lg" />
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-2/3" />
-                    <Skeleton className="h-3 w-1/2" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="surface divide-y divide-border" aria-busy="true">
-                {[0, 1, 2, 3, 4].map((item) => (
-                  <div key={item} className="flex items-center gap-4 px-5 py-4">
-                    <Skeleton className="size-9 shrink-0 rounded-lg" />
-                    <div className="flex-1 space-y-2">
-                      <Skeleton className="h-4 w-1/3" />
-                      <Skeleton className="h-3 w-1/2" />
-                    </div>
-                    <Skeleton className="hidden h-4 w-20 sm:block" />
-                  </div>
-                ))}
-              </div>
-            )
+            <LoadingCircle label="Loading documents…" minHeight="260px" />
           ) : !documents.length ? (
             <div className="surface">
               <EmptyState icon={emptyCopy.icon} title={emptyTitle} description={emptyDescription} action={emptyAction} />

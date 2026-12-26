@@ -49,10 +49,9 @@ import {
   ErrorAlert,
   Field,
   FormActions,
+  LoadingCircle,
   Modal,
   PageHeader,
-  Skeleton,
-  Spinner,
   StatCard,
   StatusBadge,
   ThemeToggle,
@@ -62,8 +61,8 @@ import {
 } from './components/ui'
 import EmployeeHeader, { EMPLOYEE_GRADIENT } from './components/EmployeeHeader'
 import NotificationBell from './components/NotificationBell'
-import ProvidedLogin from './ProvidedLogin'
 /* Heavy feature modules are code-split and fetched only when first needed. */
+const ProvidedLogin = lazyWithPreload(() => import('./ProvidedLogin'))
 const Workforce = lazyWithPreload(() => import('./Workforce'))
 const EmployeeDashboard = lazyWithPreload(() => import('./EmployeeDashboard'))
 const Communication = lazyWithPreload(() => import('./Communication'))
@@ -814,14 +813,7 @@ function Protected({ children, redirect = '/login', requireSuperuser = false, de
   if (loading) {
     return (
       <div className="grid min-h-dvh place-items-center bg-app-bg px-6">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <span className="grid size-12 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
-            <Building2 size={24} aria-hidden="true" />
-          </span>
-          <div className="flex items-center gap-2 text-sm font-medium text-muted">
-            <Spinner /> Loading your workspace…
-          </div>
-        </div>
+        <LoadingCircle label="Loading your workspace…" />
       </div>
     )
   }
@@ -884,7 +876,7 @@ function ClientLayout() {
   const clientSections = new Set(['dashboard', 'projects', 'tasks', 'milestones', 'profile'])
   const validSection = clientSections.has(section)
   useEffect(() => {
-    if (!validSection) return undefined
+    if (!validSection || section === 'profile') return undefined
     let live = true
     setLoading(true)
     api.get('/v1/client/projects/')
@@ -892,7 +884,7 @@ function ClientLayout() {
       .catch((err) => { if (live) setError(errorMessage(err, 'Shared client projects could not be loaded.')) })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
-  }, [current?.id, validSection])
+  }, [current?.id, validSection, section])
   if (!validSection) return <Navigate to="/client/dashboard" replace />
   const nav = [
     ['dashboard', 'Dashboard'], ['projects', 'Projects'], ['tasks', 'Shared tasks'], ['milestones', 'Milestones'], ['profile', 'My profile'],
@@ -949,7 +941,7 @@ function ClientLayout() {
       </div>
       <PageHeader eyebrow={current?.name || 'Client portal'} title={section === 'dashboard' ? `Welcome, ${user?.first_name || 'there'}` : humanize(section)} description="Only projects and resources explicitly shared with your client account appear here." />
       {error ? <ErrorAlert message={error} /> : null}
-      {section === 'profile' ? <ProfilePage /> : loading ? <WorkspaceLoading /> : !shownProjects.length ? <div className="surface p-8 text-center"><h2 className="text-lg font-semibold text-heading">No shared {section === 'tasks' ? 'tasks' : section === 'milestones' ? 'milestones' : 'projects'} yet</h2><p className="mt-2 text-sm text-muted">An organization member must explicitly share project access with your account.</p></div> : <div className="grid gap-4 lg:grid-cols-2">{shownProjects.map(project => <article key={project.id} className="surface p-5"><div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold text-heading">{project.name}</h2><StatusBadge status={project.status} /></div>{project.can_view_details && project.description ? <p className="mt-3 text-sm leading-6 text-muted">{project.description}</p> : null}{project.can_view_details ? <p className="mt-3 text-xs text-muted">Deadline: {project.deadline || 'Not set'}</p> : null}{project.tasks?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><ul className="mt-2 space-y-3">{project.tasks.map(task => <li key={task.id} className="rounded-lg border border-border p-3"><div className="flex items-center justify-between gap-3 text-sm"><span className="text-body">{task.title}</span><span className="text-xs text-muted">{task.status__name} · {task.due_date || 'No due date'}</span></div>{project.can_comment ? <div className="mt-2 flex gap-2"><input className="input min-w-0 flex-1" aria-label={`Comment on ${task.title}`} value={drafts[task.id] || ''} onChange={event => setDrafts(current => ({ ...current, [task.id]: event.target.value }))} placeholder="Write a comment"/><Button size="sm" icon={Send} loading={commentBusy===task.id} disabled={!String(drafts[task.id]||'').trim()} onClick={() => sendComment(project,task)}>Send</Button></div> : null}</li>)}</ul></div> : null}{project.documents?.length || project.can_upload ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared documents</h3>{project.documents?.map(doc=><button key={doc.id} type="button" className="mt-2 block text-left text-sm text-primary hover:underline" onClick={() => downloadClientDocument(project, doc)}>{doc.title}</button>)}{project.can_upload ? <label className="mt-3 block text-xs text-muted">Upload a project file<input type="file" className="mt-2 block" onChange={event => uploadClientDocument(project, event.target.files?.[0])}/></label> : null}</div> : null}{project.milestones?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared milestones</h3>{project.milestones.map(milestone=><p key={milestone.id} className="mt-2 text-sm text-body">{milestone.name} · {milestone.status} · {milestone.deadline || 'No deadline'}</p>)}</div> : null}</article>)}</div>}
+      {section === 'profile' ? <Suspense fallback={<WorkspaceLoading />}><ProfilePage /></Suspense> : loading ? <WorkspaceLoading /> : !shownProjects.length ? <div className="surface p-8 text-center"><h2 className="text-lg font-semibold text-heading">No shared {section === 'tasks' ? 'tasks' : section === 'milestones' ? 'milestones' : 'projects'} yet</h2><p className="mt-2 text-sm text-muted">An organization member must explicitly share project access with your account.</p></div> : <div className="grid gap-4 lg:grid-cols-2">{shownProjects.map(project => <article key={project.id} className="surface p-5"><div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold text-heading">{project.name}</h2><StatusBadge status={project.status} /></div>{project.can_view_details && project.description ? <p className="mt-3 text-sm leading-6 text-muted">{project.description}</p> : null}{project.can_view_details ? <p className="mt-3 text-xs text-muted">Deadline: {project.deadline || 'Not set'}</p> : null}{project.tasks?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared tasks</h3><ul className="mt-2 space-y-3">{project.tasks.map(task => <li key={task.id} className="rounded-lg border border-border p-3"><div className="flex items-center justify-between gap-3 text-sm"><span className="text-body">{task.title}</span><span className="text-xs text-muted">{task.status__name} · {task.due_date || 'No due date'}</span></div>{project.can_comment ? <div className="mt-2 flex gap-2"><input className="input min-w-0 flex-1" aria-label={`Comment on ${task.title}`} value={drafts[task.id] || ''} onChange={event => setDrafts(current => ({ ...current, [task.id]: event.target.value }))} placeholder="Write a comment"/><Button size="sm" icon={Send} loading={commentBusy===task.id} disabled={!String(drafts[task.id]||'').trim()} onClick={() => sendComment(project,task)}>Send</Button></div> : null}</li>)}</ul></div> : null}{project.documents?.length || project.can_upload ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared documents</h3>{project.documents?.map(doc=><button key={doc.id} type="button" className="mt-2 block text-left text-sm text-primary hover:underline" onClick={() => downloadClientDocument(project, doc)}>{doc.title}</button>)}{project.can_upload ? <label className="mt-3 block text-xs text-muted">Upload a project file<input type="file" className="mt-2 block" onChange={event => uploadClientDocument(project, event.target.files?.[0])}/></label> : null}</div> : null}{project.milestones?.length ? <div className="mt-4 border-t border-border pt-3"><h3 className="text-sm font-semibold text-heading">Shared milestones</h3>{project.milestones.map(milestone=><p key={milestone.id} className="mt-2 text-sm text-body">{milestone.name} · {milestone.status} · {milestone.deadline || 'No deadline'}</p>)}</div> : null}</article>)}</div>}
     </main>
   </div>
 }
@@ -1138,9 +1130,15 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
 function LegalPageLoading() {
   return (
     <div className="grid min-h-dvh place-items-center bg-app-bg px-6">
-      <div className="flex items-center gap-2 text-sm font-medium text-muted" role="status">
-        <Spinner /> Loading legal document…
-      </div>
+      <LoadingCircle label="Loading legal document…" />
+    </div>
+  )
+}
+
+function AuthPageLoading() {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-app-bg px-6">
+      <LoadingCircle label="Loading sign in…" fullScreen />
     </div>
   )
 }
@@ -1148,18 +1146,8 @@ function LegalPageLoading() {
 function WorkspaceLoading() {
   return (
     <div className="page-shell" aria-busy="true">
-      <div className="mb-8 space-y-3">
-        <Skeleton className="h-3.5 w-24" />
-        <Skeleton className="h-9 w-72 max-w-full" />
-        <Skeleton className="h-4 w-96 max-w-full" />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((index) => (
-          <StatCard key={index} label="Loading" loading />
-        ))}
-      </div>
-      <div className="surface mt-6 flex items-center gap-3 p-6 text-sm text-muted">
-        <Spinner /> Loading workspace data…
+      <div className="surface mt-2">
+        <LoadingCircle label="Loading workspace data…" minHeight="52vh" />
       </div>
     </div>
   )
@@ -1582,8 +1570,22 @@ function Root() {
       <OrganizationProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/login" element={<ProvidedLogin key="login" />} />
-            <Route path="/register" element={<ProvidedLogin key="register" register />} />
+            <Route
+              path="/login"
+              element={
+                <Suspense fallback={<AuthPageLoading />}>
+                  <ProvidedLogin key="login" />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <Suspense fallback={<AuthPageLoading />}>
+                  <ProvidedLogin key="register" register />
+                </Suspense>
+              }
+            />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/force-change-password" element={<ForceChangePasswordPage />} />

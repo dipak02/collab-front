@@ -47,9 +47,9 @@ import {
   Button,
   EmptyState,
   Modal,
+  LoadingCircle,
   PageHeader,
   ProgressBar,
-  Skeleton,
   StatCard,
   Tabs,
   toast,
@@ -655,42 +655,19 @@ function CurrencyCard({ row }) {
   )
 }
 
-function AnalyticsSkeleton() {
+function AnalyticsLoading({ label = 'Loading analytics…' }) {
   return (
-    <div aria-busy="true" aria-label="Loading analytics">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="surface p-5">
-            <div className="flex items-start justify-between gap-3">
-              <Skeleton className="mt-1 h-4 w-24" />
-              <Skeleton className="size-10 rounded-lg" />
-            </div>
-            <Skeleton className="mt-4 h-8 w-24" />
-            <Skeleton className="mt-3 h-3.5 w-32" />
-          </div>
-        ))}
-      </div>
-      <div className="mt-4 grid gap-4 xl:grid-cols-2">
-        {[0, 1].map((item) => (
-          <div key={item} className="surface p-5 sm:p-6">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="mt-2 h-3.5 w-56" />
-            <div className="mt-6 space-y-4">
-              {[0, 1, 2, 3].map((row) => (
-                <div key={row}>
-                  <div className="flex items-center justify-between">
-                    <Skeleton className="h-3.5 w-28" />
-                    <Skeleton className="h-3.5 w-8" />
-                  </div>
-                  <Skeleton className="mt-2 h-2 w-full rounded-full" />
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
+    <div className="surface" aria-label={label}>
+      <LoadingCircle label={label} minHeight="320px" />
     </div>
   )
+}
+
+const ENTITY_ENDPOINTS = {
+  projects: '/v1/projects/',
+  employees: '/v1/employees/',
+  teams: '/v1/teams/',
+  departments: '/v1/departments/',
 }
 
 /* ------------------------------------------------------------------ */
@@ -704,6 +681,7 @@ export default function Analytics() {
   const [data, setData] = useState(null)
   const [entities, setEntities] = useState({ projects: [], employees: [], teams: [], departments: [] })
   const [entitiesLoading, setEntitiesLoading] = useState(true)
+  const [loadedEntities, setLoadedEntities] = useState({})
   const [entityId, setEntityId] = useState('')
   const [reports, setReports] = useState([])
   const [reportTypes, setReportTypes] = useState(REPORT_TYPES.map((item) => item.key))
@@ -749,24 +727,40 @@ export default function Analytics() {
 
   /* ----------------------------- Reference data ----------------------------- */
 
+  /* Only fetch the lookup lists the active tab actually renders. */
+  const entityKeys = useMemo(() => {
+    if (tab === 'project') return ['projects']
+    if (tab === 'employee') return ['employees']
+    if (tab === 'team') return ['teams']
+    if (tab === 'organization' || tab === 'financial') return ['departments', 'teams']
+    return []
+  }, [tab])
+
   useEffect(() => {
+    const missing = entityKeys.filter((key) => !loadedEntities[key])
+    if (!missing.length) {
+      setEntitiesLoading(false)
+      return undefined
+    }
     let active = true
     setEntitiesLoading(true)
-    Promise.allSettled([
-      api.get('/v1/projects/'),
-      api.get('/v1/employees/'),
-      api.get('/v1/teams/'),
-      api.get('/v1/departments/'),
-    ]).then((results) => {
+    Promise.allSettled(missing.map((key) => api.get(ENTITY_ENDPOINTS[key]))).then((results) => {
       if (!active) return
-      const pick = (index) => (results[index].status === 'fulfilled' ? getList(results[index].value.data) : [])
-      setEntities({ projects: pick(0), employees: pick(1), teams: pick(2), departments: pick(3) })
+      const values = {}
+      const done = {}
+      results.forEach((result, index) => {
+        const key = missing[index]
+        values[key] = result.status === 'fulfilled' ? getList(result.value.data) : []
+        done[key] = true
+      })
+      setEntities((current) => ({ ...current, ...values }))
+      setLoadedEntities((current) => ({ ...current, ...done }))
       setEntitiesLoading(false)
     })
     return () => {
       active = false
     }
-  }, [])
+  }, [entityKeys, loadedEntities])
 
   /* Auto-select the first record when browsing an entity-scoped view. */
   useEffect(() => {
@@ -1047,7 +1041,7 @@ export default function Analytics() {
 
   if (tab === 'organization') {
     if ((busy || !org) && !error) {
-      body = <AnalyticsSkeleton />
+      body = <AnalyticsLoading />
     } else if (org) {
       body = (
         <>
@@ -1194,7 +1188,7 @@ export default function Analytics() {
   } else if (needsEntity) {
     const emptyMeta = ENTITY_EMPTY[tab]
     if (entitiesLoading && !entityList.length) {
-      body = <AnalyticsSkeleton />
+      body = <AnalyticsLoading />
     } else if (!entityList.length) {
       body = (
         <div className="surface">
@@ -1202,7 +1196,7 @@ export default function Analytics() {
         </div>
       )
     } else if (!entityId || ((busy || !data) && !error)) {
-      body = <AnalyticsSkeleton />
+      body = <AnalyticsLoading />
     } else if (project) {
       const status = project.project.status
       const statusTone =
@@ -1679,7 +1673,7 @@ export default function Analytics() {
 
   if (tab === 'financial') {
     if ((busy || !financial) && !error) {
-      body = <AnalyticsSkeleton />
+      body = <AnalyticsLoading />
     } else if (financial) {
       body = (
         <>
@@ -1867,18 +1861,7 @@ export default function Analytics() {
           }
         >
           {reportsBusy && !reports.length ? (
-            <div className="space-y-3" aria-hidden="true">
-              {[0, 1, 2, 3].map((item) => (
-                <div key={item} className="flex items-center gap-3 rounded-xl border border-border p-3.5">
-                  <Skeleton className="size-9 shrink-0 rounded-lg" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-3.5 w-36" />
-                    <Skeleton className="h-3 w-48" />
-                  </div>
-                  <Skeleton className="h-8 w-24 rounded-lg" />
-                </div>
-              ))}
-            </div>
+            <LoadingCircle label="Loading reports…" className="rounded-xl border border-border" />
           ) : reports.length ? (
             <ul className="divide-y divide-border">
               {reports.map((report) => {

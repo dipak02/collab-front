@@ -53,11 +53,11 @@ import {
   ErrorAlert,
   Field,
   FormActions,
+  LoadingCircle,
   Modal,
   PageHeader,
   ProgressBar,
   SearchInput,
-  Skeleton,
   Spinner,
   StatCard,
   StatusBadge,
@@ -205,40 +205,11 @@ function ProjectCard({ project, onOpen }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Detail skeleton                                                     */
+/* Detail loading                                                      */
 /* ------------------------------------------------------------------ */
 
-function DetailSkeleton() {
-  return (
-    <div className="space-y-6">
-      <div className="surface space-y-4 p-6 sm:p-8">
-        <div className="flex gap-2">
-          <Skeleton className="h-6 w-20 rounded-full" />
-          <Skeleton className="h-6 w-24 rounded-full" />
-          <Skeleton className="h-6 w-20 rounded-full" />
-        </div>
-        <Skeleton className="h-8 w-2/3 max-w-md" />
-        <Skeleton className="h-4 w-full max-w-2xl" />
-        <div className="grid grid-cols-2 gap-4 border-t border-border pt-5 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((item) => (
-            <div key={item} className="space-y-2">
-              <Skeleton className="h-3 w-16" />
-              <Skeleton className="h-4 w-24" />
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="surface space-y-3 p-5">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-8 w-20" />
-            <Skeleton className="h-3 w-32" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+function DetailLoading() {
+  return <LoadingCircle label="Loading project…" minHeight="50vh" />
 }
 
 /* ------------------------------------------------------------------ */
@@ -527,18 +498,7 @@ function MilestonesTab({ projectId, employees, teams, refreshKey, onChanged, can
       </div>
 
       {loading ? (
-        <div className="surface space-y-4 p-5">
-          {[0, 1, 2].map((row) => (
-            <div key={row} className="flex items-center gap-4">
-              <Skeleton className="size-9 rounded-lg" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-1/3" />
-                <Skeleton className="h-3 w-1/2" />
-              </div>
-              <Skeleton className="hidden h-4 w-20 sm:block" />
-            </div>
-          ))}
-        </div>
+        <LoadingCircle label="Loading milestones…" minHeight="200px" />
       ) : !items.length ? (
         <div className="surface">
           <EmptyState
@@ -1041,15 +1001,7 @@ function BudgetTab({ projectId, currency, refreshKey, onChanged }) {
       </div>
 
       {loading ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {[0, 1].map((card) => (
-            <div key={card} className="surface space-y-3 p-5">
-              <Skeleton className="h-5 w-1/2" />
-              <Skeleton className="h-8 w-1/3" />
-              <Skeleton className="h-3 w-2/3" />
-            </div>
-          ))}
-        </div>
+        <LoadingCircle label="Loading budgets…" minHeight="220px" />
       ) : !items.length ? (
         <div className="surface">
           <EmptyState
@@ -1388,15 +1340,7 @@ function ExpensesTab({ projectId, currency, refreshKey, onChanged }) {
       <Tabs items={pillItems} value={statusFilter} onChange={setStatusFilter} variant="pills" className="mb-4 w-fit max-w-full" ariaLabel="Filter expenses by status" />
 
       {loading ? (
-        <div className="surface space-y-4 p-5">
-          {[0, 1, 2].map((row) => (
-            <div key={row} className="flex items-center gap-4">
-              <Skeleton className="h-4 flex-1" />
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="hidden h-4 w-20 sm:block" />
-            </div>
-          ))}
-        </div>
+        <LoadingCircle label="Loading expenses…" minHeight="220px" />
       ) : !expenses.length ? (
         <div className="surface">
           <EmptyState
@@ -1808,8 +1752,9 @@ export default function Projects() {
   }, [])
 
   useEffect(() => {
+    if (selectedId) return
     load()
-  }, [load])
+  }, [load, selectedId])
 
   const loadDetail = useCallback(
     async ({ silent = false } = {}) => {
@@ -1959,7 +1904,9 @@ export default function Projects() {
   }
 
   const refreshAll = async () => {
-    await Promise.all([loadDetail({ silent: true }), load({ silent: true })])
+    const requests = [loadDetail({ silent: true })]
+    if (!selectedId) requests.push(load({ silent: true }))
+    await Promise.all(requests)
     setRefreshKey((key) => key + 1)
   }
 
@@ -2116,28 +2063,7 @@ export default function Projects() {
         <ErrorAlert message={error} onDismiss={() => setError('')} />
 
         {loading && !dashboard ? (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[0, 1, 2, 3].map((item) => (
-                <div key={item} className="surface space-y-3 p-5">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-8 w-20" />
-                  <Skeleton className="h-3 w-32" />
-                </div>
-              ))}
-            </div>
-            <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {[0, 1, 2, 3, 4, 5].map((item) => (
-                <div key={item} className="surface space-y-3 p-5">
-                  <Skeleton className="size-10 rounded-lg" />
-                  <Skeleton className="h-3 w-16" />
-                  <Skeleton className="h-5 w-3/4" />
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-2/3" />
-                </div>
-              ))}
-            </div>
-          </>
+          <LoadingCircle label="Loading projects…" minHeight="320px" />
         ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -2308,7 +2234,7 @@ export default function Projects() {
           />
         </div>
       ) : detailLoading || !detail || !project ? (
-        <DetailSkeleton />
+        <DetailLoading />
       ) : (
         <>
           <section className="surface overflow-hidden">

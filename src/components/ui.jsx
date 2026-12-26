@@ -27,8 +27,36 @@ export function Spinner({ className = 'size-4', label }) {
   )
 }
 
-export function Skeleton({ className = '' }) {
-  return <div className={cls('skeleton', className)} aria-hidden="true" />
+const LOADER_SIZES = {
+  sm: 'size-5',
+  md: 'size-7',
+  lg: 'size-10',
+}
+
+/* Circular loading indicator used everywhere instead of skeleton placeholders. */
+export function LoadingCircle({
+  label = 'Loading…',
+  size = 'md',
+  className = '',
+  fullScreen = false,
+  minHeight,
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className={cls(
+        'flex w-full flex-col items-center justify-center gap-3 text-sm font-medium text-muted',
+        fullScreen ? 'min-h-dvh' : 'py-12',
+        className,
+      )}
+      style={minHeight ? { minHeight } : undefined}
+    >
+      <Loader2 className={cls('animate-spin text-primary', LOADER_SIZES[size] || LOADER_SIZES.md)} aria-hidden="true" />
+      {label ? <span>{label}</span> : <span className="sr-only">Loading…</span>}
+    </div>
+  )
 }
 
 const BUTTON_VARIANTS = {
@@ -424,8 +452,15 @@ export function StatCard({
       {renderedIcon ? <span className="td-kpi-icon-wrap"><span className="td-kpi-icon">{renderedIcon}</span></span> : null}
       <div className="td-kpi-body">
         <div className="td-kpi-label">{title}</div>
-        {loading ? <Skeleton className="mt-2 h-7 w-24" /> : <div className="td-kpi-value" style={!isAvailable ? { opacity: 0.55 } : undefined}>{value ?? '\u2014'}</div>}
-        {loading ? <Skeleton className="mt-2 h-3.5 w-32" /> : detail ? <span className="td-kpi-trend td-kpi-trend-neutral"><span className="td-kpi-trend-note">{detail}</span></span> : null}
+        {loading ? (
+          <div className="td-kpi-value flex items-center gap-2 text-muted" role="status" aria-label={`Loading ${title}`}>
+            <Spinner className="size-5 text-primary" />
+            <span className="text-sm font-medium">Loading…</span>
+          </div>
+        ) : (
+          <div className="td-kpi-value" style={!isAvailable ? { opacity: 0.55 } : undefined}>{value ?? '\u2014'}</div>
+        )}
+        {!loading && detail ? <span className="td-kpi-trend td-kpi-trend-neutral"><span className="td-kpi-trend-note">{detail}</span></span> : null}
         {footer ? <div className="td-kpi-footer">{footer}</div> : null}
       </div>
     </>
