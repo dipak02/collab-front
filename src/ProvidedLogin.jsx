@@ -11,12 +11,12 @@ import {
 
 /**
  * ============================================================================
- * SCENE 1: ONLINE LEARNING 3D INTERACTION (Image 1 - myEdlinks Hero)
- * Every component springs in sequentially with continuous GIF-like floating,
- * waving, and pulsing "Accept" action.
+ * SCENE 1: TEAM DISCUSSIONS & COLLABORATION (Uploaded Image 1)
+ * Browser window enters, chat bubble & attachment card pop in, and three
+ * illustrated teammates animate with conversational gestures on a clean baseline.
  * ============================================================================
  */
-function SceneOnlineLearning() {
+function SceneVectorCollaboration() {
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -25,307 +25,268 @@ function SceneOnlineLearning() {
       transition={{ duration: 0.45 }}
       className="relative w-full h-full flex flex-col items-center justify-center px-6 py-8 select-none"
     >
-      {/* Headline matching reference */}
       <motion.div
-        initial={{ opacity: 0, y: -16 }}
+        initial={{ opacity: 0, y: -14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.1 }}
-        className="text-center max-w-[380px] mb-4 z-20"
+        transition={{ duration: 0.45, delay: 0.1 }}
+        className="text-center max-w-[390px] mb-3 z-20"
       >
-        <h2 className="text-[22px] sm:text-[25px] font-bold text-[#1E293B] leading-snug">
-          Make online collaboration easy for{' '}
-          <span className="text-[#F37A24]">your team</span> and{' '}
-          <span className="text-[#F37A24]">your projects</span>!
+        <span className="inline-block px-3 py-1 rounded-full bg-[#F3E8FF] text-[#6D28D9] text-[11px] font-semibold mb-2">
+          Team discussions
+        </span>
+        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug">
+          Share updates and files with{' '}
+          <span className="text-[#5B46D6]">your teammates</span>
         </h2>
       </motion.div>
 
-      {/* Main Isometric/3D Scene Canvas */}
-      <div className="relative w-full max-w-[460px] h-[360px] flex items-center justify-center">
-        {/* Soft Sky Blue Floor Blob */}
-        <motion.div
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 120, damping: 16, delay: 0.15 }}
-          className="absolute bottom-2 w-[380px] h-[120px] rounded-full bg-[#DCE9FA] blur-md"
-        />
+      <div className="relative w-full max-w-[480px] h-[340px] flex items-center justify-center">
+        <svg viewBox="0 0 480 320" className="w-full h-full overflow-visible">
+          <defs>
+            <filter id="softCardShadow" x="-10%" y="-10%" width="120%" height="130%">
+              <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#1E293B" floodOpacity="0.06" />
+            </filter>
+          </defs>
 
-        {/* Floating Pencil Card (Top Left) */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.3, x: -30, y: -20 }}
-          animate={{
-            opacity: 1,
-            scale: 1,
-            x: 0,
-            y: [0, -8, 0],
-          }}
-          transition={{
-            opacity: { duration: 0.4, delay: 0.35 },
-            scale: { type: 'spring', stiffness: 200, delay: 0.35 },
-            y: { duration: 3.2, repeat: Infinity, ease: 'easeInOut', delay: 0.6 },
-          }}
-          className="absolute top-4 left-4 sm:left-7 w-16 h-16 rounded-2xl bg-white shadow-[0_14px_30px_rgba(30,58,138,0.12)] flex items-center justify-center z-20 border border-white"
-        >
-          <svg viewBox="0 0 48 48" className="w-9 h-9">
-            <g transform="rotate(-45 24 24)">
-              <rect x="20" y="6" width="8" height="28" rx="2" fill="#F59E0B" />
-              <rect x="20" y="6" width="8" height="6" rx="1.5" fill="#EF4444" />
-              <polygon points="20,34 28,34 24,43" fill="#FDE68A" />
-              <polygon points="23,40 25,40 24,43" fill="#1E293B" />
-            </g>
-          </svg>
-        </motion.div>
-
-        {/* Wall Shelf + Potted Plant & Bottles (Background) */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.25 }}
-          className="absolute top-6 left-24 sm:left-28 flex flex-col items-center z-10"
-        >
-          <div className="flex items-end gap-2.5 px-2">
-            <div className="w-4 h-7 rounded-t-md bg-[#CBE1F6]" />
-            {/* Mini Plant */}
-            <div className="flex flex-col items-center">
-              <div className="flex -space-x-1">
-                <div className="w-2 h-6 bg-[#2F6D5D] rounded-full -rotate-12" />
-                <div className="w-2 h-7 bg-[#3B8773] rounded-full" />
-                <div className="w-2 h-6 bg-[#2F6D5D] rounded-full rotate-12" />
-              </div>
-              <div className="w-6 h-5 bg-[#9BBCE0] rounded-b-md" />
-            </div>
-            <div className="w-3.5 h-5 rounded-t-sm bg-[#DDEAF8]" />
-          </div>
-          <div className="w-28 h-2 bg-white rounded-full shadow-sm" />
-        </motion.div>
-
-        {/* Floating Red Bookmark Card (Top Right) */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.3, x: 30 }}
-          animate={{
-            opacity: 1,
-            scale: 1,
-            x: 0,
-            y: [0, -10, 0],
-          }}
-          transition={{
-            opacity: { duration: 0.4, delay: 0.5 },
-            scale: { type: 'spring', stiffness: 200, delay: 0.5 },
-            y: { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: 0.8 },
-          }}
-          className="absolute top-2 right-5 sm:right-9 w-16 h-16 rounded-2xl bg-white shadow-[0_14px_30px_rgba(30,58,138,0.12)] flex items-center justify-center z-30"
-        >
-          <svg viewBox="0 0 40 40" className="w-8 h-8">
+          {/* 1. Background Browser Window Frame */}
+          <motion.g
+            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 130, damping: 18, delay: 0.1 }}
+            filter="url(#softCardShadow)"
+          >
+            <rect
+              x="74"
+              y="18"
+              width="338"
+              height="214"
+              rx="14"
+              fill="#FFFFFF"
+              stroke="#B9BCDC"
+              strokeWidth="2.5"
+            />
+            {/* Browser Header Bar */}
             <path
-              d="M12 6H28V34L20 28L12 34V6Z"
-              fill="#E53935"
-              stroke="#C62828"
-              strokeWidth="1.5"
+              d="M74 32 C74 24.3 80.3 18 88 18 H398 C405.7 18 412 24.3 412 32 V44 H74 V32 Z"
+              fill="#F4F5FB"
+            />
+            <line x1="74" y1="44" x2="412" y2="44" stroke="#B9BCDC" strokeWidth="2.2" />
+            <circle cx="92" cy="31" r="3.5" fill="#9AA0CA" />
+            <circle cx="105" cy="31" r="3.5" fill="#9AA0CA" />
+            <circle cx="118" cy="31" r="3.5" fill="#9AA0CA" />
+            {/* Vertical Column Divider & Right Horizontal Divider */}
+            <line x1="274" y1="44" x2="274" y2="232" stroke="#C5C8E4" strokeWidth="2" />
+            <line x1="274" y1="106" x2="412" y2="106" stroke="#C5C8E4" strokeWidth="1.8" />
+          </motion.g>
+
+          {/* 2. Left Pane: Avatar + Speech Bubble */}
+          <motion.g
+            initial={{ opacity: 0, scale: 0.7 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 170, delay: 0.25 }}
+          >
+            <circle cx="116" cy="82" r="24" fill="#E3E6F8" />
+            <clipPath id="avatarClip1">
+              <circle cx="116" cy="82" r="24" />
+            </clipPath>
+            <g clipPath="url(#avatarClip1)">
+              <path d="M97 104 C99 90 133 90 135 104 V110 H97 Z" fill="#5B46D6" />
+              <path d="M103 74 C103 60 129 60 129 74 L131 92 H101 Z" fill="#231F42" />
+              <rect x="112" y="83" width="8" height="8" rx="4" fill="#FDBA8C" />
+              <rect x="107" y="67" width="18" height="20" rx="9" fill="#FDBA8C" />
+              <path d="M106 75 C110 66 122 66 126 75 C121 71 111 71 106 75 Z" fill="#231F42" />
+              <circle cx="113" cy="76" r="1.3" fill="#231F42" />
+              <circle cx="119" cy="76" r="1.3" fill="#231F42" />
+              <path d="M114 81 Q116 83 119 81" stroke="#231F42" strokeWidth="1.2" fill="none" strokeLinecap="round" />
+            </g>
+
+            {/* Speech Bubble */}
+            <path
+              d="M154 60 H248 C255 60 260 65 260 72 V94 C260 101 255 106 248 106 H168 L154 117 V60 Z"
+              fill="#FFFFFF"
+              stroke="#A3A7CF"
+              strokeWidth="2.2"
               strokeLinejoin="round"
             />
-          </svg>
-        </motion.div>
+            <line x1="170" y1="77" x2="236" y2="77" stroke="#B7BBE0" strokeWidth="4" strokeLinecap="round" />
+            <line x1="170" y1="89" x2="218" y2="89" stroke="#C9CCE8" strokeWidth="4" strokeLinecap="round" />
+          </motion.g>
 
-        {/* Giant Smartphone Portal (Right Center) */}
-        <motion.div
-          initial={{ opacity: 0, y: 50, scale: 0.9 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ type: 'spring', stiffness: 130, damping: 16, delay: 0.3 }}
-          className="relative ml-24 sm:ml-28 w-[185px] h-[290px] rounded-[28px] bg-gradient-to-b from-[#E5F0FC] to-[#CFE2F7] p-2.5 shadow-[0_22px_45px_rgba(29,78,216,0.16)] border-2 border-white z-10"
-        >
-          {/* Phone Inner Screen */}
-          <div className="w-full h-full rounded-[20px] bg-gradient-to-b from-[#F8FBFF] to-[#EBF3FC] flex flex-col items-center justify-between p-3 relative overflow-visible">
-            {/* Speaker Notch */}
-            <div className="w-12 h-1.5 rounded-full bg-[#CBD5E1]" />
-
-            {/* Lecturer Popping Out of Phone Screen */}
-            <motion.div
-              initial={{ scale: 0.6, opacity: 0, y: 20 }}
-              animate={{
-                scale: 1,
-                opacity: 1,
-                y: [0, -4, 0],
-              }}
-              transition={{
-                scale: { type: 'spring', stiffness: 180, delay: 0.55 },
-                opacity: { duration: 0.4, delay: 0.55 },
-                y: { duration: 2.8, repeat: Infinity, ease: 'easeInOut' },
-              }}
-              className="relative flex flex-col items-center -mt-2"
-            >
-              <svg viewBox="0 0 150 155" className="w-[145px] h-[145px] overflow-visible">
-                {/* Yellow Sweater Torso */}
-                <path
-                  d="M32 95 C32 76 118 76 118 95 L112 145 H38 L32 95 Z"
-                  fill="#F59E0B"
-                />
-                {/* Sleeve White Stripes */}
-                <rect x="33" y="106" width="16" height="3.5" rx="1.5" fill="white" />
-                <rect x="32" y="113" width="16" height="3.5" rx="1.5" fill="white" />
-                <rect x="101" y="106" width="16" height="3.5" rx="1.5" fill="white" />
-                <rect x="102" y="113" width="16" height="3.5" rx="1.5" fill="white" />
-
-                {/* Neck & Head */}
-                <rect x="67" y="58" width="16" height="20" rx="7" fill="#7C2D48" />
-                <rect x="55" y="20" width="40" height="44" rx="20" fill="#883352" />
-                {/* Curly Dark Hair */}
-                <path
-                  d="M53 36 C51 14 99 14 97 36 C91 27 59 27 53 36 Z"
-                  fill="#1E1B2E"
-                />
-                {/* Glasses */}
-                <circle cx="67" cy="41" r="6.5" stroke="#FDE047" strokeWidth="2" fill="none" />
-                <circle cx="83" cy="41" r="6.5" stroke="#FDE047" strokeWidth="2" fill="none" />
-                <line x1="73.5" y1="41" x2="76.5" y2="41" stroke="#FDE047" strokeWidth="2" />
-                {/* Smile */}
-                <path d="M70 52 Q75 56 80 52" stroke="white" strokeWidth="2" strokeLinecap="round" fill="none" />
-
-                {/* Blue Drink Cup with Straw & Flower */}
-                <g transform="translate(22, 48) rotate(-18)">
-                  <rect x="4" y="10" width="18" height="28" rx="4" fill="#3B82F6" />
-                  <line x1="13" y1="10" x2="17" y2="-4" stroke="#EF4444" strokeWidth="2.5" strokeLinecap="round" />
-                  <circle cx="7" cy="4" r="4" fill="#FACC15" />
-                </g>
-              </svg>
-            </motion.div>
-
-            {/* Floating 3D Teal "Accept" Button */}
-            <motion.div
-              initial={{ scale: 0, opacity: 0 }}
-              animate={{
-                scale: [1, 1.06, 1],
-                opacity: 1,
-              }}
-              transition={{
-                opacity: { duration: 0.35, delay: 0.7 },
-                scale: { duration: 2.2, repeat: Infinity, ease: 'easeInOut', delay: 0.8 },
-              }}
-              className="-ml-10 mb-4 px-7 py-2.5 rounded-xl bg-gradient-to-r from-[#26A69A] to-[#2BBBAD] text-white font-bold text-[16px] shadow-[0_12px_24px_rgba(38,166,154,0.38)] border border-white/40 cursor-pointer"
-            >
-              Accept
-            </motion.div>
-          </div>
-        </motion.div>
-
-        {/* Student Sitting in Pink Armchair (Left Foreground) */}
-        <motion.div
-          initial={{ opacity: 0, x: -45, y: 20 }}
-          animate={{ opacity: 1, x: 0, y: 0 }}
-          transition={{ type: 'spring', stiffness: 130, damping: 16, delay: 0.45 }}
-          className="absolute left-4 sm:left-8 bottom-5 z-20"
-        >
-          <svg viewBox="0 0 210 220" className="w-[195px] h-[205px] overflow-visible">
-            {/* Pink Armchair */}
-            <path
-              d="M22 86 C22 72 48 72 54 88 L66 154 H116 C126 154 130 168 122 176 H44 C30 176 22 162 22 146 V86 Z"
-              fill="#F3D6DF"
+          {/* 3. Left Pane: Paperclip Card & Right Pane Feed */}
+          <motion.g
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.38 }}
+          >
+            {/* Paperclip Attachment Card */}
+            <rect
+              x="116"
+              y="128"
+              width="128"
+              height="40"
+              rx="6"
+              fill="#FFFFFF"
+              stroke="#A3A7CF"
+              strokeWidth="2"
             />
             <path
-              d="M42 126 H92 C102 126 106 140 96 144 H42 V126 Z"
-              fill="#E7BECA"
+              d="M135 138 V154 A5.5 5.5 0 0 0 146 154 V140 A3.2 3.2 0 0 0 139.5 140 V152"
+              stroke="#9498C4"
+              strokeWidth="2.2"
+              fill="none"
+              strokeLinecap="round"
             />
-            {/* Chair Wooden Legs */}
-            <line x1="46" y1="176" x2="40" y2="206" stroke="#8D5B4C" strokeWidth="5" strokeLinecap="round" />
-            <line x1="112" y1="176" x2="118" y2="206" stroke="#8D5B4C" strokeWidth="5" strokeLinecap="round" />
+            <line x1="160" y1="143" x2="226" y2="143" stroke="#B7BBE0" strokeWidth="4" strokeLinecap="round" />
+            <line x1="160" y1="154" x2="206" y2="154" stroke="#CFD2EB" strokeWidth="4" strokeLinecap="round" />
 
-            {/* Student Legs & Shoes */}
+            {/* Subtle Skeleton Lines Below Card */}
+            <line x1="116" y1="184" x2="188" y2="184" stroke="#DCE0F3" strokeWidth="4" strokeLinecap="round" />
+            <line x1="116" y1="196" x2="174" y2="196" stroke="#E5E8F7" strokeWidth="4" strokeLinecap="round" />
+
+            {/* Right Pane Top: Purple Message Badge + Skeletons */}
+            <rect x="289" y="60" width="30" height="25" rx="6" fill="#5B46D6" />
+            <polygon points="296,85 304,85 296,92" fill="#5B46D6" />
+            <line x1="296" y1="69" x2="312" y2="69" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+            <line x1="296" y1="76" x2="308" y2="76" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+
+            <line x1="330" y1="64" x2="394" y2="64" stroke="#CED1EC" strokeWidth="3.8" strokeLinecap="round" />
+            <line x1="330" y1="75" x2="382" y2="75" stroke="#D9DCF2" strokeWidth="3.8" strokeLinecap="round" />
+            <line x1="330" y1="86" x2="366" y2="86" stroke="#E4E6F6" strokeWidth="3.8" strokeLinecap="round" />
+
+            {/* Right Pane Middle: Avatar + Lines */}
+            <circle cx="304" cy="132" r="15" fill="#E3E6F8" />
+            <path d="M294 143 C296 137 312 137 314 143" fill="#5B46D6" />
+            <circle cx="304" cy="130" r="6" fill="#FDBA8C" />
+            <path d="M297 130 C297 121 311 121 311 130 Z" fill="#231F42" />
+            <line x1="328" y1="124" x2="394" y2="124" stroke="#CED1EC" strokeWidth="3.8" strokeLinecap="round" />
+            <line x1="328" y1="135" x2="380" y2="135" stroke="#D9DCF2" strokeWidth="3.8" strokeLinecap="round" />
+            <line x1="328" y1="146" x2="364" y2="146" stroke="#E4E6F6" strokeWidth="3.8" strokeLinecap="round" />
+
+            {/* Right Pane Bottom Card */}
+            <rect x="289" y="164" width="108" height="30" rx="6" fill="#EAECF9" />
+            <line x1="300" y1="175" x2="378" y2="175" stroke="#FFFFFF" strokeWidth="3.8" strokeLinecap="round" />
+            <line x1="300" y1="184" x2="362" y2="184" stroke="#FFFFFF" strokeWidth="3.8" strokeLinecap="round" />
+          </motion.g>
+
+          {/* 4. Left Character (Orange Sweater Pointing) */}
+          <motion.g
+            initial={{ opacity: 0, x: -28 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ type: 'spring', stiffness: 130, damping: 16, delay: 0.48 }}
+          >
+            {/* Orange Sweater Torso */}
             <path
-              d="M78 144 H128 L156 196 H142 L118 158 H78 V144 Z"
-              fill="#1E3A8A"
+              d="M16 294 C14 234 30 198 62 194 H92 C120 198 134 228 138 294 H16 Z"
+              fill="#FF9824"
             />
-            <ellipse cx="156" cy="198" rx="12" ry="5" fill="#1E293B" />
-
-            {/* Student Blue Shirt Torso */}
             <path
-              d="M64 88 C64 76 96 76 98 90 L104 144 H68 L64 88 Z"
-              fill="#2563EB"
+              d="M36 294 C42 264 60 248 92 252 L116 294 Z"
+              fill="#F08312"
+              fillOpacity="0.35"
             />
-            {/* Magenta Sleeve Accent */}
-            <path d="M74 88 L98 98 L92 114 L70 104 Z" fill="#DB2777" />
-
-            {/* Student Head & Hair */}
-            <rect x="76" y="64" width="12" height="16" rx="5" fill="#FDBA8C" />
-            <circle cx="84" cy="52" r="16" fill="#FDBA8C" />
+            {/* Neck & Head */}
+            <rect x="64" y="172" width="22" height="26" rx="10" fill="#A66642" />
+            <rect x="54" y="128" width="44" height="52" rx="22" fill="#BA7751" />
+            {/* Curly Hair */}
             <path
-              d="M68 50 C66 32 96 28 102 42 C94 42 84 44 76 54 Z"
-              fill="#7F1D1D"
+              d="M46 154 C40 132 56 114 78 116 C98 118 106 134 98 144 C82 138 64 140 46 154 Z"
+              fill="#231F42"
             />
+            <circle cx="52" cy="134" r="9" fill="#231F42" />
+            <circle cx="64" cy="122" r="10" fill="#231F42" />
+            <circle cx="80" cy="122" r="10" fill="#231F42" />
+            {/* Ear */}
+            <circle cx="53" cy="156" r="6" fill="#BA7751" />
+            {/* Eyes & Smile */}
+            <circle cx="78" cy="150" r="2.2" fill="#231F42" />
+            <circle cx="90" cy="150" r="2.2" fill="#231F42" />
+            <path d="M80 163 Q85 168 90 162" stroke="#231F42" strokeWidth="2.2" fill="none" strokeLinecap="round" />
 
-            {/* Arm Holding Document & Pointing to Accept */}
+            {/* Animated Pointing Arm & Hand */}
             <motion.g
-              animate={{ rotate: [0, -3, 0] }}
+              animate={{ rotate: [0, -4, 0] }}
               transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-              style={{ transformOrigin: '88px 104px' }}
+              style={{ transformOrigin: '104px 256px' }}
             >
               <path
-                d="M86 102 L124 116 L154 128"
-                stroke="#FDBA8C"
-                strokeWidth="9"
-                strokeLinecap="round"
-                fill="none"
+                d="M92 258 L138 222 L158 202 C162 198 167 202 163 207 L146 226 L154 234 L134 260 Z"
+                fill="#BA7751"
               />
-              {/* Floating Document Sheet */}
-              <rect
-                x="112"
-                y="84"
-                width="34"
-                height="24"
-                rx="3"
-                transform="rotate(-10 112 84)"
-                fill="white"
-                stroke="#CBD5E1"
-                strokeWidth="1.5"
-              />
-              <line x1="118" y1="91" x2="138" y2="88" stroke="#64748B" strokeWidth="2" />
-              <line x1="119" y1="97" x2="134" y2="95" stroke="#94A3B8" strokeWidth="2" />
             </motion.g>
-          </svg>
-        </motion.div>
+          </motion.g>
 
-        {/* Floating Folder Card (Bottom Left) */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.4, y: 20 }}
-          animate={{
-            opacity: 1,
-            scale: 1,
-            y: [0, -6, 0],
-          }}
-          transition={{
-            opacity: { duration: 0.4, delay: 0.65 },
-            scale: { type: 'spring', stiffness: 200, delay: 0.65 },
-            y: { duration: 3, repeat: Infinity, ease: 'easeInOut', delay: 1 },
-          }}
-          className="absolute bottom-4 left-6 sm:left-10 w-16 h-16 rounded-2xl bg-white shadow-[0_14px_30px_rgba(30,58,138,0.12)] flex items-center justify-center z-30"
-        >
-          <svg viewBox="0 0 44 44" className="w-9 h-9">
-            <path d="M6 12H18L22 16H38V34H6V12Z" fill="#2E7D32" />
-            <rect x="9" y="18" width="26" height="4" rx="1" fill="#FBBF24" />
-            <rect x="7" y="21" width="30" height="13" rx="2" fill="#4CAF50" />
-          </svg>
-        </motion.div>
+          {/* 5. Center Character (Woman in Purple Shirt with Laptop) */}
+          <motion.g
+            initial={{ opacity: 0, y: 26 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 130, damping: 16, delay: 0.6 }}
+          >
+            {/* Dark Hair Back */}
+            <path
+              d="M206 164 C206 128 270 128 274 166 L282 204 C262 212 214 212 200 202 Z"
+              fill="#231F42"
+            />
+            {/* Purple Shirt */}
+            <path
+              d="M176 294 C178 232 198 204 238 204 C278 204 298 232 304 294 H176 Z"
+              fill="#5B46D6"
+            />
+            {/* Neck & Face */}
+            <rect x="228" y="182" width="18" height="24" rx="8" fill="#F2AE7E" />
+            <rect x="218" y="142" width="40" height="48" rx="20" fill="#FDBA8C" />
+            <path d="M216 160 C224 144 250 144 260 162 C250 154 228 154 216 160 Z" fill="#231F42" />
+            <circle cx="228" cy="162" r="2.2" fill="#231F42" />
+            <circle cx="242" cy="162" r="2.2" fill="#231F42" />
+            <path d="M230 174 Q235 179 241 174" stroke="#231F42" strokeWidth="2.2" fill="none" strokeLinecap="round" />
 
-        {/* Tulip Flower Pot (Bottom Right) */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.5, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 160, delay: 0.75 }}
-          className="absolute bottom-2 right-6 sm:right-10 z-20"
-        >
-          <svg viewBox="0 0 80 110" className="w-[74px] h-[102px]">
-            {/* Stems & Leaves */}
-            <path d="M40 65 L26 28 M40 65 L40 20 M40 65 L54 26 M40 65 L32 38 M40 65 L48 36" stroke="#2E7D32" strokeWidth="3" strokeLinecap="round" />
-            <path d="M35 65 C20 52 18 38 28 45" fill="#43A047" />
-            <path d="M45 65 C60 52 62 38 52 45" fill="#43A047" />
-            {/* Colorful Tulips */}
-            <ellipse cx="26" cy="24" rx="5" ry="7" fill="#EF4444" />
-            <ellipse cx="40" cy="17" rx="5.5" ry="7.5" fill="#FACC15" />
-            <ellipse cx="54" cy="23" rx="5" ry="7" fill="#F97316" />
-            <ellipse cx="32" cy="34" rx="4.5" ry="6.5" fill="#EC4899" />
-            <ellipse cx="48" cy="33" rx="4.5" ry="6.5" fill="#FDE047" />
-            {/* Blue Ribbed Planter Pot */}
-            <path d="M22 65 H58 L53 104 H27 L22 65 Z" fill="#5B9BD5" />
-            <rect x="20" y="61" width="40" height="6" rx="2" fill="#4A89C7" />
-          </svg>
-        </motion.div>
+            {/* Purple Laptop */}
+            <polygon points="156,244 268,244 278,292 166,292" fill="#4C38BD" />
+            <circle cx="217" cy="268" r="6" fill="#8B7AE8" />
+            <rect x="166" y="289" width="122" height="5" rx="2.5" fill="#2E2278" />
+          </motion.g>
+
+          {/* 6. Right Character (Woman in Mustard-Yellow Cardigan Holding Paper) */}
+          <motion.g
+            initial={{ opacity: 0, x: 28 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ type: 'spring', stiffness: 130, damping: 16, delay: 0.72 }}
+          >
+            {/* Top Bun & Dark Hair */}
+            <circle cx="422" cy="110" r="16" fill="#231F42" />
+            <path d="M368 132 C370 102 418 102 420 136 L416 160 H370 Z" fill="#231F42" />
+            {/* Dark Skirt / Trousers Base */}
+            <rect x="356" y="262" width="84" height="32" fill="#231F42" />
+            {/* Yellow Cardigan */}
+            <path
+              d="M344 264 C348 202 368 172 398 172 C434 172 454 204 458 264 H344 Z"
+              fill="#FBC02D"
+            />
+            {/* Neck & Face */}
+            <rect x="378" y="158" width="18" height="20" rx="8" fill="#F2AE7E" />
+            <rect x="368" y="120" width="38" height="46" rx="19" fill="#FDBA8C" />
+            <circle cx="376" cy="140" r="2.2" fill="#231F42" />
+            <circle cx="388" cy="140" r="2.2" fill="#231F42" />
+            <path d="M377 152 Q382 157 387 152" stroke="#231F42" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+
+            {/* White Document Sheet */}
+            <polygon points="346,224 394,224 406,270 358,270" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1" />
+
+            {/* Left Expressive Gesture Hand */}
+            <motion.g
+              animate={{ rotate: [0, 5, 0] }}
+              transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+              style={{ transformOrigin: '346px 230px' }}
+            >
+              <path
+                d="M346 232 L316 212 L304 198 C301 194 306 190 310 194 L324 206 L350 218 Z"
+                fill="#FDBA8C"
+              />
+            </motion.g>
+          </motion.g>
+
+          {/* Ground Baseline */}
+          <line x1="12" y1="294" x2="468" y2="294" stroke="#231F42" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
       </div>
     </motion.div>
   );
@@ -333,12 +294,14 @@ function SceneOnlineLearning() {
 
 /**
  * ============================================================================
- * SCENE 2: ISOMETRIC KANBAN BOARD & LIVE SYNC CARD (Image 2)
- * Isometric board enters, columns populate with To Do / In Progress / Done
- * cards, and the purple sync card loops across columns with motion trails.
+ * SCENE 2: ISOMETRIC KANBAN BOARD & LIVE SYNC CARD (Uploaded Image 2)
+ * True 30-degree isometric matrix(0.866, -0.5, 0.866, 0.5, 58, 192) keeps
+ * To Do, In Progress, Done columns and cards aligned on the tablet surface.
  * ============================================================================
  */
 function SceneIsometricKanban() {
+  const isoMatrix = 'matrix(0.866, -0.5, 0.866, 0.5, 58, 192)';
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -354,7 +317,7 @@ function SceneIsometricKanban() {
         className="text-center max-w-[380px] mb-2 z-20"
       >
         <span className="inline-block px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-semibold mb-2">
-          Project workflow
+          Task workflow
         </span>
         <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug">
           Track work from <span className="text-[#5B54E8]">To Do</span> to{' '}
@@ -362,11 +325,8 @@ function SceneIsometricKanban() {
         </h2>
       </motion.div>
 
-      <div className="relative w-full max-w-[470px] h-[350px] flex items-center justify-center">
-        <svg
-          viewBox="0 0 500 380"
-          className="w-full h-full overflow-visible drop-shadow-[0_24px_38px_rgba(91,84,232,0.16)]"
-        >
+      <div className="relative w-full max-w-[480px] h-[340px] flex items-center justify-center">
+        <svg viewBox="0 0 500 340" className="w-full h-full overflow-visible">
           <defs>
             <linearGradient id="boardEdge" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#7C75F5" />
@@ -376,207 +336,177 @@ function SceneIsometricKanban() {
               <stop offset="0%" stopColor="#6C64F7" />
               <stop offset="100%" stopColor="#4F46E5" />
             </linearGradient>
+            <filter id="kanbanShadow" x="-15%" y="-15%" width="130%" height="140%">
+              <feDropShadow dx="0" dy="14" stdDeviation="12" floodColor="#4F46E5" floodOpacity="0.16" />
+            </filter>
+            <filter id="floatCardShadow" x="-25%" y="-25%" width="150%" height="170%">
+              <feDropShadow dx="0" dy="10" stdDeviation="7" floodColor="#4F46E5" floodOpacity="0.28" />
+            </filter>
           </defs>
 
-          {/* 1. Isometric Tablet Base */}
+          {/* 1. Isometric Tablet Base & Columns in Exact Isometric Space */}
           <motion.g
-            initial={{ opacity: 0, y: 35, scale: 0.92 }}
+            initial={{ opacity: 0, y: 24, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 120, damping: 16, delay: 0.15 }}
+            transition={{ type: 'spring', stiffness: 120, damping: 16, delay: 0.12 }}
           >
-            {/* Bottom Purple Rim */}
-            <path
-              d="M42 196 L288 64 C298 59 310 59 320 64 L466 146 C476 152 476 164 466 170 L220 302 C210 307 198 307 188 302 L42 220 C32 214 32 202 42 196 Z"
-              fill="url(#boardEdge)"
-            />
+            {/* Bottom Purple Rim (shifted +9px Y) */}
+            <g transform="matrix(0.866, -0.5, 0.866, 0.5, 58, 201)" filter="url(#kanbanShadow)">
+              <rect x="-16" y="-16" width="312" height="212" rx="18" fill="url(#boardEdge)" />
+            </g>
+
             {/* Top White/Slate Board Surface */}
-            <path
-              d="M42 188 L288 56 C298 51 310 51 320 56 L466 138 C476 144 476 156 466 162 L220 294 C210 299 198 299 188 294 L42 212 C32 206 32 194 42 188 Z"
-              fill="#F8FAFC"
-              stroke="#E2E8F0"
-              strokeWidth="2"
-            />
-          </motion.g>
-
-          {/* 2. Isometric Projected Kanban Columns */}
-          <g transform="translate(298, 66) rotate(29.5) skewX(-31)">
-            {/* Column 1: To Do */}
-            <motion.g
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.35 }}
-            >
+            <g transform={isoMatrix}>
               <rect
-                x="-195"
-                y="14"
-                width="82"
-                height="168"
-                rx="10"
-                fill="#F1F5F9"
-                stroke="#CBD5E1"
-                strokeWidth="1.5"
+                x="-16"
+                y="-16"
+                width="312"
+                height="212"
+                rx="18"
+                fill="#F8FAFC"
+                stroke="#E2E8F0"
+                strokeWidth="2"
               />
-              <text x="-183" y="32" fill="#334155" fontSize="11" fontWeight="700">
-                To Do
-              </text>
 
-              {/* Card 1 */}
-              <g transform="translate(-187, 42)">
-                <rect width="66" height="32" rx="6" fill="white" stroke="#CBD5E1" strokeWidth="1.2" />
-                <rect x="8" y="8" width="12" height="14" rx="2" stroke="#6366F1" strokeWidth="1.2" fill="none" />
-                <line x1="25" y1="12" x2="56" y2="12" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="25" y1="19" x2="46" y2="19" stroke="#E2E8F0" strokeWidth="2.5" strokeLinecap="round" />
-              </g>
-
-              {/* Card 2 (Highlighted Purple Checked Card) */}
+              {/* Column 1: To Do (u: 0..86) */}
               <motion.g
-                initial={{ scale: 0.8, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: 'spring', delay: 0.5 }}
-                transform="translate(-187, 81)"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.35, delay: 0.25 }}
               >
-                <rect width="66" height="32" rx="6" fill="url(#purpleCard)" />
-                <rect x="8" y="8" width="12" height="14" rx="2" stroke="white" strokeWidth="1.3" fill="none" />
-                <path d="M11 15 L13.5 17.5 L18 12.5" stroke="white" strokeWidth="1.4" fill="none" />
-                <line x1="25" y1="12" x2="56" y2="12" stroke="white" strokeOpacity="0.85" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="25" y1="19" x2="46" y2="19" stroke="white" strokeOpacity="0.55" strokeWidth="2.5" strokeLinecap="round" />
+                <rect x="0" y="0" width="86" height="180" rx="10" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1.4" />
+                <text x="10" y="20" fill="#334155" fontSize="11.5" fontWeight="700">To Do</text>
+
+                {/* Card 1 */}
+                <g transform="translate(8, 30)">
+                  <rect width="70" height="36" rx="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.2" />
+                  <rect x="8" y="10" width="12" height="15" rx="2" stroke="#6366F1" strokeWidth="1.2" fill="none" />
+                  <line x1="26" y1="14" x2="60" y2="14" stroke="#CBD5E1" strokeWidth="2.8" strokeLinecap="round" />
+                  <line x1="26" y1="22" x2="48" y2="22" stroke="#E2E8F0" strokeWidth="2.8" strokeLinecap="round" />
+                </g>
+
+                {/* Card 2 (Highlighted Purple Checked Card) */}
+                <g transform="translate(8, 74)">
+                  <rect width="70" height="36" rx="6" fill="url(#purpleCard)" />
+                  <rect x="8" y="10" width="12" height="15" rx="2" stroke="#FFFFFF" strokeWidth="1.3" fill="none" />
+                  <path d="M11 17.5 L13.5 20 L18 15" stroke="#FFFFFF" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+                  <line x1="26" y1="14" x2="60" y2="14" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="2.8" strokeLinecap="round" />
+                  <line x1="26" y1="22" x2="48" y2="22" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="2.8" strokeLinecap="round" />
+                </g>
+
+                {/* Card 3 */}
+                <g transform="translate(8, 118)">
+                  <rect width="70" height="36" rx="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.2" />
+                  <circle cx="14" cy="18" r="6.5" stroke="#94A3B8" strokeWidth="1.2" fill="none" />
+                  <path d="M14 14.5 V18 L16.5 19.5" stroke="#94A3B8" strokeWidth="1.2" fill="none" strokeLinecap="round" />
+                  <line x1="26" y1="14" x2="58" y2="14" stroke="#CBD5E1" strokeWidth="2.8" strokeLinecap="round" />
+                  <line x1="26" y1="22" x2="44" y2="22" stroke="#E2E8F0" strokeWidth="2.8" strokeLinecap="round" />
+                </g>
               </motion.g>
 
-              {/* Card 3 */}
-              <g transform="translate(-187, 120)">
-                <rect width="66" height="32" rx="6" fill="white" stroke="#CBD5E1" strokeWidth="1.2" />
-                <circle cx="14" cy="16" r="6" stroke="#94A3B8" strokeWidth="1.2" fill="none" />
-                <line x1="25" y1="12" x2="54" y2="12" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="25" y1="19" x2="42" y2="19" stroke="#E2E8F0" strokeWidth="2.5" strokeLinecap="round" />
-              </g>
-            </motion.g>
+              {/* Column 2: In Progress (u: 97..183) */}
+              <motion.g
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.35, delay: 0.38 }}
+              >
+                <rect x="97" y="0" width="86" height="180" rx="10" fill="#F1F5F9" stroke="#6366F1" strokeWidth="1.4" />
+                <text x="107" y="20" fill="#334155" fontSize="11.5" fontWeight="700">In Progress</text>
 
-            {/* Column 2: In Progress */}
-            <motion.g
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.5 }}
-            >
+                {/* Top Card */}
+                <g transform="translate(105, 30)">
+                  <rect width="70" height="36" rx="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.2" />
+                  <rect x="8" y="10" width="12" height="15" rx="2" stroke="#6366F1" strokeWidth="1.2" fill="none" />
+                  <line x1="26" y1="14" x2="60" y2="14" stroke="#CBD5E1" strokeWidth="2.8" strokeLinecap="round" />
+                  <line x1="26" y1="22" x2="46" y2="22" stroke="#E2E8F0" strokeWidth="2.8" strokeLinecap="round" />
+                </g>
+
+                {/* Target Slot Card */}
+                <g transform="translate(105, 114)">
+                  <rect width="70" height="36" rx="6" fill="#FFFFFF" stroke="#818CF8" strokeWidth="1.3" />
+                  <rect x="8" y="10" width="12" height="15" rx="2" stroke="#6366F1" strokeWidth="1.2" fill="none" />
+                  <line x1="26" y1="14" x2="58" y2="14" stroke="#CBD5E1" strokeWidth="2.8" strokeLinecap="round" />
+                  <line x1="26" y1="22" x2="44" y2="22" stroke="#E2E8F0" strokeWidth="2.8" strokeLinecap="round" />
+                </g>
+              </motion.g>
+
+              {/* Column 3: Done (u: 194..280) */}
+              <motion.g
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.35, delay: 0.5 }}
+              >
+                <rect x="194" y="0" width="86" height="180" rx="10" fill="#F1F5F9" stroke="#6366F1" strokeWidth="1.4" />
+                <text x="204" y="20" fill="#334155" fontSize="11.5" fontWeight="700">Done</text>
+
+                <g transform="translate(202, 30)">
+                  <rect width="70" height="36" rx="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.2" />
+                  <rect x="8" y="10" width="12" height="15" rx="2" stroke="#94A3B8" strokeWidth="1.2" fill="none" />
+                  <line x1="26" y1="14" x2="60" y2="14" stroke="#CBD5E1" strokeWidth="2.8" strokeLinecap="round" />
+                  <line x1="26" y1="22" x2="46" y2="22" stroke="#E2E8F0" strokeWidth="2.8" strokeLinecap="round" />
+                </g>
+
+                <g transform="translate(202, 74)">
+                  <rect width="70" height="36" rx="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.2" />
+                  <line x1="12" y1="14" x2="58" y2="14" stroke="#CBD5E1" strokeWidth="2.8" strokeLinecap="round" />
+                  <line x1="12" y1="22" x2="44" y2="22" stroke="#E2E8F0" strokeWidth="2.8" strokeLinecap="round" />
+                </g>
+              </motion.g>
+            </g>
+          </motion.g>
+
+          {/* 2. Levitating Purple Sync Card Hovering Above In Progress -> Done */}
+          <motion.g
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: [0, -7, 0] }}
+            transition={{
+              opacity: { duration: 0.4, delay: 0.65 },
+              y: { duration: 2.8, repeat: Infinity, ease: 'easeInOut' },
+            }}
+          >
+            {/* Motion Trail Arcs Rising From In Progress Slot */}
+            <path
+              d="M254 180 C252 152 260 134 276 122"
+              stroke="#6366F1"
+              strokeOpacity="0.35"
+              strokeWidth="3"
+              fill="none"
+              strokeLinecap="round"
+            />
+            <path
+              d="M312 158 C314 134 320 120 330 110"
+              stroke="#6366F1"
+              strokeOpacity="0.3"
+              strokeWidth="2.5"
+              fill="none"
+              strokeLinecap="round"
+            />
+
+            {/* Floating Isometric Purple Card */}
+            <g transform="matrix(0.866, -0.5, 0.866, 0.5, 58, 134)" filter="url(#floatCardShadow)">
               <rect
-                x="-102"
-                y="14"
-                width="82"
-                height="168"
-                rx="10"
-                fill="#F1F5F9"
-                stroke="#6366F1"
-                strokeWidth="1.4"
-              />
-              <text x="-90" y="32" fill="#334155" fontSize="11" fontWeight="700">
-                In Progress
-              </text>
-
-              {/* Top Card */}
-              <g transform="translate(-94, 42)">
-                <rect width="66" height="32" rx="6" fill="white" stroke="#CBD5E1" strokeWidth="1.2" />
-                <rect x="8" y="8" width="12" height="14" rx="2" stroke="#6366F1" strokeWidth="1.2" fill="none" />
-                <line x1="25" y1="12" x2="56" y2="12" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="25" y1="19" x2="44" y2="19" stroke="#E2E8F0" strokeWidth="2.5" strokeLinecap="round" />
-              </g>
-
-              {/* Bottom Slot Card */}
-              <g transform="translate(-94, 114)">
-                <rect width="66" height="32" rx="6" fill="white" stroke="#818CF8" strokeWidth="1.3" />
-                <rect x="8" y="8" width="12" height="14" rx="2" stroke="#6366F1" strokeWidth="1.2" fill="none" />
-                <line x1="25" y1="12" x2="54" y2="12" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="25" y1="19" x2="42" y2="19" stroke="#E2E8F0" strokeWidth="2.5" strokeLinecap="round" />
-              </g>
-            </motion.g>
-
-            {/* Column 3: Done */}
-            <motion.g
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.65 }}
-            >
-              <rect
-                x="-9"
-                y="14"
-                width="82"
-                height="168"
-                rx="10"
-                fill="#F1F5F9"
-                stroke="#6366F1"
-                strokeWidth="1.4"
-              />
-              <text x="3" y="32" fill="#334155" fontSize="11" fontWeight="700">
-                Done
-              </text>
-
-              <g transform="translate(-1, 42)">
-                <rect width="66" height="32" rx="6" fill="white" stroke="#CBD5E1" strokeWidth="1.2" />
-                <rect x="8" y="8" width="12" height="14" rx="2" stroke="#94A3B8" strokeWidth="1.2" fill="none" />
-                <line x1="25" y1="12" x2="56" y2="12" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="25" y1="19" x2="44" y2="19" stroke="#E2E8F0" strokeWidth="2.5" strokeLinecap="round" />
-              </g>
-
-              <g transform="translate(-1, 81)">
-                <rect width="66" height="32" rx="6" fill="white" stroke="#CBD5E1" strokeWidth="1.2" />
-                <line x1="12" y1="12" x2="54" y2="12" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="12" y1="19" x2="42" y2="19" stroke="#E2E8F0" strokeWidth="2.5" strokeLinecap="round" />
-              </g>
-            </motion.g>
-
-            {/* 3. Levitating Purple Sync Card Moving Between In Progress & Done */}
-            <motion.g
-              initial={{ opacity: 0, scale: 0.5 }}
-              animate={{
-                opacity: 1,
-                scale: 1,
-                x: [-78, -28, -78],
-                y: [68, 56, 68],
-              }}
-              transition={{
-                opacity: { duration: 0.4, delay: 0.8 },
-                scale: { type: 'spring', delay: 0.8 },
-                x: { duration: 3.2, repeat: Infinity, ease: 'easeInOut' },
-                y: { duration: 3.2, repeat: Infinity, ease: 'easeInOut' },
-              }}
-            >
-              {/* Motion Trail Arcs */}
-              <path
-                d="M-6 24 C-14 42 -12 58 -2 68"
-                stroke="#6366F1"
-                strokeOpacity="0.35"
-                strokeWidth="2.5"
-                fill="none"
-                strokeLinecap="round"
-              />
-              <path
-                d="M52 24 C60 42 58 58 48 68"
-                stroke="#6366F1"
-                strokeOpacity="0.35"
-                strokeWidth="2.5"
-                fill="none"
-                strokeLinecap="round"
-              />
-              {/* Floating Purple Card */}
-              <rect
-                width="68"
-                height="34"
-                rx="7"
+                x="150"
+                y="62"
+                width="74"
+                height="40"
+                rx="8"
                 fill="url(#purpleCard)"
-                stroke="white"
-                strokeWidth="1.2"
+                stroke="#FFFFFF"
+                strokeWidth="1.4"
               />
-              {/* Refresh / Sync Icon */}
-              <g transform="translate(34, 17)">
+              {/* Sync / Refresh Icon */}
+              <g transform="translate(187, 82)">
                 <path
-                  d="M-6 0 A6 6 0 1 1 4 4.5"
-                  stroke="white"
-                  strokeWidth="2"
+                  d="M-7 0 A7 7 0 1 1 5 5.5"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.2"
                   strokeLinecap="round"
                   fill="none"
                 />
-                <polygon points="-9,-1 -3,-1 -6,4" fill="white" />
+                <polygon points="-10.5,-1 -3.5,-1 -7,4.5" fill="#FFFFFF" />
               </g>
-            </motion.g>
-          </g>
+            </g>
+          </motion.g>
         </svg>
       </div>
     </motion.div>
@@ -585,18 +515,18 @@ function SceneIsometricKanban() {
 
 /**
  * ============================================================================
- * SCENE 3: 3D TEAM COLLABORATION & 5 HOLOGRAPHIC SCREENS (Image 3)
- * Central collaboration desk appears, 3 team members type, data cables connect
- * outward, and the 5 glowing blue holographic UI panels rise sequentially.
+ * SCENE 3: 3D TEAM WORKSPACE & 5 HOLOGRAPHIC SCREENS (Uploaded Image 3)
+ * Central collaboration desk, 3 teammates, floor data cables connecting
+ * directly to the base of all 5 glowing blue holographic UI panels.
  * ============================================================================
  */
 function SceneTeamHolograms() {
   const panels = [
-    { x: 26, y: 82, w: 66, h: 112, skewY: -22, delay: 0.45 },
-    { x: 108, y: 38, w: 72, h: 116, skewY: -18, delay: 0.58 },
-    { x: 204, y: 18, w: 84, h: 108, skewY: 0, delay: 0.7 },
-    { x: 306, y: 34, w: 74, h: 118, skewY: 18, delay: 0.82 },
-    { x: 394, y: 80, w: 68, h: 114, skewY: 22, delay: 0.94 },
+    { x: 42, y: 86, w: 62, h: 108, skewY: -22, delay: 0.35, variant: 'doc' },
+    { x: 118, y: 42, w: 68, h: 112, skewY: -16, delay: 0.45, variant: 'grid' },
+    { x: 208, y: 18, w: 84, h: 104, skewY: 0, delay: 0.55, variant: 'list' },
+    { x: 308, y: 38, w: 70, h: 112, skewY: 16, delay: 0.65, variant: 'radar' },
+    { x: 394, y: 86, w: 62, h: 108, skewY: 22, delay: 0.75, variant: 'feed' },
   ];
 
   return (
@@ -614,7 +544,7 @@ function SceneTeamHolograms() {
         className="text-center max-w-[390px] mb-2 z-20"
       >
         <span className="inline-block px-3 py-1 rounded-full bg-[#EFF6FF] text-[#2563EB] text-[11px] font-semibold mb-2">
-          Team collaboration
+          Team workspace
         </span>
         <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug">
           Bring <span className="text-[#2563EB]">your work tools</span>{' '}
@@ -622,48 +552,52 @@ function SceneTeamHolograms() {
         </h2>
       </motion.div>
 
-      <div className="relative w-full max-w-[490px] h-[360px] flex items-center justify-center">
-        <svg viewBox="0 0 500 370" className="w-full h-full overflow-visible">
+      <div className="relative w-full max-w-[490px] h-[350px] flex items-center justify-center">
+        <svg viewBox="0 0 500 350" className="w-full h-full overflow-visible">
           <defs>
             <linearGradient id="holoBlue" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#3B5BFD" />
-              <stop offset="100%" stopColor="#6BA5FF" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#6BA5FF" stopOpacity="0.92" />
             </linearGradient>
+            <filter id="holoShadow" x="-15%" y="-15%" width="130%" height="140%">
+              <feDropShadow dx="0" dy="10" stdDeviation="8" floodColor="#2563EB" floodOpacity="0.2" />
+            </filter>
           </defs>
 
-          {/* 1. Data Connection Lines Radiating From Center Table */}
+          {/* 1. Data Connection Cables on Floor Plane Meeting Each Panel Base */}
           <motion.g
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.5, delay: 0.35 }}
-            stroke="#5B8DF9"
+            transition={{ duration: 0.5, delay: 0.25 }}
+            stroke="#4F7DF3"
             strokeWidth="2.5"
             fill="none"
+            strokeLinecap="round"
           >
-            <path d="M180 245 L62 222" />
-            <path d="M195 225 L144 176" />
-            <path d="M248 205 L248 135" />
-            <path d="M295 225 L344 174" />
-            <path d="M325 245 L426 222" />
+            <path d="M188 238 L73 190" />
+            <path d="M206 220 L152 152" />
+            <path d="M250 202 L250 130" />
+            <path d="M294 220 L343 152" />
+            <path d="M314 238 L425 190" />
           </motion.g>
 
-          {/* Animated Data Pulses Traveling Along Lines */}
+          {/* Animated Data Pulses Traveling Outward */}
           <motion.circle
-            r="4"
+            r="3.5"
             fill="#2563EB"
-            animate={{ cx: [248, 62], cy: [240, 222], opacity: [1, 0] }}
+            animate={{ cx: [188, 73], cy: [238, 190], opacity: [1, 0] }}
             transition={{ duration: 1.8, repeat: Infinity, ease: 'easeOut' }}
           />
           <motion.circle
-            r="4"
+            r="3.5"
             fill="#2563EB"
-            animate={{ cx: [248, 426], cy: [240, 222], opacity: [1, 0] }}
+            animate={{ cx: [250, 250], cy: [202, 130], opacity: [1, 0] }}
             transition={{ duration: 1.8, repeat: Infinity, ease: 'easeOut', delay: 0.6 }}
           />
           <motion.circle
-            r="4"
+            r="3.5"
             fill="#2563EB"
-            animate={{ cx: [248, 248], cy: [215, 135], opacity: [1, 0] }}
+            animate={{ cx: [314, 425], cy: [238, 190], opacity: [1, 0] }}
             transition={{ duration: 1.8, repeat: Infinity, ease: 'easeOut', delay: 1.1 }}
           />
 
@@ -671,12 +605,8 @@ function SceneTeamHolograms() {
           {panels.map((p, idx) => (
             <motion.g
               key={idx}
-              initial={{ opacity: 0, y: 28, scale: 0.75 }}
-              animate={{
-                opacity: 1,
-                y: [0, -6, 0],
-                scale: 1,
-              }}
+              initial={{ opacity: 0, y: 20, scale: 0.82 }}
+              animate={{ opacity: 1, y: [0, -5, 0], scale: 1 }}
               transition={{
                 opacity: { duration: 0.4, delay: p.delay },
                 scale: { type: 'spring', stiffness: 150, delay: p.delay },
@@ -684,20 +614,16 @@ function SceneTeamHolograms() {
                   duration: 2.8 + idx * 0.25,
                   repeat: Infinity,
                   ease: 'easeInOut',
-                  delay: p.delay + 0.4,
+                  delay: p.delay + 0.3,
                 },
               }}
+              filter="url(#holoShadow)"
             >
               <g transform={`translate(${p.x}, ${p.y}) skewY(${p.skewY})`}>
+                {/* Panel Base Pedestal Node */}
+                <rect x={p.w / 2 - 6} y={p.h - 2} width="12" height="8" rx="3" fill="#2B44D8" />
                 {/* 3D Depth Extrusion */}
-                <rect
-                  x="4"
-                  y="3"
-                  width={p.w}
-                  height={p.h}
-                  rx="10"
-                  fill="#2B44D8"
-                />
+                <rect x="4" y="3" width={p.w} height={p.h} rx="10" fill="#243BBF" />
                 {/* Glassy Blue Front Panel */}
                 <rect
                   width={p.w}
@@ -707,81 +633,101 @@ function SceneTeamHolograms() {
                   stroke="#93C5FD"
                   strokeWidth="1.2"
                 />
-                {/* Header Bar & Skeleton Lines */}
-                <rect x="10" y="12" width={p.w * 0.45} height="6" rx="3" fill="white" fillOpacity="0.85" />
-                <circle cx={p.w - 14} cy="15" r="4" fill="white" fillOpacity="0.6" />
-                <line x1="10" y1="30" x2={p.w - 12} y2="30" stroke="white" strokeOpacity="0.65" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="10" y1="40" x2={p.w - 18} y2="40" stroke="white" strokeOpacity="0.5" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="10" y1="50" x2={p.w - 14} y2="50" stroke="white" strokeOpacity="0.5" strokeWidth="2.5" strokeLinecap="round" />
-                <rect x="10" y="64" width={p.w - 20} height="22" rx="5" fill="white" fillOpacity="0.22" />
+                {/* Header Bar */}
+                <rect x="9" y="11" width={p.w * 0.42} height="5" rx="2.5" fill="#FFFFFF" fillOpacity="0.88" />
+                <circle cx={p.w - 12} cy="13.5" r="3.5" fill="#FFFFFF" fillOpacity="0.65" />
+
+                {p.variant === 'radar' ? (
+                  <g>
+                    <circle cx={p.w / 2} cy={p.h * 0.52} r="16" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="1.5" fill="none" />
+                    <circle cx={p.w / 2} cy={p.h * 0.52} r="8" fill="#FFFFFF" fillOpacity="0.28" />
+                    <line x1="10" y1={p.h - 18} x2={p.w - 10} y2={p.h - 18} stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="2.5" strokeLinecap="round" />
+                  </g>
+                ) : p.variant === 'grid' ? (
+                  <g>
+                    <rect x="10" y="26" width={p.w / 2 - 13} height="28" rx="4" fill="#FFFFFF" fillOpacity="0.22" />
+                    <rect x={p.w / 2 + 3} y="26" width={p.w / 2 - 13} height="28" rx="4" fill="#FFFFFF" fillOpacity="0.32" />
+                    <rect x="10" y="62" width={p.w - 20} height="26" rx="4" fill="#FFFFFF" fillOpacity="0.18" />
+                  </g>
+                ) : (
+                  <g>
+                    <line x1="10" y1="28" x2={p.w - 12} y2="28" stroke="#FFFFFF" strokeOpacity="0.7" strokeWidth="2.5" strokeLinecap="round" />
+                    <line x1="10" y1="38" x2={p.w - 16} y2="38" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="2.5" strokeLinecap="round" />
+                    <line x1="10" y1="48" x2={p.w - 12} y2="48" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="2.5" strokeLinecap="round" />
+                    <line x1="10" y1="58" x2={p.w - 20} y2="58" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="2.5" strokeLinecap="round" />
+                    <rect x="10" y={p.h - 24} width={p.w - 20} height="12" rx="4" fill="#FFFFFF" fillOpacity="0.26" />
+                  </g>
+                )}
               </g>
             </motion.g>
           ))}
 
           {/* 3. Central Isometric Collaboration Desk & 3 Team Members */}
           <motion.g
-            initial={{ opacity: 0, scale: 0.85, y: 20 }}
+            initial={{ opacity: 0, scale: 0.88, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 130, delay: 0.2 }}
           >
-            {/* Back Person (Purple Shirt + Laptop) */}
-            <g transform="translate(206, 152)">
-              <rect x="2" y="14" width="32" height="36" rx="6" fill="#3B5BFD" />
-              <path d="M12 36 C12 24 44 24 44 36 L48 58 H8 L12 36 Z" fill="#A5B4FC" />
-              <circle cx="28" cy="18" r="10" fill="#FDBA8C" />
+            {/* Back Person (Purple Shirt + Chair) */}
+            <g transform="translate(208, 152)">
+              <rect x="6" y="14" width="32" height="36" rx="6" fill="#3B5BFD" />
+              <path d="M12 36 C12 24 44 24 44 36 L48 56 H8 Z" fill="#A5B4FC" />
+              <circle cx="28" cy="18" r="9.5" fill="#FDBA8C" />
               <path d="M18 18 C18 6 38 6 38 18 Z" fill="#1E1B4B" />
             </g>
 
-            {/* Isometric White Table */}
-            <polygon
-              points="168,242 252,196 338,242 252,288"
-              fill="#FFFFFF"
-              stroke="#DBEAFE"
-              strokeWidth="2"
-            />
-            <polygon points="168,242 252,288 252,296 168,250" fill="#CBD5E1" />
-            <polygon points="338,242 252,288 252,296 338,250" fill="#94A3B8" />
             {/* Table Legs */}
-            <line x1="252" y1="294" x2="252" y2="336" stroke="#3B82F6" strokeWidth="5" strokeLinecap="round" />
-            <line x1="184" y1="256" x2="184" y2="298" stroke="#60A5FA" strokeWidth="4" strokeLinecap="round" />
-            <line x1="322" y1="256" x2="322" y2="298" stroke="#60A5FA" strokeWidth="4" strokeLinecap="round" />
+            <line x1="252" y1="280" x2="252" y2="322" stroke="#3B82F6" strokeWidth="5" strokeLinecap="round" />
+            <line x1="186" y1="246" x2="186" y2="286" stroke="#60A5FA" strokeWidth="4" strokeLinecap="round" />
+            <line x1="318" y1="246" x2="318" y2="286" stroke="#60A5FA" strokeWidth="4" strokeLinecap="round" />
+
+            {/* Isometric White Table */}
+            <polygon points="170,236 252,192 336,236 252,280" fill="#FFFFFF" stroke="#DBEAFE" strokeWidth="2" />
+            <polygon points="170,236 252,280 252,288 170,244" fill="#CBD5E1" />
+            <polygon points="336,236 252,280 252,288 336,244" fill="#94A3B8" />
 
             {/* Cyan Hologram Pad & Monitor on Table */}
-            <polygon points="222,226 252,210 282,226 252,242" fill="#67E8F9" fillOpacity="0.7" />
-            <polygon points="262,214 296,196 296,224 262,242" fill="#3B82F6" stroke="#1D4ED8" strokeWidth="1.5" />
+            <polygon points="222,222 252,206 282,222 252,238" fill="#67E8F9" fillOpacity="0.72" />
+            <polygon points="262,210 296,192 296,220 262,238" fill="#3B82F6" stroke="#1D4ED8" strokeWidth="1.5" />
 
-            {/* Left Foreground Person (Blue Shirt & Chair) */}
-            <g transform="translate(154, 212)">
-              <path d="M18 36 C18 22 44 22 46 38 L44 74 H18 V36 Z" fill="#3B82F6" />
-              <circle cx="30" cy="18" r="10" fill="#FDBA8C" />
-              <path d="M20 17 C20 6 40 6 40 18 Z" fill="#1E293B" />
-              {/* Blue Office Chair */}
-              <rect x="4" y="34" width="24" height="34" rx="6" fill="#2563EB" />
-              <line x1="16" y1="68" x2="16" y2="96" stroke="#1E3A8A" strokeWidth="4" />
-              <line x1="4" y1="98" x2="28" y2="94" stroke="#1E3A8A" strokeWidth="3.5" strokeLinecap="round" />
+            {/* Left Foreground Person (Blue Shirt & Swivel Chair) */}
+            <g transform="translate(154, 206)">
+              {/* Legs */}
+              <path d="M24 64 L44 76 L40 94 L32 92 L34 78 L18 70 Z" fill="#0F172A" />
+              {/* Torso */}
+              <path d="M18 34 C18 20 44 20 46 36 L44 68 H18 Z" fill="#3B82F6" />
+              <circle cx="30" cy="16" r="9.5" fill="#FDBA8C" />
+              <path d="M20 15 C20 4 40 4 40 16 Z" fill="#1E293B" />
+              {/* Blue Office Chair Back & Base */}
+              <rect x="4" y="34" width="22" height="32" rx="6" fill="#2563EB" />
+              <line x1="15" y1="66" x2="15" y2="94" stroke="#1E3A8A" strokeWidth="4" />
+              <line x1="3" y1="96" x2="27" y2="92" stroke="#1E3A8A" strokeWidth="3.5" strokeLinecap="round" />
             </g>
 
-            {/* Right Foreground Person (Light Blue Shirt & Chair) */}
-            <g transform="translate(284, 206)">
-              <path d="M12 36 C14 22 40 22 42 38 L40 74 H12 V36 Z" fill="#BFDBFE" />
-              <circle cx="26" cy="18" r="10" fill="#FDBA8C" />
-              <path d="M16 17 C16 6 36 6 36 18 Z" fill="#1E293B" />
-              {/* Blue Office Chair */}
-              <rect x="28" y="38" width="24" height="34" rx="6" fill="#2563EB" />
-              <line x1="40" y1="72" x2="40" y2="100" stroke="#1E3A8A" strokeWidth="4" />
-              <line x1="28" y1="100" x2="52" y2="96" stroke="#1E3A8A" strokeWidth="3.5" strokeLinecap="round" />
+            {/* Right Foreground Person (Light Blue Shirt & Swivel Chair) */}
+            <g transform="translate(284, 202)">
+              {/* Legs */}
+              <path d="M30 64 L10 76 L14 94 L22 92 L20 78 L36 70 Z" fill="#0F172A" />
+              {/* Torso */}
+              <path d="M12 34 C14 20 40 20 42 36 L40 68 H12 Z" fill="#BFDBFE" />
+              <circle cx="26" cy="16" r="9.5" fill="#FDBA8C" />
+              <path d="M16 15 C16 4 36 4 36 16 Z" fill="#1E293B" />
+              {/* Blue Office Chair Back & Base */}
+              <rect x="28" y="36" width="22" height="32" rx="6" fill="#2563EB" />
+              <line x1="39" y1="68" x2="39" y2="96" stroke="#1E3A8A" strokeWidth="4" />
+              <line x1="27" y1="98" x2="51" y2="94" stroke="#1E3A8A" strokeWidth="3.5" strokeLinecap="round" />
             </g>
 
-            {/* Decorative Blue Cylinders & Potted Plant */}
-            <ellipse cx="116" cy="276" rx="11" ry="5" fill="#93C5FD" />
-            <rect x="105" y="276" width="22" height="18" rx="4" fill="#BFDBFE" />
-            <path d="M116 274 L108 256 M116 274 L116 252 M116 274 L125 256" stroke="#2563EB" strokeWidth="2.5" strokeLinecap="round" />
+            {/* Potted Plant (Left) & Blue Cylinders */}
+            <ellipse cx="116" cy="264" rx="11" ry="4.5" fill="#93C5FD" />
+            <rect x="105" y="264" width="22" height="18" rx="4" fill="#BFDBFE" />
+            <path d="M116 262 L108 244 M116 262 L116 240 M116 262 L125 244" stroke="#2563EB" strokeWidth="2.5" strokeLinecap="round" />
 
-            <ellipse cx="232" cy="336" rx="13" ry="5" fill="#60A5FA" />
-            <rect x="219" y="336" width="26" height="20" rx="4" fill="#3B5BFD" />
+            <ellipse cx="232" cy="316" rx="13" ry="5" fill="#60A5FA" />
+            <rect x="219" y="316" width="26" height="18" rx="4" fill="#3B5BFD" />
 
-            <ellipse cx="386" cy="262" rx="12" ry="5" fill="#60A5FA" />
-            <rect x="374" y="262" width="24" height="18" rx="4" fill="#4F46E5" />
+            <ellipse cx="386" cy="256" rx="12" ry="4.5" fill="#60A5FA" />
+            <rect x="374" y="256" width="24" height="16" rx="4" fill="#4F46E5" />
           </motion.g>
         </svg>
       </div>
@@ -791,9 +737,9 @@ function SceneTeamHolograms() {
 
 /**
  * ============================================================================
- * SCENE 4: CONNECTED DIGITAL ECOSYSTEM (Image 4)
- * Central isometric tablet hub emerges, circuit pathways illuminate, floating
- * screens & lightbulb pop in, and team nodes work around the ecosystem.
+ * SCENE 4: CONNECTED DIGITAL ECOSYSTEM (Uploaded Image 4)
+ * Central isometric tablet hub, properly localized skewY transforms on every
+ * floating screen, glowing lightbulb, and workstation nodes around the circuit.
  * ============================================================================
  */
 function SceneDigitalEcosystem() {
@@ -820,66 +766,54 @@ function SceneDigitalEcosystem() {
         </h2>
       </motion.div>
 
-      {/* Rich Blue Isometric Ecosystem Card */}
       <motion.div
-        initial={{ scale: 0.92, opacity: 0 }}
+        initial={{ scale: 0.93, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ duration: 0.45, delay: 0.15 }}
-        className="relative w-full max-w-[460px] h-[350px] rounded-[28px] bg-gradient-to-br from-[#2B6CB0] via-[#3182CE] to-[#4299E1] shadow-[0_24px_48px_rgba(37,99,235,0.24)] overflow-hidden p-3"
+        className="relative w-full max-w-[460px] h-[340px] rounded-[28px] bg-gradient-to-br from-[#2459B8] via-[#2B6CB0] to-[#3B82F6] shadow-[0_24px_48px_rgba(37,99,235,0.24)] overflow-hidden p-3"
       >
-        <svg viewBox="0 0 460 350" className="w-full h-full">
+        <svg viewBox="0 0 460 340" className="w-full h-full">
           {/* 1. Isometric White Circuit Grid Lines */}
           <motion.g
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6, delay: 0.25 }}
-            stroke="white"
+            stroke="#FFFFFF"
             strokeOpacity="0.65"
             strokeWidth="2"
             fill="none"
+            strokeLinecap="round"
           >
-            <path d="M110 150 L185 190 M135 125 L210 165 M95 220 L170 180" />
-            <path d="M295 155 L365 118 M315 190 L385 228 M275 235 L335 270" />
-            <path d="M150 250 L215 215 M175 275 L240 240" />
+            <path d="M98 148 L175 188 M132 124 L208 164 M84 218 L160 178" />
+            <path d="M292 154 L364 116 M312 188 L384 226 M266 232 L328 266" />
+            <path d="M148 248 L212 214 M176 272 L238 238" />
           </motion.g>
 
           {/* 2. Central Giant Isometric Tablet Hub */}
           <motion.g
-            initial={{ scale: 0.7, opacity: 0 }}
+            initial={{ scale: 0.78, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 140, delay: 0.2 }}
           >
-            <polygon
-              points="135,195 230,142 335,198 240,252"
-              fill="#1E3A8A"
-            />
-            <polygon
-              points="135,188 230,135 335,191 240,245"
-              fill="#3B82F6"
-              stroke="white"
-              strokeWidth="2"
-            />
-            {/* Tablet White Screen */}
-            <polygon
-              points="152,188 230,145 318,191 240,235"
-              fill="#F8FAFC"
-            />
+            <polygon points="130,192 228,138 334,195 236,250" fill="#1E3A8A" />
+            <polygon points="130,185 228,131 334,188 236,243" fill="#3B82F6" stroke="#FFFFFF" strokeWidth="2" />
+            <polygon points="148,185 228,141 316,188 236,232" fill="#F8FAFC" />
             {/* App Tiles Inside Tablet */}
-            <polygon points="184,185 212,170 232,181 204,196" fill="#3B82F6" />
-            <polygon points="218,167 244,153 264,164 238,178" fill="#60A5FA" />
-            <polygon points="212,201 240,186 260,197 232,212" fill="#2563EB" />
-            <polygon points="246,183 272,169 292,180 266,194" fill="#93C5FD" />
+            <polygon points="182,182 210,167 230,178 202,193" fill="#3B82F6" />
+            <polygon points="216,164 242,150 262,161 236,175" fill="#60A5FA" />
+            <polygon points="210,198 238,183 258,194 230,209" fill="#2563EB" />
+            <polygon points="244,180 270,166 290,177 264,191" fill="#93C5FD" />
           </motion.g>
 
           {/* 3. Standing Person Node on Central Tablet */}
           <motion.g
-            initial={{ y: -20, opacity: 0 }}
+            initial={{ y: -14, opacity: 0 }}
             animate={{ y: [0, -3, 0], opacity: 1 }}
             transition={{
-              opacity: { delay: 0.5 },
+              opacity: { delay: 0.45 },
               y: { duration: 2.5, repeat: Infinity, ease: 'easeInOut' },
             }}
-            transform="translate(268, 128)"
+            transform="translate(268, 126)"
           >
             <rect x="6" y="34" width="12" height="28" rx="3" fill="#0F172A" />
             <rect x="4" y="16" width="16" height="20" rx="5" fill="#60A5FA" />
@@ -889,24 +823,22 @@ function SceneDigitalEcosystem() {
 
           {/* 4. Floating Left Smartphone & Social Feed Window */}
           <motion.g
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: [0, -5, 0] }}
             transition={{
-              opacity: { delay: 0.4 },
+              opacity: { delay: 0.35 },
               y: { duration: 3, repeat: Infinity, ease: 'easeInOut' },
             }}
           >
-            {/* Left Phone */}
-            <g transform="translate(22, 32) skewY(-24)">
-              <rect width="48" height="84" rx="8" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="2" />
-              <rect x="6" y="14" width="36" height="14" rx="3" fill="#3B82F6" />
-              <rect x="6" y="34" width="36" height="14" rx="3" fill="#93C5FD" />
-              <rect x="6" y="54" width="36" height="14" rx="3" fill="#DBEAFE" />
+            <g transform="translate(24, 34) skewY(-22)">
+              <rect width="48" height="82" rx="8" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="2" />
+              <rect x="6" y="12" width="36" height="14" rx="3" fill="#3B82F6" />
+              <rect x="6" y="32" width="36" height="14" rx="3" fill="#93C5FD" />
+              <rect x="6" y="52" width="36" height="14" rx="3" fill="#DBEAFE" />
             </g>
 
-            {/* Second Floating Window */}
-            <g transform="translate(124, 14) skewY(-22)">
-              <rect width="68" height="92" rx="8" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="1.5" />
+            <g transform="translate(122, 18) skewY(-20)">
+              <rect width="68" height="88" rx="8" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="1.5" />
               <circle cx="16" cy="24" r="8" fill="#3B82F6" />
               <rect x="30" y="18" width="30" height="10" rx="3" fill="#CBD5E1" />
               <circle cx="16" cy="48" r="8" fill="#60A5FA" />
@@ -917,12 +849,9 @@ function SceneDigitalEcosystem() {
           {/* 5. Glowing Idea Lightbulb (Top Center-Right) */}
           <motion.g
             initial={{ scale: 0, opacity: 0 }}
-            animate={{
-              scale: [1, 1.1, 1],
-              opacity: 1,
-            }}
+            animate={{ scale: [1, 1.1, 1], opacity: 1 }}
             transition={{
-              opacity: { delay: 0.65 },
+              opacity: { delay: 0.55 },
               scale: { duration: 2.2, repeat: Infinity, ease: 'easeInOut' },
             }}
             transform="translate(274, 14)"
@@ -934,40 +863,48 @@ function SceneDigitalEcosystem() {
 
           {/* 6. Large Desktop Monitor (Top Right) */}
           <motion.g
-            initial={{ opacity: 0, x: 25 }}
+            initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ type: 'spring', delay: 0.55 }}
-            transform="translate(328, 18) skewY(24)"
+            transition={{ type: 'spring', delay: 0.5 }}
+            transform="translate(330, 18) skewY(22)"
           >
-            <rect width="108" height="74" rx="8" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="2.5" />
-            <rect x="8" y="12" width="92" height="52" rx="4" fill="#EFF6FF" />
-            <rect x="16" y="20" width="24" height="18" rx="3" fill="#3B82F6" />
-            <rect x="46" y="24" width="22" height="14" rx="3" fill="#60A5FA" />
-            <rect x="74" y="28" width="20" height="18" rx="3" fill="#2563EB" />
+            <rect width="106" height="72" rx="8" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="2.2" />
+            <rect x="8" y="11" width="90" height="50" rx="4" fill="#EFF6FF" />
+            <rect x="16" y="18" width="24" height="18" rx="3" fill="#3B82F6" />
+            <rect x="46" y="22" width="22" height="14" rx="3" fill="#60A5FA" />
+            <rect x="74" y="26" width="18" height="18" rx="3" fill="#2563EB" />
           </motion.g>
 
-          {/* 7. Bottom Left & Right Workstation Nodes */}
+          {/* 7. Bottom Left, Center & Right Workstation Nodes (Properly Localized Transforms) */}
           <motion.g
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.7 }}
+            transition={{ delay: 0.6 }}
           >
             {/* Bottom Left Desk & Student */}
-            <polygon points="18,275 88,238 158,276 88,314" fill="#1E3A8A" />
-            <polygon points="18,275 88,314 88,345 18,306" fill="#172554" />
-            <rect x="86" y="232" width="38" height="28" rx="3" transform="skewY(22)" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="1.5" />
-            <circle cx="48" cy="264" r="7" fill="#FDBA8C" />
-            <rect x="38" y="272" width="20" height="26" rx="5" fill="#0F172A" />
+            <polygon points="18,268 88,232 158,270 88,308" fill="#1E3A8A" />
+            <polygon points="18,268 88,308 88,334 18,294" fill="#172554" />
+            <g transform="translate(86, 224) skewY(22)">
+              <rect width="38" height="28" rx="3" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="1.5" />
+            </g>
+            <circle cx="48" cy="258" r="7" fill="#FDBA8C" />
+            <rect x="38" y="266" width="20" height="26" rx="5" fill="#0F172A" />
 
             {/* Bottom Center-Right Monitor & Student */}
-            <rect x="242" y="256" width="54" height="38" rx="4" transform="skewY(-22)" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="2" />
-            <circle cx="322" cy="272" r="7" fill="#FDBA8C" />
-            <rect x="313" y="280" width="18" height="36" rx="4" fill="#0F172A" />
+            <g transform="translate(242, 260) skewY(-20)">
+              <rect width="54" height="36" rx="4" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="2" />
+              <rect x="6" y="6" width="42" height="22" rx="2" fill="#DBEAFE" />
+            </g>
+            <circle cx="322" cy="264" r="7" fill="#FDBA8C" />
+            <rect x="313" y="272" width="18" height="34" rx="4" fill="#0F172A" />
 
             {/* Right Woman Working on Screen */}
-            <rect x="358" y="192" width="74" height="50" rx="5" transform="skewY(24)" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="2" />
-            <circle cx="398" cy="228" r="7" fill="#FDBA8C" />
-            <path d="M388 236 H408 L412 264 H384 Z" fill="#0F172A" />
+            <g transform="translate(360, 186) skewY(22)">
+              <rect width="74" height="48" rx="5" fill="#F8FAFC" stroke="#1E3A8A" strokeWidth="2" />
+              <rect x="6" y="6" width="62" height="34" rx="3" fill="#EFF6FF" />
+            </g>
+            <circle cx="400" cy="224" r="7" fill="#FDBA8C" />
+            <path d="M390 232 H410 L414 260 H386 Z" fill="#0F172A" />
           </motion.g>
         </svg>
       </motion.div>
@@ -977,245 +914,7 @@ function SceneDigitalEcosystem() {
 
 /**
  * ============================================================================
- * SCENE 5: VECTOR TEAM DISCUSSION & CHAT WINDOW (Image 5)
- * Browser window enters, chat bubble & attachment card pop in, and the three
- * illustrated teammates animate with conversational gestures.
- * ============================================================================
- */
-function SceneVectorCollaboration() {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.45 }}
-      className="relative w-full h-full flex flex-col items-center justify-center px-6 py-8 select-none"
-    >
-      <motion.div
-        initial={{ opacity: 0, y: -14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, delay: 0.1 }}
-        className="text-center max-w-[390px] mb-3 z-20"
-      >
-        <span className="inline-block px-3 py-1 rounded-full bg-[#F3E8FF] text-[#6D28D9] text-[11px] font-semibold mb-2">
-          Team discussions
-        </span>
-        <h2 className="text-[21px] sm:text-[24px] font-bold text-[#1E293B] leading-snug">
-          Share updates and files with{' '}
-          <span className="text-[#6347D1]">your teammates</span>
-        </h2>
-      </motion.div>
-
-      <div className="relative w-full max-w-[470px] h-[340px] flex items-center justify-center">
-        <svg viewBox="0 0 480 340" className="w-full h-full overflow-visible">
-          {/* 1. Background Browser Window Frame */}
-          <motion.g
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 130, delay: 0.15 }}
-          >
-            <rect
-              x="66"
-              y="22"
-              width="348"
-              height="218"
-              rx="14"
-              fill="white"
-              stroke="#C7C9E2"
-              strokeWidth="2.5"
-            />
-            {/* Browser Top Bar */}
-            <line x1="66" y1="46" x2="414" y2="46" stroke="#C7C9E2" strokeWidth="2.5" />
-            <circle cx="84" cy="34" r="4" fill="#A5A8CE" />
-            <circle cx="98" cy="34" r="4" fill="#A5A8CE" />
-            <circle cx="112" cy="34" r="4" fill="#A5A8CE" />
-            {/* Vertical Column Divider */}
-            <line x1="270" y1="46" x2="270" y2="240" stroke="#C7C9E2" strokeWidth="2" />
-          </motion.g>
-
-          {/* 2. Left Avatar & Chat Speech Bubble Pop-In */}
-          <motion.g
-            initial={{ opacity: 0, scale: 0.6 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 180, delay: 0.35 }}
-          >
-            {/* Circular Avatar */}
-            <circle cx="110" cy="84" r="24" fill="#E0E4F8" />
-            <path d="M94 102 C96 92 124 92 126 102" fill="#5B46D6" />
-            <circle cx="110" cy="81" r="9" fill="#FDBA8C" />
-            <path d="M100 82 C100 68 120 68 120 84 Z" fill="#231F42" />
-
-            {/* Speech Bubble */}
-            <path
-              d="M150 64 H246 C253 64 258 69 258 76 V98 C258 105 253 110 246 110 H164 L150 120 V64 Z"
-              fill="white"
-              stroke="#A5A8CE"
-              strokeWidth="2.2"
-              strokeLinejoin="round"
-            />
-            <line x1="166" y1="81" x2="232" y2="81" stroke="#A5A8CE" strokeWidth="3.5" strokeLinecap="round" />
-            <line x1="166" y1="93" x2="214" y2="93" stroke="#A5A8CE" strokeWidth="3.5" strokeLinecap="round" />
-          </motion.g>
-
-          {/* 3. Paperclip Attachment Card & Right Feed Items */}
-          <motion.g
-            initial={{ opacity: 0, x: 18 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.45, delay: 0.5 }}
-          >
-            {/* Paperclip Box */}
-            <rect
-              x="112"
-              y="130"
-              width="94"
-              height="40"
-              rx="6"
-              fill="white"
-              stroke="#A5A8CE"
-              strokeWidth="2"
-            />
-            <path
-              d="M132 140 V156 A5 5 0 0 0 142 156 V142 A3 3 0 0 0 136 142 V154"
-              stroke="#A5A8CE"
-              strokeWidth="2.2"
-              fill="none"
-              strokeLinecap="round"
-            />
-            <line x1="154" y1="145" x2="192" y2="145" stroke="#A5A8CE" strokeWidth="3.5" strokeLinecap="round" />
-            <line x1="154" y1="155" x2="182" y2="155" stroke="#A5A8CE" strokeWidth="3.5" strokeLinecap="round" />
-
-            {/* Right Column Purple Message Icon & Skeletons */}
-            <rect x="286" y="62" width="32" height="26" rx="6" fill="#5B46D6" />
-            <polygon points="294,88 302,88 294,95" fill="#5B46D6" />
-            <line x1="293" y1="71" x2="311" y2="71" stroke="white" strokeWidth="2.2" strokeLinecap="round" />
-            <line x1="293" y1="78" x2="306" y2="78" stroke="white" strokeWidth="2.2" strokeLinecap="round" />
-
-            <line x1="330" y1="66" x2="398" y2="66" stroke="#D5D7EE" strokeWidth="3.5" strokeLinecap="round" />
-            <line x1="330" y1="77" x2="386" y2="77" stroke="#D5D7EE" strokeWidth="3.5" strokeLinecap="round" />
-            <line x1="330" y1="88" x2="368" y2="88" stroke="#D5D7EE" strokeWidth="3.5" strokeLinecap="round" />
-
-            {/* Second Avatar in Right Column */}
-            <circle cx="302" cy="130" r="15" fill="#E0E4F8" />
-            <circle cx="302" cy="128" r="6" fill="#FDBA8C" />
-            <path d="M295 129 C295 120 309 120 309 129 Z" fill="#231F42" />
-            <line x1="326" y1="124" x2="394" y2="124" stroke="#D5D7EE" strokeWidth="3.5" strokeLinecap="round" />
-            <line x1="326" y1="135" x2="378" y2="135" stroke="#D5D7EE" strokeWidth="3.5" strokeLinecap="round" />
-          </motion.g>
-
-          {/* 4. Left Character (Orange Sweater Pointing) */}
-          <motion.g
-            initial={{ opacity: 0, x: -35 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ type: 'spring', stiffness: 130, delay: 0.55 }}
-          >
-            {/* Torso */}
-            <path
-              d="M12 296 C10 236 26 202 58 198 H88 C116 202 128 232 132 296 H12 Z"
-              fill="#FF9824"
-            />
-            {/* Neck & Head */}
-            <rect x="58" y="176" width="22" height="26" rx="10" fill="#B5734C" />
-            <rect x="50" y="132" width="44" height="52" rx="22" fill="#C68259" />
-            {/* Curly Hair */}
-            <path
-              d="M44 156 C38 134 56 118 78 122 C96 124 102 138 94 148 C80 144 64 144 44 156 Z"
-              fill="#231F42"
-            />
-            {/* Eyes & Smile */}
-            <circle cx="76" cy="154" r="2.2" fill="#231F42" />
-            <circle cx="88" cy="154" r="2.2" fill="#231F42" />
-            <path d="M78 167 Q83 172 88 166" stroke="#231F42" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-
-            {/* Animated Pointing Hand */}
-            <motion.g
-              animate={{ rotate: [0, -5, 0] }}
-              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-              style={{ transformOrigin: '104px 255px' }}
-            >
-              <path
-                d="M94 256 L138 224 L156 204 C160 200 165 204 161 209 L146 226 L154 234 L138 256 Z"
-                fill="#C68259"
-              />
-            </motion.g>
-          </motion.g>
-
-          {/* 5. Center Character (Purple Shirt with Laptop) */}
-          <motion.g
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 130, delay: 0.7 }}
-          >
-            {/* Dark Hair Back */}
-            <path
-              d="M204 166 C204 130 268 130 272 168 L280 204 C260 212 212 212 198 202 L204 166 Z"
-              fill="#231F42"
-            />
-            {/* Purple Shirt */}
-            <path
-              d="M174 296 C176 234 196 206 236 206 C276 206 296 234 302 296 H174 Z"
-              fill="#5B46D6"
-            />
-            {/* Face */}
-            <rect x="216" y="144" width="40" height="48" rx="20" fill="#FDBA8C" />
-            <path d="M214 162 C222 146 248 146 258 164 C248 156 226 156 214 162 Z" fill="#231F42" />
-            <circle cx="226" cy="164" r="2.2" fill="#231F42" />
-            <circle cx="240" cy="164" r="2.2" fill="#231F42" />
-            <path d="M228 176 Q233 181 239 176" stroke="#231F42" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-
-            {/* Purple Laptop */}
-            <polygon points="154,246 266,246 276,296 164,296" fill="#4C38BD" />
-            <circle cx="215" cy="270" r="6" fill="#8B7AE8" />
-            <rect x="164" y="292" width="116" height="5" rx="2.5" fill="#2E2278" />
-          </motion.g>
-
-          {/* 6. Right Character (Yellow Sweater Holding Document) */}
-          <motion.g
-            initial={{ opacity: 0, x: 35 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ type: 'spring', stiffness: 130, delay: 0.85 }}
-          >
-            {/* Bun & Dark Hair */}
-            <circle cx="418" cy="112" r="16" fill="#231F42" />
-            <path d="M364 134 C366 104 414 104 416 138 L412 162 H366 Z" fill="#231F42" />
-            {/* Yellow Top */}
-            <path
-              d="M342 266 C346 204 366 174 396 174 C432 174 452 206 456 266 H342 Z"
-              fill="#FBC02D"
-            />
-            <rect x="354" y="264" width="84" height="32" fill="#231F42" />
-            {/* Face */}
-            <rect x="366" y="122" width="38" height="46" rx="19" fill="#FDBA8C" />
-            <circle cx="374" cy="142" r="2.2" fill="#231F42" />
-            <circle cx="386" cy="142" r="2.2" fill="#231F42" />
-            <path d="M375 154 Q380 159 385 154" stroke="#231F42" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-
-            {/* White Paper Sheet */}
-            <polygon points="344,226 392,226 404,272 356,272" fill="#F1F5F9" />
-
-            {/* Left Expressive Gesture Hand */}
-            <motion.g
-              animate={{ rotate: [0, 6, 0] }}
-              transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-              style={{ transformOrigin: '344px 232px' }}
-            >
-              <path
-                d="M344 234 L314 214 L302 200 C299 196 304 192 308 196 L322 208 L348 220 Z"
-                fill="#FDBA8C"
-              />
-            </motion.g>
-          </motion.g>
-
-          {/* Ground Baseline */}
-          <line x1="12" y1="296" x2="468" y2="296" stroke="#231F42" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      </div>
-    </motion.div>
-  );
-}
-
-/**
- * ============================================================================
- * myEdlinks Brand Logo Component
+ * ProCollab Brand Logo Component
  * ============================================================================
  */
 function ProCollabLogo() {
@@ -1225,11 +924,10 @@ function ProCollabLogo() {
 }
 
 const SCENES = [
-  { id: 0, label: 'Online collaboration', component: SceneOnlineLearning },
+  { id: 0, label: 'Team discussions', component: SceneVectorCollaboration },
   { id: 1, label: 'Task workflow', component: SceneIsometricKanban },
   { id: 2, label: 'Team workspace', component: SceneTeamHolograms },
   { id: 3, label: 'Connected projects', component: SceneDigitalEcosystem },
-  { id: 4, label: 'Team discussions', component: SceneVectorCollaboration },
 ];
 
 export default function ProvidedLogin({ register = false }) {
@@ -1504,10 +1202,31 @@ export default function ProvidedLogin({ register = false }) {
         />
 
         {/* Center Animated Stage */}
-        <div className="relative flex-1 flex items-center justify-center z-20 py-8">
+        <div className="relative flex-1 flex items-center justify-center z-20 py-6">
           <AnimatePresence mode="wait">
             <CurrentSceneComponent key={`${activeScene}-${replayKey}`} />
           </AnimatePresence>
+        </div>
+
+        {/* Scene Indicator Pills */}
+        <div className="relative z-20 flex items-center justify-center gap-2 pb-6 px-4">
+          {SCENES.map((scene, idx) => (
+            <button
+              key={scene.id}
+              type="button"
+              onClick={() => {
+                setActiveScene(idx);
+                setReplayKey((k) => k + 1);
+              }}
+              aria-label={`View ${scene.label}`}
+              title={scene.label}
+              className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                activeScene === idx
+                  ? 'w-7 bg-[#2563EB]'
+                  : 'w-2 bg-[#94A3B8]/50 hover:bg-[#64748B]/70'
+              }`}
+            />
+          ))}
         </div>
       </section>
     </div>
