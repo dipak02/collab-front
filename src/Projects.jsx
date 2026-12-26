@@ -22,6 +22,7 @@ import {
   Send,
   SquareKanban,
   TrendingUp,
+  UserRound,
   Users,
   Wallet,
   X,
@@ -272,23 +273,20 @@ function OverviewTab({ detail, canViewFinancials = true }) {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="card-title">Delivery progress</h2>
-              <p className="mt-1 text-sm text-muted">How work is tracking against the plan.</p>
+              <p className="mt-1 text-sm text-muted">Where the work stands against the plan.</p>
             </div>
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
               <TrendingUp size={19} aria-hidden="true" />
             </span>
           </div>
 
-          <div className="mt-5 space-y-5">
+          <div className="mt-5 space-y-4">
             <div>
               <div className="mb-2 flex items-center justify-between gap-3 text-sm">
                 <span className="font-medium text-body">Task completion</span>
                 <span className="font-semibold tabular-nums text-heading">{taskProgress == null ? '—' : `${taskProgress}%`}</span>
               </div>
               <ProgressBar value={taskProgress ?? 0} tone={taskProgress === 100 ? 'green' : 'indigo'} label="Task completion" />
-              <p className="mt-1.5 text-xs tabular-nums text-muted">
-                {tasks?.completed || 0} completed · {Math.max(0, (tasks?.total || 0) - (tasks?.completed || 0))} remaining
-              </p>
             </div>
 
             <div>
@@ -297,12 +295,9 @@ function OverviewTab({ detail, canViewFinancials = true }) {
                 <span className="font-semibold tabular-nums text-heading">{milestonePercent}%</span>
               </div>
               <ProgressBar value={milestonePercent} tone={milestonePercent === 100 ? 'green' : 'blue'} label="Milestone completion" />
-              <p className="mt-1.5 text-xs tabular-nums text-muted">
-                {milestones?.completed || 0} completed of {milestones?.total || 0}
-              </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2/70 px-4 py-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-2/70 px-4 py-3 text-sm">
               <span className="inline-flex items-center gap-2 font-medium text-body">
                 <Clock3 size={16} className="text-primary" aria-hidden="true" />
                 {closed ? 'Project closed' : daysLeft == null ? 'No deadline set' : daysLeft < 0 ? `${Math.abs(daysLeft)} days overdue` : `${daysLeft} days remaining`}
@@ -319,50 +314,45 @@ function OverviewTab({ detail, canViewFinancials = true }) {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="card-title">Budget health</h2>
-              <p className="mt-1 text-sm text-muted">Approved and pending spend against active budgets.</p>
-            </div>
-            <span className={cls('grid size-10 shrink-0 place-items-center rounded-lg', remaining < 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300')}>
-              <Wallet size={19} aria-hidden="true" />
-            </span>
-          </div>
-
-          <div className="mt-5">
-            <div className="text-xs font-medium uppercase tracking-wide text-muted">Remaining</div>
-            <div className={cls('kpi-value mt-1.5', remaining < 0 && 'text-rose-600 dark:text-rose-400')}>{formatMoney(remaining, currency)}</div>
-            <div className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-surface-2" role="img" aria-label={`${spentPercent}% approved spend, ${pendingPercent}% pending`}>
-              <div className="h-full bg-primary transition-all duration-500" style={{ width: `${spentPercent}%` }} />
-              <div className="h-full bg-amber-400 transition-all duration-500" style={{ width: `${pendingPercent}%` }} />
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <i className="size-2 rounded-full bg-primary" aria-hidden="true" /> Approved · {spentPercent}%
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <i className="size-2 rounded-full bg-amber-400" aria-hidden="true" /> Pending · {pendingPercent}%
+                <p className="mt-1 text-sm text-muted">Approved and pending spend across active budgets.</p>
+              </div>
+              <span className={cls('grid size-10 shrink-0 place-items-center rounded-xl', remaining < 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300')}>
+                <Wallet size={19} aria-hidden="true" />
               </span>
             </div>
-          </div>
 
-          <dl className="mt-5 divide-y divide-border border-t border-border text-sm">
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <dt className="text-muted">Total active budget</dt>
-              <dd className="font-semibold tabular-nums text-heading">{formatMoney(budgetTotal, currency)}</dd>
+            <div className="mt-5">
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-2" role="img" aria-label={`${spentPercent}% approved spend, ${pendingPercent}% pending`}>
+                <div className="h-full bg-primary transition-all duration-500" style={{ width: `${spentPercent}%` }} />
+                <div className="h-full bg-amber-400 transition-all duration-500" style={{ width: `${pendingPercent}%` }} />
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <i className="size-2 rounded-full bg-primary" aria-hidden="true" /> Approved · {spentPercent}%
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <i className="size-2 rounded-full bg-amber-400" aria-hidden="true" /> Pending · {pendingPercent}%
+                </span>
+              </div>
             </div>
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <dt className="text-muted">Approved expenses</dt>
-              <dd className="font-semibold tabular-nums text-heading">{formatMoney(approved, currency)}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <dt className="text-muted">Pending expenses</dt>
-              <dd className="font-semibold tabular-nums text-amber-600 dark:text-amber-400">{formatMoney(pendingExpenses, currency)}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-3 py-2.5">
-              <dt className="text-muted">Remaining</dt>
-              <dd className={cls('font-semibold tabular-nums', remaining < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400')}>
-                {formatMoney(remaining, currency)}
-              </dd>
-            </div>
-          </dl>
+
+            <dl className="mt-5 grid grid-cols-3 gap-3">
+              <div className="min-w-0 rounded-xl bg-surface-2/70 px-3 py-2.5">
+                <dt className="text-[11px] text-muted">Budget</dt>
+                <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-heading">{formatMoney(budgetTotal, currency)}</dd>
+              </div>
+              <div className="min-w-0 rounded-xl bg-surface-2/70 px-3 py-2.5">
+                <dt className="text-[11px] text-muted">Approved</dt>
+                <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-heading">{formatMoney(approved, currency)}</dd>
+              </div>
+              <div className="min-w-0 rounded-xl bg-surface-2/70 px-3 py-2.5">
+                <dt className="text-[11px] text-muted">Pending</dt>
+                <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-amber-600 dark:text-amber-400">{formatMoney(pendingExpenses, currency)}</dd>
+              </div>
+            </dl>
+            {remaining < 0 ? (
+              <p className="mt-3 text-xs font-medium text-rose-600 dark:text-rose-400">Over budget by {formatMoney(Math.abs(remaining), currency)}.</p>
+            ) : null}
           </section>
         ) : null}
       </div>
@@ -2179,6 +2169,7 @@ export default function Projects() {
   /* ------------------------- Detail ------------------------- */
   const project = detail?.project
   const manager = project?.manager ? employees.find((person) => String(person.id) === String(project.manager)) : null
+  const team = teams.find((item) => String(item.id) === String(projectTeamId(project)))
   const currency = project?.currency || 'USD'
 
   const tabItems = detail
@@ -2238,31 +2229,27 @@ export default function Projects() {
       ) : (
         <>
           <section className="surface overflow-hidden">
-            <div className="relative overflow-hidden p-5 sm:p-7">
+            <div className="relative overflow-hidden p-5 sm:p-6 lg:p-7">
               <div className="pointer-events-none absolute -right-20 -top-28 size-72 rounded-full bg-indigo-500/10 blur-3xl" aria-hidden="true" />
-              <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+              <div className="relative flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="badge badge-indigo font-mono">{project.code}</span>
                     <StatusBadge status={project.status} dot />
                     <PriorityBadge priority={project.priority} />
-                    <Badge tone="slate">
-                      <Eye size={12} aria-hidden="true" />
-                      {humanize(project.visibility)}
-                    </Badge>
                   </div>
-                  <h1 className="page-title mt-3">{project.name}</h1>
-                  <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">{project.description || 'No project description yet.'}</p>
+                  <h1 className="mt-3 text-2xl font-bold leading-tight tracking-tight text-heading sm:text-[30px]">{project.name}</h1>
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{project.description || 'No project description yet.'}</p>
                 </div>
 
-                <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center lg:flex-col lg:items-stretch xl:flex-row xl:items-center">
+                <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
                   <div>
                     <label className="sr-only" htmlFor="project-status-select">
                       Project status
                     </label>
                     <select
                       id="project-status-select"
-                      className="select min-w-[170px]"
+                      className="select w-full sm:min-w-[170px]"
                       value={project.status}
                       disabled={statusBusy || !canManageProjects}
                       onChange={(event) => changeStatus(event.target.value)}
@@ -2280,67 +2267,57 @@ export default function Projects() {
                 </div>
               </div>
 
-              <dl className={cls('relative mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-border pt-5', canViewFinancials ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Manager</dt>
-                  <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium text-heading">
-                    {manager ? (
-                      <>
-                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-100 text-[10px] font-bold uppercase text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                          {displayName(manager, 'M').slice(0, 2)}
-                        </span>
-                        <span className="truncate">{displayName(manager, 'Employee')}</span>
-                      </>
-                    ) : (
-                      <span className="text-muted">Unassigned</span>
-                    )}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Timeline</dt>
-                  <dd className={cls('mt-1.5 text-sm font-medium tabular-nums text-heading', isOverdue(project) && 'text-rose-600 dark:text-rose-400')}>
-                    {project.start_date ? formatDate(project.start_date) : 'No start'}
-                    <span className="text-muted"> → </span>
-                    {project.deadline ? formatDate(project.deadline) : 'No deadline'}
-                  </dd>
-                </div>
-                {canViewFinancials ? (
+              <dl className="relative mt-6 grid gap-3 border-t border-border pt-5 sm:grid-cols-3">
+                <div className="flex min-w-0 items-center gap-3 rounded-xl bg-surface-2/70 px-3.5 py-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-primary shadow-sm">
+                    <UserRound size={16} aria-hidden="true" />
+                  </span>
                   <div className="min-w-0">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Headline budget</dt>
-                    <dd className="mt-1.5 text-sm font-medium tabular-nums text-heading">
-                      {project.budget_amount != null && Number(project.budget_amount) > 0 ? formatMoney(project.budget_amount, currency) : <span className="text-muted">Not set</span>}
+                    <dt className="text-[11px] font-medium text-muted">Project manager</dt>
+                    <dd className="mt-0.5 truncate text-sm font-semibold text-heading">
+                      {manager ? displayName(manager, 'Employee') : <span className="font-medium text-muted">Unassigned</span>}
                     </dd>
                   </div>
-                ) : null}
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Team</dt>
-                  <dd className="mt-1.5 flex flex-col items-start gap-2 text-sm font-medium text-heading">
-                    {canManageProjects ? (
-                      <label className="flex w-full items-center gap-2">
-                        <Users size={15} className="shrink-0 text-muted" aria-hidden="true" />
-                        <select
-                          aria-label="Project team assignment"
-                          className="select h-9 min-w-0 flex-1 px-2.5 text-xs"
-                          value={projectTeamId(project)}
-                          disabled={teamBusy || !teams.length}
-                          onChange={(event) => changeProjectTeam(event.target.value)}
-                        >
-                          <option value="">No team assigned</option>
-                          {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-                        </select>
-                        {teamBusy ? <Spinner className="size-4 shrink-0" /> : null}
-                      </label>
-                    ) : (
-                      <span className="flex items-center gap-2">
-                        <Users size={15} className="shrink-0 text-muted" aria-hidden="true" />
-                        {teams.find((team) => String(team.id) === String(projectTeamId(project)))?.name || 'No team assigned'}
-                      </span>
-                    )}
-                    <span className="pl-[23px] text-xs font-normal text-muted">
-                      {project.members?.length || 0} {(project.members?.length || 0) === 1 ? 'member' : 'members'}
-                      {project.team_assignments?.length ? ` · ${project.team_assignments.length} ${project.team_assignments.length === 1 ? 'team' : 'teams'}` : ''}
-                    </span>
-                  </dd>
+                </div>
+
+                <div className="flex min-w-0 items-center gap-3 rounded-xl bg-surface-2/70 px-3.5 py-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-primary shadow-sm">
+                    <CalendarDays size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <dt className="text-[11px] font-medium text-muted">Timeline</dt>
+                    <dd className={cls('mt-0.5 truncate text-sm font-semibold tabular-nums', isOverdue(project) ? 'text-rose-600 dark:text-rose-400' : 'text-heading')}>
+                      {project.start_date ? formatDate(project.start_date) : 'No start'} – {project.deadline ? formatDate(project.deadline) : 'No deadline'}
+                    </dd>
+                  </div>
+                </div>
+
+                <div className="flex min-w-0 items-center gap-3 rounded-xl bg-surface-2/70 px-3.5 py-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-primary shadow-sm">
+                    <Users size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <dt className="text-[11px] font-medium text-muted">Team</dt>
+                    <dd className="mt-1 flex items-center gap-2">
+                      {canManageProjects ? (
+                        <>
+                          <select
+                            aria-label="Project team assignment"
+                            className="select h-8 min-w-0 flex-1 px-2.5 py-1 text-xs"
+                            value={projectTeamId(project)}
+                            disabled={teamBusy || !teams.length}
+                            onChange={(event) => changeProjectTeam(event.target.value)}
+                          >
+                            <option value="">No team assigned</option>
+                            {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                          </select>
+                          {teamBusy ? <Spinner className="size-4 shrink-0" /> : null}
+                        </>
+                      ) : (
+                        <span className="truncate text-sm font-semibold text-heading">{team?.name || 'No team assigned'}</span>
+                      )}
+                    </dd>
+                  </div>
                 </div>
               </dl>
             </div>
@@ -2365,7 +2342,7 @@ export default function Projects() {
             ) : null}
             {TASK_VIEWS[tab] ? (
               <Suspense fallback={<TabPanelLoading label={`Loading ${TASK_VIEWS[tab]} view…`} />}>
-                <TaskWorkspace projectId={project.id} view={TASK_VIEWS[tab]} onChanged={onTabChanged} />
+                <TaskWorkspace projectId={project.id} view={TASK_VIEWS[tab]} onChanged={onTabChanged} canCreateTasks={canManageProjects} />
               </Suspense>
             ) : null}
           </div>

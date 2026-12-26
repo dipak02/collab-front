@@ -3585,7 +3585,7 @@ function MyTimePage() {
               aria-selected={active === item.key}
               aria-controls="my-time-panel"
               onClick={() => setActive(item.key)}
-              className={cls('rounded-full px-4 py-2 text-sm font-semibold transition', active === item.key ? 'bg-[#432c85] text-white' : 'bg-white/80 text-[#3c3e49] hover:bg-white')}
+              className={cls('rounded-full px-4 py-2 text-sm font-semibold transition', active === item.key ? 'bg-[#432c85] text-white dark:bg-indigo-600' : 'bg-white/80 text-[#3c3e49] hover:bg-white dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-700')}
             >
               {item.label}
             </button>

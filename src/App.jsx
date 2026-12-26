@@ -61,7 +61,7 @@ import {
   toast,
   useTheme,
 } from './components/ui'
-import EmployeeHeader, { EMPLOYEE_GRADIENT } from './components/EmployeeHeader'
+import EmployeeHeader from './components/EmployeeHeader'
 import NotificationBell from './components/NotificationBell'
 /* Heavy feature modules are code-split and fetched only when first needed. */
 const ProvidedLogin = lazyWithPreload(() => import('./ProvidedLogin'))
@@ -1277,11 +1277,11 @@ function SectionNotFound() {
 
 function EmployeeSectionShell({ section, children }) {
   return (
-    <div className="employee-portal min-h-dvh w-full">
-      <div className="sticky top-0 z-50 w-full border-b border-white/70 bg-white/75 px-5 py-4 shadow-[0_8px_24px_rgba(24,20,58,0.04)] backdrop-blur-xl sm:px-7 md:px-9">
+    <div className="employee-portal flex min-h-dvh w-full flex-col bg-app-bg">
+      <div className="sticky top-0 z-50 w-full border-b border-white/70 bg-white/80 px-4 py-3 shadow-[0_8px_24px_rgba(24,20,58,0.04)] backdrop-blur-xl sm:px-6 sm:py-4 lg:px-8 dark:border-slate-800 dark:bg-slate-950/80 dark:shadow-none">
         <EmployeeHeader section={section} />
       </div>
-      <div className="relative w-full" style={{ background: EMPLOYEE_GRADIENT }}>
+      <div className="employee-portal-surface relative w-full flex-1">
         {children}
       </div>
     </div>
@@ -1438,7 +1438,7 @@ function AppShell({ portal = 'business' }) {
       if (section === 'analytics') return <Analytics />
       if (section === 'billing') return <Billing />
       if (section === 'profile') return <ProfilePage />
-      if (portal === 'employee' && section === 'overview') return <EmployeeDashboard user={user} section={section} />
+      if (portal === 'employee' && section === 'overview') return <EmployeeDashboard user={user} />
       if (WORKFORCE_SECTIONS.has(section)) return <Workforce section={section} user={user} />
       return <SectionNotFound />
     }
@@ -1510,7 +1510,7 @@ function AppShell({ portal = 'business' }) {
           </>
         ) : null}
 
-        {isEmployeePortal && section !== 'overview' ? (
+        {isEmployeePortal ? (
           <EmployeeSectionShell section={section}>{renderSection()}</EmployeeSectionShell>
         ) : (
           renderSection()

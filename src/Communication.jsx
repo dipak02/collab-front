@@ -51,8 +51,8 @@ const ImageLightbox = lazyWithPreload(() => import('./components/chat/ImageLight
 
 function InlineChatLoader({ label = 'Loading…', className = 'py-6' }) {
   return (
-    <div className={`flex items-center justify-center gap-2 text-[12px] text-[#7A7A7A] ${className}`} role="status" aria-live="polite">
-      <Loader2 size={16} className="animate-spin text-[#F37A24]" aria-hidden="true" />
+    <div className={`flex items-center justify-center gap-2 text-[12px] text-[#7A7A7A] dark:text-muted ${className}`} role="status" aria-live="polite">
+      <Loader2 size={16} className="animate-spin text-[#F37A24] dark:text-orange-400" aria-hidden="true" />
       <span>{label}</span>
     </div>
   )
@@ -257,7 +257,7 @@ function OverlayModal({ open, onClose, children, width = 'max-w-md', busy = fals
         aria-modal="true"
         aria-label={label}
         className={cls(
-          'max-h-[90dvh] w-full overflow-y-auto rounded-[18px] border border-[#EFEFEF] bg-white text-[#1F1F1F] shadow-2xl',
+          'max-h-[90dvh] w-full overflow-y-auto rounded-[18px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface text-[#1F1F1F] dark:text-heading shadow-2xl',
           width,
         )}
       >
@@ -275,7 +275,7 @@ function SidebarLoading() {
 function DetailsTitle({ icon: Icon, children, action }) {
   return (
     <div className="mb-2.5 flex items-center justify-between gap-2">
-      <span className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]">
+      <span className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3] dark:text-muted">
         {Icon ? <Icon size={12} aria-hidden="true" /> : null}
         {children}
       </span>
@@ -2411,7 +2411,7 @@ export default function Communication() {
         aria-current={isActive ? 'true' : undefined}
         className={cls(
           'group flex w-full items-center gap-3 rounded-[13px] px-2.5 py-2.5 text-left transition',
-          isActive ? 'bg-[#FFF4EC]' : 'hover:bg-[#F8F8F8]',
+          isActive ? 'bg-[#FFF4EC] dark:bg-orange-500/15' : 'hover:bg-[#F8F8F8] dark:hover:bg-surface-2',
         )}
       >
         <ChatAvatar name={item.avatarName} src={item.avatarSrc} variant={item.avatarKind} size="md" />
@@ -2421,19 +2421,19 @@ export default function Communication() {
               className={cls(
                 'truncate text-[13.5px]',
                 item.unread > 0
-                  ? 'font-bold text-[#111111]'
+                  ? 'font-bold text-[#111111] dark:text-heading'
                   : isActive
-                    ? 'font-semibold text-[#1F1F1F]'
-                    : 'font-medium text-[#3F3F3F]',
+                    ? 'font-semibold text-[#1F1F1F] dark:text-heading'
+                    : 'font-medium text-[#3F3F3F] dark:text-body',
               )}
             >
               {item.title}
             </span>
-            {item.isPinned ? <Pin size={12} className="shrink-0 text-[#F37A24]" aria-label="Pinned" /> : null}
+            {item.isPinned ? <Pin size={12} className="shrink-0 text-[#F37A24] dark:text-orange-400" aria-label="Pinned" /> : null}
             <span
               className={cls(
                 'ml-auto shrink-0 pl-2 text-[10.5px] tabular-nums',
-                item.unread > 0 ? 'font-semibold text-[#F37A24]' : 'text-[#A3A3A3]',
+                item.unread > 0 ? 'font-semibold text-[#F37A24] dark:text-orange-400' : 'text-[#A3A3A3] dark:text-muted',
               )}
             >
               {item.lastMessage ? formatListTime(item.lastMessage.created_at) : ''}
@@ -2443,13 +2443,13 @@ export default function Communication() {
             <span
               className={cls(
                 'min-w-0 flex-1 truncate text-[12px]',
-                item.unread > 0 ? 'font-bold text-[#1F1F1F]' : 'text-[#9A9A9A]',
+                item.unread > 0 ? 'font-bold text-[#1F1F1F] dark:text-heading' : 'text-[#9A9A9A] dark:text-muted',
               )}
             >
               {item.preview}
             </span>
             {item.unread > 0 ? (
-              <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-[#F37A24] px-1 text-[10px] font-bold leading-none text-white">
+              <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-[#F37A24] dark:bg-orange-500 px-1 text-[10px] font-bold leading-none text-white">
                 {item.unread > 99 ? '99+' : item.unread}
               </span>
             ) : null}
@@ -2460,14 +2460,14 @@ export default function Communication() {
   }
 
   const renderSidebar = (inDrawer = false) => (
-    <div className="flex h-full min-h-0 flex-col bg-white text-[#1F1F1F]">
+    <div className="flex h-full min-h-0 flex-col bg-white dark:bg-surface text-[#1F1F1F] dark:text-heading">
       {inDrawer ? (
-        <div className="flex shrink-0 items-center justify-between border-b border-[#EFEFEF] px-4 py-3.5">
-          <span className="text-[14px] font-semibold text-[#1F1F1F]">Messages</span>
+        <div className="flex shrink-0 items-center justify-between border-b border-[#EFEFEF] dark:border-border px-4 py-3.5">
+          <span className="text-[14px] font-semibold text-[#1F1F1F] dark:text-heading">Messages</span>
           <button
             type="button"
             onClick={() => setMobileNavOpen(false)}
-            className="grid size-8 place-items-center rounded-full text-[#6B6B6B] transition hover:bg-[#F6F6F6]"
+            className="grid size-8 place-items-center rounded-full text-[#6B6B6B] dark:text-muted transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2"
             aria-label="Close conversations"
           >
             <X size={18} />
@@ -2478,13 +2478,13 @@ export default function Communication() {
         {destinationsLoading && !channels.length && !conversations.length ? (
           <SidebarLoading />
         ) : destinationsError && !channels.length && !conversations.length ? (
-          <div className="rounded-[14px] border border-[#F5D6D6] bg-[#FEF6F6] p-3.5 text-[13px] text-[#B23B3B]">
+          <div className="rounded-[14px] border border-[#F5D6D6] dark:border-rose-500/30 bg-[#FEF6F6] dark:bg-rose-500/10 p-3.5 text-[13px] text-[#B23B3B] dark:text-rose-300">
             <p className="font-semibold">Could not load chats</p>
             <p className="mt-1 text-[12px] leading-relaxed opacity-80">{destinationsError}</p>
             <button
               type="button"
               onClick={() => loadDestinations({ silent: false })}
-              className="mt-2.5 inline-flex items-center gap-1.5 rounded-[10px] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#1F1F1F] shadow-sm ring-1 ring-[#EFEFEF] transition hover:ring-[#F5C9A8]"
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-[10px] bg-white dark:bg-surface px-2.5 py-1.5 text-[12px] font-semibold text-[#1F1F1F] dark:text-heading shadow-sm ring-1 ring-[#EFEFEF] dark:ring-border transition hover:ring-[#F5C9A8] dark:hover:ring-orange-500/30"
             >
               <RefreshCw size={12} /> Try again
             </button>
@@ -2493,12 +2493,12 @@ export default function Communication() {
           <>
             <div>
               <div className="mb-2 flex items-center justify-between px-2">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]">Group</h2>
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3] dark:text-muted">Group</h2>
                 {isOrganizationOwner ? (
                   <button
                     type="button"
                     onClick={() => openNewChat('group')}
-                    className="grid size-6 place-items-center rounded-full text-[#A3A3A3] transition hover:bg-[#FFF4EC] hover:text-[#F37A24]"
+                    className="grid size-6 place-items-center rounded-full text-[#A3A3A3] dark:text-muted transition hover:bg-[#FFF4EC] dark:hover:bg-orange-500/15 hover:text-[#F37A24] dark:hover:text-orange-400"
                     aria-label="New group"
                   >
                     <Plus size={15} />
@@ -2508,16 +2508,16 @@ export default function Communication() {
               {groupChats.length ? (
                 <div className="space-y-0.5">{groupChats.map(renderChatItem)}</div>
               ) : (
-                <p className="px-2.5 py-1 text-[12px] text-[#A3A3A3]">No group chats yet.</p>
+                <p className="px-2.5 py-1 text-[12px] text-[#A3A3A3] dark:text-muted">No group chats yet.</p>
               )}
             </div>
             <div className="mt-6">
               <div className="mb-2 flex items-center justify-between px-2">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]">All Messages</h2>
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3] dark:text-muted">All Messages</h2>
                 <button
                   type="button"
                   onClick={() => openNewChat('direct')}
-                  className="grid size-6 place-items-center rounded-full text-[#A3A3A3] transition hover:bg-[#FFF4EC] hover:text-[#F37A24]"
+                  className="grid size-6 place-items-center rounded-full text-[#A3A3A3] dark:text-muted transition hover:bg-[#FFF4EC] dark:hover:bg-orange-500/15 hover:text-[#F37A24] dark:hover:text-orange-400"
                   aria-label="New direct message"
                 >
                   <Plus size={15} />
@@ -2526,17 +2526,17 @@ export default function Communication() {
               {directChats.length ? (
                 <div className="space-y-0.5">{directChats.map(renderChatItem)}</div>
               ) : (
-                <p className="px-2.5 py-1 text-[12px] text-[#A3A3A3]">No direct messages yet.</p>
+                <p className="px-2.5 py-1 text-[12px] text-[#A3A3A3] dark:text-muted">No direct messages yet.</p>
               )}
             </div>
           </>
         )}
       </div>
       {workspaces.length > 1 ? (
-        <div className="shrink-0 border-t border-[#EFEFEF] px-3 py-3">
+        <div className="shrink-0 border-t border-[#EFEFEF] dark:border-border px-3 py-3">
           <label
             htmlFor="collab-workspace-select"
-            className="mb-1.5 block px-1 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]"
+            className="mb-1.5 block px-1 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3] dark:text-muted"
           >
             Workspace
           </label>
@@ -2545,7 +2545,7 @@ export default function Communication() {
               id="collab-workspace-select"
               value={workspaceId || ''}
               onChange={(event) => handleWorkspaceChange(event.target.value)}
-              className="h-10 w-full appearance-none rounded-[12px] border border-[#EFEFEF] bg-[#F8F8F8] px-3 pr-8 text-[13px] font-medium text-[#1F1F1F] outline-none transition focus:border-[#F37A24]"
+              className="h-10 w-full appearance-none rounded-[12px] border border-[#EFEFEF] dark:border-border bg-[#F8F8F8] dark:bg-surface-2 px-3 pr-8 text-[13px] font-medium text-[#1F1F1F] dark:text-heading outline-none transition focus:border-[#F37A24] dark:focus:border-orange-400"
             >
               {workspaces.map((ws) => (
                 <option key={ws.id} value={ws.id}>
@@ -2555,7 +2555,7 @@ export default function Communication() {
             </select>
             <ChevronDown
               size={15}
-              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9A9A9A]"
+              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9A9A9A] dark:text-muted"
             />
           </div>
         </div>
@@ -2567,19 +2567,19 @@ export default function Communication() {
     const query = search.trim()
     const showSearchPanel = searchOpen && query.length >= 2
     return (
-      <header className="relative z-30 flex h-[68px] shrink-0 items-center gap-2 border-b border-[#EFEFEF] bg-white px-3 sm:gap-3 sm:px-5">
+      <header className="relative z-30 flex h-[68px] shrink-0 items-center gap-2 border-b border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-3 sm:gap-3 sm:px-5">
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="grid size-10 shrink-0 place-items-center rounded-full text-[#5C5C5C] transition hover:bg-[#F6F6F6] md:hidden"
+          className="grid size-10 shrink-0 place-items-center rounded-full text-[#5C5C5C] dark:text-body transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2 md:hidden"
           aria-label="Open conversations"
         >
           <Menu size={20} />
         </button>
 
         <div ref={searchBoxRef} className="relative min-w-0 flex-1 sm:max-w-[400px]">
-          <div className="flex h-11 items-center gap-2.5 rounded-[14px] border border-[#EFEFEF] bg-[#F8F8F8] px-3.5 transition focus-within:border-[#F37A24] focus-within:bg-white">
-            <Search size={17} className="shrink-0 text-[#9A9A9A]" />
+          <div className="flex h-11 items-center gap-2.5 rounded-[14px] border border-[#EFEFEF] dark:border-border bg-[#F8F8F8] dark:bg-surface-2 px-3.5 transition focus-within:border-[#F37A24] dark:focus-within:border-orange-400 focus-within:bg-white dark:focus-within:bg-surface">
+            <Search size={17} className="shrink-0 text-[#9A9A9A] dark:text-muted" />
             <input
               value={search}
               onChange={(event) => {
@@ -2591,13 +2591,13 @@ export default function Communication() {
               disabled={!workspaceId}
               aria-label="Search messages"
               autoComplete="off"
-              className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-[#1F1F1F] outline-none placeholder:text-[#A3A3A3] disabled:cursor-not-allowed"
+              className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-[#1F1F1F] dark:text-heading outline-none placeholder:text-[#A3A3A3] dark:placeholder:text-muted disabled:cursor-not-allowed"
             />
             {search ? (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="grid size-5 shrink-0 place-items-center rounded-full text-[#9A9A9A] transition hover:bg-[#EFEFEF] hover:text-[#5C5C5C]"
+                className="grid size-5 shrink-0 place-items-center rounded-full text-[#9A9A9A] dark:text-muted transition hover:bg-[#EFEFEF] dark:hover:bg-surface-2 hover:text-[#5C5C5C] dark:hover:text-body"
                 aria-label="Clear search"
               >
                 <X size={13} />
@@ -2605,14 +2605,14 @@ export default function Communication() {
             ) : null}
           </div>
           {showSearchPanel ? (
-            <div className="absolute left-0 right-0 top-[50px] z-40 overflow-hidden rounded-[16px] border border-[#EFEFEF] bg-white shadow-[0_18px_40px_rgba(16,24,40,0.12)]">
+            <div className="absolute left-0 right-0 top-[50px] z-40 overflow-hidden rounded-[16px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface shadow-[0_18px_40px_rgba(16,24,40,0.12)]">
               <div className="max-h-[360px] overflow-y-auto p-1.5">
                 {searching && !searchResults.length ? (
-                  <div className="flex items-center gap-2 px-3 py-4 text-[13px] text-[#8A8A8A]">
+                  <div className="flex items-center gap-2 px-3 py-4 text-[13px] text-[#8A8A8A] dark:text-muted">
                     <Loader2 size={15} className="animate-spin" /> Searching…
                   </div>
                 ) : searchError ? (
-                  <div className="px-3 py-4 text-[13px] text-[#D64545]">{searchError}</div>
+                  <div className="px-3 py-4 text-[13px] text-[#D64545] dark:text-rose-400">{searchError}</div>
                 ) : searchResults.length ? (
                   searchResults.map((item) => {
                     const target = item.channel_id
@@ -2624,32 +2624,32 @@ export default function Communication() {
                         key={item.id}
                         type="button"
                         onClick={() => openSearchResult(item)}
-                        className="flex w-full items-start gap-3 rounded-[12px] px-2.5 py-2.5 text-left transition hover:bg-[#F8F8F8]"
+                        className="flex w-full items-start gap-3 rounded-[12px] px-2.5 py-2.5 text-left transition hover:bg-[#F8F8F8] dark:hover:bg-surface-2"
                       >
-                        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#FFF4EC] text-[#F37A24]">
+                        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#FFF4EC] dark:bg-orange-500/15 text-[#F37A24] dark:text-orange-400">
                           {item.channel_id ? <Hash size={15} /> : <MessageCircle size={15} />}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
-                            <span className="truncate text-[12.5px] font-semibold text-[#1F1F1F]">
+                            <span className="truncate text-[12.5px] font-semibold text-[#1F1F1F] dark:text-heading">
                               {item.channel_id ? `#${targetName}` : targetName}
                             </span>
-                            <span className="shrink-0 text-[11px] text-[#A3A3A3]">
+                            <span className="shrink-0 text-[11px] text-[#A3A3A3] dark:text-muted">
                               {formatRelative(item.created_at, '')}
                             </span>
                           </span>
-                          <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-[#6B6B6B]">
+                          <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-[#6B6B6B] dark:text-muted">
                             {item.content}
                           </span>
-                          <span className="mt-0.5 block text-[11px] text-[#A3A3A3]">{item.sender}</span>
+                          <span className="mt-0.5 block text-[11px] text-[#A3A3A3] dark:text-muted">{item.sender}</span>
                         </span>
                       </button>
                     )
                   })
                 ) : searchTouched ? (
-                  <div className="px-3 py-4 text-[13px] text-[#8A8A8A]">No messages match “{query}”.</div>
+                  <div className="px-3 py-4 text-[13px] text-[#8A8A8A] dark:text-muted">No messages match “{query}”.</div>
                 ) : (
-                  <div className="flex items-center gap-2 px-3 py-4 text-[13px] text-[#8A8A8A]">
+                  <div className="flex items-center gap-2 px-3 py-4 text-[13px] text-[#8A8A8A] dark:text-muted">
                     <Loader2 size={15} className="animate-spin" /> Searching…
                   </div>
                 )}
@@ -2666,24 +2666,24 @@ export default function Communication() {
                 setLangOpen((value) => !value)
                 setBellOpen(false)
               }}
-              className="grid size-10 place-items-center rounded-full text-[#5C5C5C] transition hover:bg-[#F6F6F6]"
+              className="grid size-10 place-items-center rounded-full text-[#5C5C5C] dark:text-body transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2"
               aria-label="Language"
               aria-expanded={langOpen}
             >
               <Globe size={19} />
             </button>
             {langOpen ? (
-              <div className="absolute right-0 top-[46px] z-40 w-[190px] rounded-[14px] border border-[#EFEFEF] bg-white p-1.5 shadow-[0_18px_40px_rgba(16,24,40,0.12)]">
-                <p className="px-2.5 pb-1 pt-2 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3]">
+              <div className="absolute right-0 top-[46px] z-40 w-[190px] rounded-[14px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface p-1.5 shadow-[0_18px_40px_rgba(16,24,40,0.12)]">
+                <p className="px-2.5 pb-1 pt-2 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#A3A3A3] dark:text-muted">
                   Language
                 </p>
                 <button
                   type="button"
                   onClick={() => setLangOpen(false)}
-                  className="flex w-full items-center justify-between rounded-[10px] bg-[#FFF4EC] px-2.5 py-2 text-left text-[13px] font-semibold text-[#1F1F1F]"
+                  className="flex w-full items-center justify-between rounded-[10px] bg-[#FFF4EC] dark:bg-orange-500/15 px-2.5 py-2 text-left text-[13px] font-semibold text-[#1F1F1F] dark:text-heading"
                 >
                   <span>English (US)</span>
-                  <Check size={15} className="text-[#F37A24]" />
+                  <Check size={15} className="text-[#F37A24] dark:text-orange-400" />
                 </button>
               </div>
             ) : null}
@@ -2696,23 +2696,23 @@ export default function Communication() {
                 setBellOpen((value) => !value)
                 setLangOpen(false)
               }}
-              className="relative grid size-10 place-items-center rounded-full text-[#5C5C5C] transition hover:bg-[#F6F6F6]"
+              className="relative grid size-10 place-items-center rounded-full text-[#5C5C5C] dark:text-body transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2"
               aria-label={`Notifications${totalUnread ? `, ${totalUnread} unread` : ''}`}
               aria-expanded={bellOpen}
             >
               <Bell size={19} />
               {totalUnread > 0 ? (
-                <span className="absolute right-1 top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#F37A24] px-1 text-[9.5px] font-bold leading-none text-white ring-2 ring-white">
+                <span className="absolute right-1 top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#F37A24] dark:bg-orange-500 px-1 text-[9.5px] font-bold leading-none text-white ring-2 ring-white">
                   {totalUnread > 99 ? '99+' : totalUnread}
                 </span>
               ) : null}
             </button>
             {bellOpen ? (
-              <div className="absolute right-0 top-[46px] z-40 w-[300px] max-w-[86vw] overflow-hidden rounded-[16px] border border-[#EFEFEF] bg-white shadow-[0_18px_40px_rgba(16,24,40,0.12)]">
-                <div className="flex items-center justify-between border-b border-[#F2F2F2] px-4 py-3">
-                  <p className="text-[13.5px] font-semibold text-[#1F1F1F]">Notifications</p>
+              <div className="absolute right-0 top-[46px] z-40 w-[300px] max-w-[86vw] overflow-hidden rounded-[16px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface shadow-[0_18px_40px_rgba(16,24,40,0.12)]">
+                <div className="flex items-center justify-between border-b border-[#F2F2F2] dark:border-border px-4 py-3">
+                  <p className="text-[13.5px] font-semibold text-[#1F1F1F] dark:text-heading">Notifications</p>
                   {totalUnread > 0 ? (
-                    <span className="rounded-full bg-[#FFF4EC] px-2 py-0.5 text-[10.5px] font-bold text-[#F37A24]">
+                    <span className="rounded-full bg-[#FFF4EC] dark:bg-orange-500/15 px-2 py-0.5 text-[10.5px] font-bold text-[#F37A24] dark:text-orange-400">
                       {totalUnread} unread
                     </span>
                   ) : null}
@@ -2727,19 +2727,19 @@ export default function Communication() {
                           setBellOpen(false)
                           selectChat(item.kind, item.id)
                         }}
-                        className="flex w-full items-center gap-3 rounded-[12px] px-2.5 py-2.5 text-left transition hover:bg-[#F8F8F8]"
+                        className="flex w-full items-center gap-3 rounded-[12px] px-2.5 py-2.5 text-left transition hover:bg-[#F8F8F8] dark:hover:bg-surface-2"
                       >
                         <ChatAvatar name={item.avatarName} src={item.avatarSrc} variant={item.avatarKind} size="sm" />
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
-                            <span className="truncate text-[12.5px] font-semibold text-[#1F1F1F]">{item.title}</span>
-                            <span className="shrink-0 text-[10.5px] text-[#A3A3A3]">
+                            <span className="truncate text-[12.5px] font-semibold text-[#1F1F1F] dark:text-heading">{item.title}</span>
+                            <span className="shrink-0 text-[10.5px] text-[#A3A3A3] dark:text-muted">
                               {item.lastMessage ? formatListTime(item.lastMessage.created_at) : ''}
                             </span>
                           </span>
-                          <span className="mt-0.5 block truncate text-[11.5px] text-[#8A8A8A]">{item.preview}</span>
+                          <span className="mt-0.5 block truncate text-[11.5px] text-[#8A8A8A] dark:text-muted">{item.preview}</span>
                         </span>
-                        <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-[#F37A24] px-1 text-[10px] font-bold leading-none text-white">
+                        <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-[#F37A24] dark:bg-orange-500 px-1 text-[10px] font-bold leading-none text-white">
                           {item.unread > 99 ? '99+' : item.unread}
                         </span>
                       </button>
@@ -2747,11 +2747,11 @@ export default function Communication() {
                   </div>
                 ) : (
                   <div className="flex flex-col items-center gap-1.5 px-5 py-8 text-center">
-                    <span className="grid size-10 place-items-center rounded-full bg-[#EEF8F0] text-[#319F43]">
+                    <span className="grid size-10 place-items-center rounded-full bg-[#EEF8F0] dark:bg-emerald-500/10 text-[#319F43] dark:text-emerald-400">
                       <Check size={18} />
                     </span>
-                    <p className="text-[13px] font-semibold text-[#1F1F1F]">You’re all caught up</p>
-                    <p className="text-[12px] text-[#9A9A9A]">New unread messages will show up here.</p>
+                    <p className="text-[13px] font-semibold text-[#1F1F1F] dark:text-heading">You’re all caught up</p>
+                    <p className="text-[12px] text-[#9A9A9A] dark:text-muted">New unread messages will show up here.</p>
                   </div>
                 )}
               </div>
@@ -2762,7 +2762,7 @@ export default function Communication() {
             type="button"
             onClick={() => openNewChat('direct')}
             disabled={!workspaceId}
-            className="ml-1 inline-flex h-10 items-center gap-1.5 rounded-[13px] bg-[#F37A24] px-3 text-[13.5px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:px-4"
+            className="ml-1 inline-flex h-10 items-center gap-1.5 rounded-[13px] bg-[#F37A24] dark:bg-orange-500 px-3 text-[13.5px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] dark:hover:bg-orange-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:px-4"
           >
             <Plus size={17} strokeWidth={2.6} />
             <span className="hidden sm:inline">New Chat</span>
@@ -2777,7 +2777,7 @@ export default function Communication() {
     const avatarVariant = activeItem?.avatarKind || (activeChannel ? 'channel' : isDirectActive ? 'direct' : 'group')
     const openNotes = sortedNotes.filter((note) => !note.completed).length
     return (
-      <div className="flex flex-col text-[#1F1F1F]">
+      <div className="flex flex-col text-[#1F1F1F] dark:text-heading">
         <div className="flex items-start gap-3 px-5 pb-4 pt-5">
           <ChatAvatar
             name={activeItem?.avatarName || activeTitle}
@@ -2786,15 +2786,15 @@ export default function Communication() {
             size="lg"
           />
           <div className="min-w-0 flex-1 pt-0.5">
-            <h2 className="truncate text-[16px] font-semibold leading-tight text-[#1F1F1F]">{activeTitle}</h2>
-            <p className="mt-1 text-[12px] text-[#8A8A8A]">{destSubtitle}</p>
+            <h2 className="truncate text-[16px] font-semibold leading-tight text-[#1F1F1F] dark:text-heading">{activeTitle}</h2>
+            <p className="mt-1 text-[12px] text-[#8A8A8A] dark:text-muted">{destSubtitle}</p>
           </div>
           {showClose ? (
             <button
               type="button"
               onClick={() => setDetailsOpen(false)}
               aria-label="Close details"
-              className="-mr-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-full text-[#6B6B6B] transition hover:bg-[#F6F6F6]"
+              className="-mr-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-full text-[#6B6B6B] dark:text-muted transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2"
             >
               <X size={17} />
             </button>
@@ -2802,7 +2802,7 @@ export default function Communication() {
         </div>
 
         {showDescription ? (
-          <div className="border-t border-[#F2F2F2] px-5 py-4">
+          <div className="border-t border-[#F2F2F2] dark:border-border px-5 py-4">
             <DetailsTitle
               action={
                 canEditDescription && !editingDescription ? (
@@ -2812,7 +2812,7 @@ export default function Communication() {
                       setDescriptionDraft(activeDest.description || '')
                       setEditingDescription(true)
                     }}
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-semibold text-[#F37A24] transition hover:bg-[#FFF4EC]"
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-semibold text-[#F37A24] dark:text-orange-400 transition hover:bg-[#FFF4EC] dark:hover:bg-orange-500/15"
                     aria-label="Edit description"
                   >
                     <Pencil size={12} /> Edit
@@ -2832,7 +2832,7 @@ export default function Communication() {
                   placeholder="Add a short description…"
                   aria-label="Chat description"
                   autoFocus
-                  className="w-full resize-none rounded-[12px] border border-[#EAEAEA] bg-[#F8F8F8] px-3 py-2.5 text-[13px] leading-relaxed text-[#1F1F1F] outline-none transition placeholder:text-[#A3A3A3] focus:border-[#F37A24] focus:bg-white"
+                  className="w-full resize-none rounded-[12px] border border-[#EAEAEA] dark:border-border bg-[#F8F8F8] dark:bg-surface-2 px-3 py-2.5 text-[13px] leading-relaxed text-[#1F1F1F] dark:text-heading outline-none transition placeholder:text-[#A3A3A3] dark:placeholder:text-muted focus:border-[#F37A24] dark:focus:border-orange-400 focus:bg-white dark:focus:bg-surface"
                 />
                 <div className="mt-2 flex items-center justify-end gap-2">
                   <button
@@ -2842,7 +2842,7 @@ export default function Communication() {
                       setDescriptionDraft(activeDest.description || '')
                     }}
                     disabled={descriptionSaving}
-                    className="rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold text-[#6B6B6B] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+                    className="rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold text-[#6B6B6B] dark:text-muted transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2 disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -2850,7 +2850,7 @@ export default function Communication() {
                     type="button"
                     onClick={saveDescription}
                     disabled={descriptionSaving}
-                    className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#F37A24] px-3 py-1.5 text-[12.5px] font-semibold text-white transition hover:bg-[#E06A16] disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#F37A24] dark:bg-orange-500 px-3 py-1.5 text-[12.5px] font-semibold text-white transition hover:bg-[#E06A16] dark:hover:bg-orange-600 disabled:opacity-60"
                   >
                     {descriptionSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Save
                   </button>
@@ -2860,7 +2860,7 @@ export default function Communication() {
               <p
                 className={cls(
                   'whitespace-pre-wrap break-words text-[13px] leading-relaxed',
-                  activeDest.description ? 'text-[#5F5F5F]' : 'italic text-[#A3A3A3]',
+                  activeDest.description ? 'text-[#5F5F5F] dark:text-body' : 'italic text-[#A3A3A3] dark:text-muted',
                 )}
               >
                 {activeDest.description || (activeChannel ? 'No description for this channel yet.' : 'No description for this group yet.')}
@@ -2869,11 +2869,11 @@ export default function Communication() {
           </div>
         ) : null}
 
-        <div className="border-t border-[#F2F2F2] px-5 py-4">
+        <div className="border-t border-[#F2F2F2] dark:border-border px-5 py-4">
           <DetailsTitle
             action={
               !notesLoading && !notesError && sortedNotes.length ? (
-                <span className="rounded-full bg-[#F4F4F4] px-2 py-0.5 text-[10.5px] font-semibold text-[#7A7A7A]">
+                <span className="rounded-full bg-[#F4F4F4] dark:bg-surface-2 px-2 py-0.5 text-[10.5px] font-semibold text-[#7A7A7A] dark:text-muted">
                   {openNotes}/{sortedNotes.length} open
                 </span>
               ) : null
@@ -2884,7 +2884,7 @@ export default function Communication() {
           {destCanPost ? (
             <form
               onSubmit={submitNote}
-              className="mb-3 rounded-[13px] border border-[#EAEAEA] bg-[#F8F8F8] p-2 transition focus-within:border-[#F37A24] focus-within:bg-white"
+              className="mb-3 rounded-[13px] border border-[#EAEAEA] dark:border-border bg-[#F8F8F8] dark:bg-surface-2 p-2 transition focus-within:border-[#F37A24] dark:focus-within:border-orange-400 focus-within:bg-white dark:focus-within:bg-surface"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -2893,49 +2893,49 @@ export default function Communication() {
                   maxLength={255}
                   placeholder="Add a note…"
                   aria-label="Note title"
-                  className="h-8 min-w-0 flex-1 bg-transparent px-1.5 text-[13px] text-[#1F1F1F] outline-none placeholder:text-[#A3A3A3]"
+                  className="h-8 min-w-0 flex-1 bg-transparent px-1.5 text-[13px] text-[#1F1F1F] dark:text-heading outline-none placeholder:text-[#A3A3A3] dark:placeholder:text-muted"
                 />
                 <button
                   type="submit"
                   disabled={noteSaving || !noteTitle.trim()}
-                  className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#F37A24] text-white transition hover:bg-[#E06A16] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#F37A24] dark:bg-orange-500 text-white transition hover:bg-[#E06A16] dark:hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Add note"
                 >
                   {noteSaving ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} strokeWidth={2.6} />}
                 </button>
               </div>
-              <div className="mt-1.5 flex items-center gap-2 border-t border-[#ECECEC] px-1 pt-2">
-                <CalendarDays size={13} className="shrink-0 text-[#9A9A9A]" />
+              <div className="mt-1.5 flex items-center gap-2 border-t border-[#ECECEC] dark:border-border px-1 pt-2">
+                <CalendarDays size={13} className="shrink-0 text-[#9A9A9A] dark:text-muted" />
                 <input
                   type="datetime-local"
                   value={noteSchedule}
                   onChange={(event) => setNoteSchedule(event.target.value)}
                   aria-label="Reminder date and time (optional)"
-                  className="min-w-0 flex-1 bg-transparent text-[11.5px] text-[#6B6B6B] outline-none [color-scheme:light]"
+                  className="min-w-0 flex-1 bg-transparent text-[11.5px] text-[#6B6B6B] dark:text-muted outline-none [color-scheme:light]"
                 />
                 {noteSchedule ? (
                   <button
                     type="button"
                     onClick={() => setNoteSchedule('')}
-                    className="shrink-0 text-[11px] font-semibold text-[#F37A24] hover:underline"
+                    className="shrink-0 text-[11px] font-semibold text-[#F37A24] dark:text-orange-400 hover:underline"
                   >
                     Clear
                   </button>
                 ) : (
-                  <span className="shrink-0 text-[10.5px] text-[#A3A3A3]">Optional reminder</span>
+                  <span className="shrink-0 text-[10.5px] text-[#A3A3A3] dark:text-muted">Optional reminder</span>
                 )}
               </div>
             </form>
           ) : (
-            <p className="mb-3 rounded-[12px] bg-[#FFF8F3] px-3 py-2 text-[12px] text-[#A5622F]">
+            <p className="mb-3 rounded-[12px] bg-[#FFF8F3] dark:bg-orange-500/10 px-3 py-2 text-[12px] text-[#A5622F] dark:text-amber-200">
               Join this channel to add and manage notes.
             </p>
           )}
 
           {notesLoading ? (
-            <InlineChatLoader label="Loading notes…" className="rounded-[12px] bg-[#FAFAFA] py-5" />
+            <InlineChatLoader label="Loading notes…" className="rounded-[12px] bg-[#FAFAFA] dark:bg-surface-2 py-5" />
           ) : notesError ? (
-            <div className="rounded-[12px] bg-[#FEF6F6] px-3 py-2.5 text-[12px] text-[#B23B3B]">
+            <div className="rounded-[12px] bg-[#FEF6F6] dark:bg-rose-500/10 px-3 py-2.5 text-[12px] text-[#B23B3B] dark:text-rose-300">
               <p>{notesError}</p>
               <button
                 type="button"
@@ -2946,7 +2946,7 @@ export default function Communication() {
               </button>
             </div>
           ) : sortedNotes.length === 0 ? (
-            <p className="rounded-[12px] border border-dashed border-[#E5E5E5] px-3 py-3 text-center text-[12px] text-[#A3A3A3]">
+            <p className="rounded-[12px] border border-dashed border-[#E5E5E5] dark:border-border px-3 py-3 text-center text-[12px] text-[#A3A3A3] dark:text-muted">
               No notes yet. Add one to keep track of follow-ups.
             </p>
           ) : (
@@ -2958,7 +2958,7 @@ export default function Communication() {
                     key={note.id}
                     className={cls(
                       'flex items-start gap-2.5 rounded-[12px] border px-3 py-2.5 transition',
-                      note.completed ? 'border-[#F0F0F0] bg-[#FAFAFA]' : 'border-[#EFEFEF] bg-white',
+                      note.completed ? 'border-[#F0F0F0] dark:border-border bg-[#FAFAFA] dark:bg-surface-2' : 'border-[#EFEFEF] dark:border-border bg-white dark:bg-surface',
                     )}
                   >
                     <button
@@ -2970,14 +2970,14 @@ export default function Communication() {
                       className={cls(
                         'mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-[6px] border transition disabled:cursor-not-allowed disabled:opacity-50',
                         note.completed
-                          ? 'border-[#319F43] bg-[#319F43] text-white'
-                          : 'border-[#D9D9D9] bg-white text-transparent hover:border-[#F37A24]',
+                          ? 'border-[#319F43] dark:border-emerald-500/50 bg-[#319F43] dark:bg-emerald-600 text-white'
+                          : 'border-[#D9D9D9] dark:border-border bg-white dark:bg-surface text-transparent hover:border-[#F37A24] dark:hover:border-orange-400',
                       )}
                     >
                       {busy ? (
                         <Loader2
                           size={11}
-                          className={cls('animate-spin', note.completed ? 'text-white' : 'text-[#F37A24]')}
+                          className={cls('animate-spin', note.completed ? 'text-white' : 'text-[#F37A24] dark:text-orange-400')}
                         />
                       ) : (
                         <Check size={12} strokeWidth={3} />
@@ -2987,13 +2987,13 @@ export default function Communication() {
                       <p
                         className={cls(
                           'break-words text-[13px] leading-snug',
-                          note.completed ? 'text-[#A3A3A3] line-through' : 'font-medium text-[#1F1F1F]',
+                          note.completed ? 'text-[#A3A3A3] dark:text-muted line-through' : 'font-medium text-[#1F1F1F] dark:text-heading',
                         )}
                       >
                         {note.title}
                       </p>
                       {note.scheduled_for ? (
-                        <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#F37A24]">
+                        <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#F37A24] dark:text-orange-400">
                           <Clock size={11} />
                           {formatNoteSchedule(note.scheduled_for)}
                         </p>
@@ -3005,7 +3005,7 @@ export default function Communication() {
                         onClick={() => deleteNote(note)}
                         disabled={busy}
                         aria-label={`Delete note “${note.title}”`}
-                        className="grid size-7 shrink-0 place-items-center rounded-full text-[#B5B5B5] transition hover:bg-[#FEF2F2] hover:text-[#D64545] disabled:opacity-40"
+                        className="grid size-7 shrink-0 place-items-center rounded-full text-[#B5B5B5] dark:text-slate-500 transition hover:bg-[#FEF2F2] dark:hover:bg-rose-500/10 hover:text-[#D64545] dark:hover:text-rose-400 disabled:opacity-40"
                       >
                         <Trash2 size={13} />
                       </button>
@@ -3017,8 +3017,8 @@ export default function Communication() {
           )}
         </div>
 
-        <div className="border-t border-[#F2F2F2] px-5 py-4">
-          <div className="mb-3 flex items-center gap-5 border-b border-[#F0F0F0]">
+        <div className="border-t border-[#F2F2F2] dark:border-border px-5 py-4">
+          <div className="mb-3 flex items-center gap-5 border-b border-[#F0F0F0] dark:border-border">
             {[
               { key: 'media', label: 'Media', count: mediaItems.length },
               { key: 'links', label: 'Links', count: linkItems.length },
@@ -3031,8 +3031,8 @@ export default function Communication() {
                 className={cls(
                   '-mb-px inline-flex items-center gap-1.5 border-b-2 pb-2 text-[13px] font-semibold transition',
                   detailTab === tab.key
-                    ? 'border-[#F37A24] text-[#F37A24]'
-                    : 'border-transparent text-[#9A9A9A] hover:text-[#5F5F5F]',
+                    ? 'border-[#F37A24] dark:border-orange-400 text-[#F37A24] dark:text-orange-400'
+                    : 'border-transparent text-[#9A9A9A] dark:text-muted hover:text-[#5F5F5F] dark:hover:text-body',
                 )}
               >
                 {tab.label}
@@ -3040,7 +3040,7 @@ export default function Communication() {
                   <span
                     className={cls(
                       'rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none',
-                      detailTab === tab.key ? 'bg-[#FFF4EC] text-[#F37A24]' : 'bg-[#F4F4F4] text-[#8A8A8A]',
+                      detailTab === tab.key ? 'bg-[#FFF4EC] dark:bg-orange-500/15 text-[#F37A24] dark:text-orange-400' : 'bg-[#F4F4F4] dark:bg-surface-2 text-[#8A8A8A] dark:text-muted',
                     )}
                   >
                     {tab.count}
@@ -3051,9 +3051,9 @@ export default function Communication() {
           </div>
 
           {shareablesLoading ? (
-            <InlineChatLoader label="Loading shared files…" className="rounded-[12px] bg-[#FAFAFA] py-8" />
+            <InlineChatLoader label="Loading shared files…" className="rounded-[12px] bg-[#FAFAFA] dark:bg-surface-2 py-8" />
           ) : shareablesError ? (
-            <div className="rounded-[12px] bg-[#FEF6F6] px-3 py-2.5 text-[12px] text-[#B23B3B]">
+            <div className="rounded-[12px] bg-[#FEF6F6] dark:bg-rose-500/10 px-3 py-2.5 text-[12px] text-[#B23B3B] dark:text-rose-300">
               <p>{shareablesError}</p>
               <button
                 type="button"
@@ -3065,9 +3065,9 @@ export default function Communication() {
             </div>
           ) : detailTab === 'media' ? (
             mediaItems.length === 0 ? (
-              <div className="flex flex-col items-center gap-1.5 rounded-[12px] border border-dashed border-[#E5E5E5] px-3 py-6 text-center">
-                <ImageIcon size={20} className="text-[#C4C4C4]" />
-                <p className="text-[12px] text-[#A3A3A3]">No media shared yet.</p>
+              <div className="flex flex-col items-center gap-1.5 rounded-[12px] border border-dashed border-[#E5E5E5] dark:border-border px-3 py-6 text-center">
+                <ImageIcon size={20} className="text-[#C4C4C4] dark:text-slate-500" />
+                <p className="text-[12px] text-[#A3A3A3] dark:text-muted">No media shared yet.</p>
               </div>
             ) : (
               <>
@@ -3090,7 +3090,7 @@ export default function Communication() {
                               ? `Preview ${item.filename}`
                               : `Download ${item.filename}`
                         }
-                        className="group relative aspect-square overflow-hidden rounded-[10px] border border-[#EFEFEF] bg-[#F5F5F5] text-left transition hover:border-[#F5C9A8]"
+                        className="group relative aspect-square overflow-hidden rounded-[10px] border border-[#EFEFEF] dark:border-border bg-[#F5F5F5] dark:bg-surface-2 text-left transition hover:border-[#F5C9A8] dark:hover:border-orange-500/30"
                       >
                         {item.is_image ? (
                           blobUrl ? (
@@ -3101,14 +3101,14 @@ export default function Communication() {
                               loading="lazy"
                             />
                           ) : (
-                            <span className="grid h-full w-full place-items-center text-[#C0C0C0]">
+                            <span className="grid h-full w-full place-items-center text-[#C0C0C0] dark:text-slate-500">
                               <ImageIcon size={20} />
                             </span>
                           )
                         ) : (
                           <span className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-2 text-center">
-                            <FileText size={20} className="text-[#F37A24]" />
-                            <span className="w-full truncate text-[10px] font-bold uppercase tracking-wide text-[#7A7A7A]">
+                            <FileText size={20} className="text-[#F37A24] dark:text-orange-400" />
+                            <span className="w-full truncate text-[10px] font-bold uppercase tracking-wide text-[#7A7A7A] dark:text-muted">
                               {item.extension || 'file'}
                             </span>
                           </span>
@@ -3119,12 +3119,12 @@ export default function Communication() {
                           </span>
                         ) : null}
                         {downloading ? (
-                          <span className="absolute inset-0 grid place-items-center bg-white/70 text-[#F37A24]">
+                          <span className="absolute inset-0 grid place-items-center bg-white/70 dark:bg-slate-900/70 text-[#F37A24] dark:text-orange-400">
                             <Loader2 size={18} className="animate-spin" />
                           </span>
                         ) : null}
                         {!item.is_image && !overflow && !downloading ? (
-                          <span className="absolute bottom-1 right-1 grid size-5 place-items-center rounded-full bg-white/90 text-[#5F5F5F] shadow-sm">
+                          <span className="absolute bottom-1 right-1 grid size-5 place-items-center rounded-full bg-white/90 dark:bg-slate-900/90 text-[#5F5F5F] dark:text-body shadow-sm">
                             <Download size={11} />
                           </span>
                         ) : null}
@@ -3133,14 +3133,14 @@ export default function Communication() {
                   })}
                 </div>
                 {mediaExpanded && mediaItems.length > 24 ? (
-                  <p className="mt-2 text-center text-[11px] text-[#A3A3A3]">Showing the 24 most recent files.</p>
+                  <p className="mt-2 text-center text-[11px] text-[#A3A3A3] dark:text-muted">Showing the 24 most recent files.</p>
                 ) : null}
               </>
             )
           ) : linkItems.length === 0 ? (
-            <div className="flex flex-col items-center gap-1.5 rounded-[12px] border border-dashed border-[#E5E5E5] px-3 py-6 text-center">
-              <Link2 size={20} className="text-[#C4C4C4]" />
-              <p className="text-[12px] text-[#A3A3A3]">No links shared yet.</p>
+            <div className="flex flex-col items-center gap-1.5 rounded-[12px] border border-dashed border-[#E5E5E5] dark:border-border px-3 py-6 text-center">
+              <Link2 size={20} className="text-[#C4C4C4] dark:text-slate-500" />
+              <p className="text-[12px] text-[#A3A3A3] dark:text-muted">No links shared yet.</p>
             </div>
           ) : (
             <ul className="space-y-2">
@@ -3152,21 +3152,21 @@ export default function Communication() {
                       href={link.url}
                       target="_blank"
                       rel="noreferrer noopener"
-                      className="group flex items-start gap-2.5 rounded-[12px] border border-[#EFEFEF] bg-white px-3 py-2.5 transition hover:border-[#F5C9A8] hover:bg-[#FFFBF8]"
+                      className="group flex items-start gap-2.5 rounded-[12px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-3 py-2.5 transition hover:border-[#F5C9A8] dark:hover:border-orange-500/30 hover:bg-[#FFFBF8] dark:hover:bg-orange-500/10"
                     >
-                      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#FFF4EC] text-[#F37A24]">
+                      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#FFF4EC] dark:bg-orange-500/15 text-[#F37A24] dark:text-orange-400">
                         <Link2 size={15} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1 text-[12.5px] font-semibold text-[#1F1F1F]">
+                        <span className="flex items-center gap-1 text-[12.5px] font-semibold text-[#1F1F1F] dark:text-heading">
                           <span className="truncate">{host || link.url}</span>
                           <ExternalLink
                             size={12}
-                            className="shrink-0 text-[#B5B5B5] transition group-hover:text-[#F37A24]"
+                            className="shrink-0 text-[#B5B5B5] dark:text-slate-500 transition group-hover:text-[#F37A24] dark:group-hover:text-orange-400"
                           />
                         </span>
-                        <span className="mt-0.5 block truncate text-[11.5px] text-[#8A8A8A]">{link.url}</span>
-                        <span className="mt-1 block text-[11px] text-[#A3A3A3]">
+                        <span className="mt-0.5 block truncate text-[11.5px] text-[#8A8A8A] dark:text-muted">{link.url}</span>
+                        <span className="mt-1 block text-[11px] text-[#A3A3A3] dark:text-muted">
                           {link.sender_name || 'Member'} · {formatListTime(link.created_at)}
                         </span>
                       </span>
@@ -3178,10 +3178,10 @@ export default function Communication() {
           )}
         </div>
 
-        <div className="border-t border-[#F2F2F2] px-5 py-4">
+        <div className="border-t border-[#F2F2F2] dark:border-border px-5 py-4">
           <DetailsTitle
             action={
-              <span className="rounded-full bg-[#F4F4F4] px-2 py-0.5 text-[10.5px] font-semibold text-[#7A7A7A]">
+              <span className="rounded-full bg-[#F4F4F4] dark:bg-surface-2 px-2 py-0.5 text-[10.5px] font-semibold text-[#7A7A7A] dark:text-muted">
                 {activeMemberCount}
               </span>
             }
@@ -3191,7 +3191,7 @@ export default function Communication() {
           {membersLoading && !members.length ? (
             <InlineChatLoader label="Loading members…" className="py-5" />
           ) : membersError && !members.length ? (
-            <div className="rounded-[12px] bg-[#FEF6F6] px-3 py-2.5 text-[12px] text-[#B23B3B]">
+            <div className="rounded-[12px] bg-[#FEF6F6] dark:bg-rose-500/10 px-3 py-2.5 text-[12px] text-[#B23B3B] dark:text-rose-300">
               <p>{membersError}</p>
               <button
                 type="button"
@@ -3202,7 +3202,7 @@ export default function Communication() {
               </button>
             </div>
           ) : members.length === 0 ? (
-            <p className="text-[12px] text-[#A3A3A3]">No members to show.</p>
+            <p className="text-[12px] text-[#A3A3A3] dark:text-muted">No members to show.</p>
           ) : (
             <ul className="space-y-2.5">
               {members.map((member) => {
@@ -3219,16 +3219,16 @@ export default function Communication() {
                   <li key={member.id || memberId} className="flex items-center gap-2.5">
                     <ChatAvatar name={member.name} src={member.avatar} variant="direct" size="sm" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium text-[#1F1F1F]">
+                      <p className="truncate text-[13px] font-medium text-[#1F1F1F] dark:text-heading">
                         {member.name || 'Member'}
-                        {isSelf ? <span className="ml-1.5 text-[11px] font-normal text-[#A3A3A3]">(You)</span> : null}
+                        {isSelf ? <span className="ml-1.5 text-[11px] font-normal text-[#A3A3A3] dark:text-muted">(You)</span> : null}
                       </p>
                       {member.email ? (
-                        <p className="truncate text-[11px] text-[#A3A3A3]">{member.email}</p>
+                        <p className="truncate text-[11px] text-[#A3A3A3] dark:text-muted">{member.email}</p>
                       ) : null}
                     </div>
                     {roleLabel ? (
-                      <span className="shrink-0 rounded-full bg-[#FFF4EC] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#F37A24]">
+                      <span className="shrink-0 rounded-full bg-[#FFF4EC] dark:bg-orange-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#F37A24] dark:text-orange-400">
                         {roleLabel}
                       </span>
                     ) : null}
@@ -3239,14 +3239,14 @@ export default function Communication() {
           )}
         </div>
 
-        <div className="border-t border-[#F2F2F2] px-5 py-4">
-          <div className="flex items-center gap-3 rounded-[13px] bg-[#F8F8F8] px-3.5 py-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-[#F37A24] shadow-sm">
+        <div className="border-t border-[#F2F2F2] dark:border-border px-5 py-4">
+          <div className="flex items-center gap-3 rounded-[13px] bg-[#F8F8F8] dark:bg-surface-2 px-3.5 py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white dark:bg-surface text-[#F37A24] dark:text-orange-400 shadow-sm">
               {notificationsOn ? <Bell size={16} /> : <BellOff size={16} />}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-semibold text-[#1F1F1F]">Notifications</p>
-              <p className="mt-0.5 text-[11.5px] leading-snug text-[#8A8A8A]">
+              <p className="text-[13px] font-semibold text-[#1F1F1F] dark:text-heading">Notifications</p>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-[#8A8A8A] dark:text-muted">
                 {!destCanPost
                   ? 'Join the channel to change this setting.'
                   : notificationsOn
@@ -3263,12 +3263,12 @@ export default function Communication() {
               onClick={toggleNotifications}
               className={cls(
                 'relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50',
-                notificationsOn ? 'bg-[#F37A24]' : 'bg-[#D9D9D9]',
+                notificationsOn ? 'bg-[#F37A24] dark:bg-orange-500' : 'bg-[#D9D9D9] dark:bg-slate-600',
               )}
             >
               <span
                 className={cls(
-                  'absolute top-0.5 grid size-5 place-items-center rounded-full bg-white text-[#F37A24] shadow-sm transition-all',
+                  'absolute top-0.5 grid size-5 place-items-center rounded-full bg-white dark:bg-surface text-[#F37A24] dark:text-orange-400 shadow-sm transition-all',
                   notificationsOn ? 'left-[22px]' : 'left-0.5',
                 )}
               >
@@ -3279,19 +3279,19 @@ export default function Communication() {
         </div>
 
         {canDeleteActive ? (
-          <div className="border-t border-[#F2F2F2] px-5 py-4">
+          <div className="border-t border-[#F2F2F2] dark:border-border px-5 py-4">
             <button
               type="button"
               onClick={() => setDeleteOpen(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-[12px] border border-[#F5C2C0] bg-white py-2.5 text-[13px] font-semibold text-[#D64545] transition hover:bg-[#FEF2F2]"
+              className="flex w-full items-center justify-center gap-2 rounded-[12px] border border-[#F5C2C0] dark:border-rose-500/40 bg-white dark:bg-surface py-2.5 text-[13px] font-semibold text-[#D64545] dark:text-rose-400 transition hover:bg-[#FEF2F2] dark:hover:bg-rose-500/10"
             >
               <Trash2 size={15} />
               {activeChannel ? 'Delete Channel' : 'Delete Group'}
             </button>
           </div>
         ) : activeChannel && canManageChannel && isDefaultChannel ? (
-          <div className="border-t border-[#F2F2F2] px-5 py-4">
-            <p className="rounded-[12px] bg-[#F8F8F8] px-3 py-2.5 text-center text-[11.5px] text-[#9A9A9A]">
+          <div className="border-t border-[#F2F2F2] dark:border-border px-5 py-4">
+            <p className="rounded-[12px] bg-[#F8F8F8] dark:bg-surface-2 px-3 py-2.5 text-center text-[11.5px] text-[#9A9A9A] dark:text-muted">
               The workspace default channel can’t be deleted.
             </p>
           </div>
@@ -3303,26 +3303,26 @@ export default function Communication() {
   const renderCenter = () => {
     if (!activeDest) {
       return (
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F8F8F8]">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F8F8F8] dark:bg-surface-2">
           <div className="flex min-h-0 flex-1 items-center justify-center p-6">
             {destinationsLoading ? (
               <div className="flex flex-col items-center gap-3 text-center">
-                <Loader2 size={24} className="animate-spin text-[#F37A24]" />
-                <p className="text-[13px] text-[#8A8A8A]">Loading conversations…</p>
+                <Loader2 size={24} className="animate-spin text-[#F37A24] dark:text-orange-400" />
+                <p className="text-[13px] text-[#8A8A8A] dark:text-muted">Loading conversations…</p>
               </div>
             ) : (
               <div className="flex max-w-[360px] flex-col items-center text-center">
-                <span className="grid size-16 place-items-center rounded-[20px] bg-white text-[#F37A24] shadow-[0_10px_28px_rgba(16,24,40,0.06)] ring-1 ring-[#EFEFEF]">
+                <span className="grid size-16 place-items-center rounded-[20px] bg-white dark:bg-surface text-[#F37A24] dark:text-orange-400 shadow-[0_10px_28px_rgba(16,24,40,0.06)] ring-1 ring-[#EFEFEF] dark:ring-border">
                   <MessagesSquare size={28} />
                 </span>
-                <h2 className="mt-4 text-[17px] font-semibold text-[#1F1F1F]">
+                <h2 className="mt-4 text-[17px] font-semibold text-[#1F1F1F] dark:text-heading">
                   {destinationsError
                     ? 'Couldn’t load conversations'
                     : channels.length || conversations.length
                       ? 'Pick a conversation'
                       : 'No conversations yet'}
                 </h2>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A]">
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A] dark:text-muted">
                   {destinationsError ||
                     'Choose a chat from the sidebar or start a new one with your team.'}
                 </p>
@@ -3331,7 +3331,7 @@ export default function Communication() {
                     <button
                       type="button"
                       onClick={() => loadDestinations({ silent: false })}
-                      className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[#EFEFEF] bg-white px-4 text-[13px] font-semibold text-[#3F3F3F] transition hover:border-[#F5C9A8] hover:text-[#F37A24]"
+                      className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-4 text-[13px] font-semibold text-[#3F3F3F] dark:text-body transition hover:border-[#F5C9A8] dark:hover:border-orange-500/30 hover:text-[#F37A24] dark:hover:text-orange-400"
                     >
                       <RefreshCw size={14} /> Try again
                     </button>
@@ -3339,7 +3339,7 @@ export default function Communication() {
                   <button
                     type="button"
                     onClick={() => openNewChat('direct')}
-                    className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16]"
+                    className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] dark:bg-orange-500 px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] dark:hover:bg-orange-600"
                   >
                     <Plus size={16} strokeWidth={2.6} /> New Chat
                   </button>
@@ -3365,7 +3365,7 @@ export default function Communication() {
       if (key && key !== lastDay) {
         nodes.push(
           <div key={`day-${key}`} className="my-4 flex items-center justify-center">
-            <span className="rounded-full border border-[#EFEFEF] bg-white px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
+            <span className="rounded-full border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] dark:text-muted">
               {dayLabel(message.created_at)}
             </span>
           </div>,
@@ -3409,15 +3409,15 @@ export default function Communication() {
             )}
           >
             {!own && showSenderNames && !grouped ? (
-              <span className="mb-1 pl-1 text-[11.5px] font-semibold text-[#319F43]">{senderName}</span>
+              <span className="mb-1 pl-1 text-[11.5px] font-semibold text-[#319F43] dark:text-emerald-400">{senderName}</span>
             ) : null}
             {deleted ? (
               <div
                 className={cls(
                   'whitespace-pre-wrap break-words rounded-[16px] px-3.5 py-2.5 text-[13.5px] italic leading-relaxed',
                   own
-                    ? 'rounded-br-[5px] bg-[#F1ECE9] text-[#A0908A]'
-                    : 'rounded-bl-[5px] border border-[#EFEFEF] bg-white text-[#A3A3A3]',
+                    ? 'rounded-br-[5px] bg-[#F1ECE9] dark:bg-slate-700 text-[#A0908A] dark:text-slate-400'
+                    : 'rounded-bl-[5px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface text-[#A3A3A3] dark:text-muted',
                 )}
               >
                 This message was deleted
@@ -3428,7 +3428,7 @@ export default function Communication() {
                   'whitespace-pre-wrap break-words rounded-[16px] px-3.5 py-2.5 text-[13.5px] leading-relaxed',
                   own
                     ? 'rounded-br-[5px] bg-[#3B1E0E] text-white shadow-[0_1px_2px_rgba(59,30,14,0.18)]'
-                    : 'rounded-bl-[5px] border border-[#EFEFEF] bg-white text-[#262626] shadow-[0_1px_2px_rgba(16,24,40,0.04)]',
+                    : 'rounded-bl-[5px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface text-[#262626] dark:text-heading shadow-[0_1px_2px_rgba(16,24,40,0.04)]',
                 )}
               >
                 {message.content}
@@ -3461,11 +3461,11 @@ export default function Communication() {
                 })()}
               </div>
             ) : null}
-            <div className="mt-1 flex items-center gap-1.5 px-1 text-[10.5px] text-[#A3A3A3]">
+            <div className="mt-1 flex items-center gap-1.5 px-1 text-[10.5px] text-[#A3A3A3] dark:text-muted">
               <span>{formatBubbleTime(message.created_at)}</span>
               {message.edited_at && !deleted ? <span>· Edited</span> : null}
               {message.pending ? (
-                <span className="inline-flex items-center gap-1 font-medium text-[#F37A24]">
+                <span className="inline-flex items-center gap-1 font-medium text-[#F37A24] dark:text-orange-400">
                   <Clock size={10} /> Sending…
                 </span>
               ) : null}
@@ -3479,8 +3479,8 @@ export default function Communication() {
     const typingUser = typingUsers[0] || null
 
     return (
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F8F8F8]">
-        <div className="flex h-[68px] shrink-0 items-center gap-3 border-b border-[#EFEFEF] bg-white px-4 sm:px-5">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F8F8F8] dark:bg-surface-2">
+        <div className="flex h-[68px] shrink-0 items-center gap-3 border-b border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-4 sm:px-5">
           <button
             type="button"
             onClick={() => {
@@ -3489,7 +3489,7 @@ export default function Communication() {
               setDetailsOpen(false)
             }}
             aria-label="Back to chats"
-            className="grid size-8 shrink-0 place-items-center rounded-full text-[#555] transition hover:bg-[#F3F3F3] md:hidden"
+            className="grid size-8 shrink-0 place-items-center rounded-full text-[#555] dark:text-body transition hover:bg-[#F3F3F3] dark:hover:bg-surface-2 md:hidden"
           >
             <ArrowLeft size={18} />
           </button>
@@ -3501,19 +3501,19 @@ export default function Communication() {
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <h1 className="truncate text-[15px] font-semibold leading-tight text-[#1F1F1F]">
+              <h1 className="truncate text-[15px] font-semibold leading-tight text-[#1F1F1F] dark:text-heading">
                 {chatName}
               </h1>
               {activeChannel?.channel_type === 'private' ? (
-                <Lock size={12} className="shrink-0 text-[#A3A3A3]" aria-label="Private channel" />
+                <Lock size={12} className="shrink-0 text-[#A3A3A3] dark:text-muted" aria-label="Private channel" />
               ) : null}
               {activeDest.is_pinned ? (
-                <Pin size={12} className="shrink-0 text-[#F37A24]" aria-label="Pinned" />
+                <Pin size={12} className="shrink-0 text-[#F37A24] dark:text-orange-400" aria-label="Pinned" />
               ) : null}
             </div>
-            <p className="mt-0.5 truncate text-[12px] text-[#8A8A8A]">
+            <p className="mt-0.5 truncate text-[12px] text-[#8A8A8A] dark:text-muted">
               {typingActive ? (
-                <span className="font-medium text-[#319F43]">{typingLabel}</span>
+                <span className="font-medium text-[#319F43] dark:text-emerald-400">{typingLabel}</span>
               ) : (
                 destSubtitle
               )}
@@ -3525,8 +3525,8 @@ export default function Communication() {
             className={cls(
               'grid size-9 shrink-0 place-items-center rounded-full transition',
               detailsOpen
-                ? 'bg-[#FFF4EC] text-[#F37A24]'
-                : 'text-[#5C5C5C] hover:bg-[#F6F6F6]',
+                ? 'bg-[#FFF4EC] dark:bg-orange-500/15 text-[#F37A24] dark:text-orange-400'
+                : 'text-[#5C5C5C] dark:text-body hover:bg-[#F6F6F6] dark:hover:bg-surface-2',
             )}
             aria-label={detailsOpen ? 'Close chat details' : 'Open chat details'}
             aria-expanded={detailsOpen}
@@ -3547,19 +3547,19 @@ export default function Communication() {
                 <InlineChatLoader label="Loading messages…" className="min-h-[320px]" />
               ) : messagesError && !messages.length ? (
                 <div className="flex min-h-[320px] flex-col items-center justify-center text-center">
-                  <span className="grid size-12 place-items-center rounded-full bg-[#FEF2F2] text-[#D64545]">
+                  <span className="grid size-12 place-items-center rounded-full bg-[#FEF2F2] dark:bg-rose-500/10 text-[#D64545] dark:text-rose-400">
                     <MessagesSquare size={22} />
                   </span>
-                  <h2 className="mt-3 text-[15px] font-semibold text-[#1F1F1F]">
+                  <h2 className="mt-3 text-[15px] font-semibold text-[#1F1F1F] dark:text-heading">
                     Couldn’t load messages
                   </h2>
-                  <p className="mt-1 max-w-[320px] text-[13px] leading-relaxed text-[#7A7A7A]">
+                  <p className="mt-1 max-w-[320px] text-[13px] leading-relaxed text-[#7A7A7A] dark:text-muted">
                     {messagesError}
                   </p>
                   <button
                     type="button"
                     onClick={() => setMessagesReloadKey((key) => key + 1)}
-                    className="mt-4 inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white transition hover:bg-[#E06A16]"
+                    className="mt-4 inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] dark:bg-orange-500 px-4 text-[13px] font-semibold text-white transition hover:bg-[#E06A16] dark:hover:bg-orange-600"
                   >
                     <RefreshCw size={14} /> Try again
                   </button>
@@ -3572,14 +3572,14 @@ export default function Communication() {
                     variant={avatarVariant}
                     size="lg"
                   />
-                  <h2 className="mt-3.5 text-[16px] font-semibold text-[#1F1F1F]">
+                  <h2 className="mt-3.5 text-[16px] font-semibold text-[#1F1F1F] dark:text-heading">
                     {activeChannel
                       ? `Welcome to #${chatName}`
                       : isGroupConversation
                         ? `Welcome to ${chatName}`
                         : `Say hello to ${chatName}`}
                   </h2>
-                  <p className="mt-1.5 max-w-[340px] text-[13px] leading-relaxed text-[#7A7A7A]">
+                  <p className="mt-1.5 max-w-[340px] text-[13px] leading-relaxed text-[#7A7A7A] dark:text-muted">
                     {activeChannel
                       ? destCanPost
                         ? 'This is the start of the channel. Send the first message to get things going.'
@@ -3592,7 +3592,7 @@ export default function Communication() {
                     <button
                       type="button"
                       onClick={() => textareaRef.current?.focus()}
-                      className="mt-4 inline-flex items-center gap-2 rounded-[12px] border border-[#EFEFEF] bg-white px-3.5 py-2 text-[12.5px] font-semibold text-[#3F3F3F] transition hover:border-[#F5C9A8] hover:text-[#F37A24]"
+                      className="mt-4 inline-flex items-center gap-2 rounded-[12px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-3.5 py-2 text-[12.5px] font-semibold text-[#3F3F3F] dark:text-body transition hover:border-[#F5C9A8] dark:hover:border-orange-500/30 hover:text-[#F37A24] dark:hover:text-orange-400"
                     >
                       <Send size={13} /> Send a message
                     </button>
@@ -3606,7 +3606,7 @@ export default function Communication() {
                         type="button"
                         onClick={loadOlder}
                         disabled={loadingOlder}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#EFEFEF] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#5F5F5F] transition hover:border-[#F5C9A8] hover:text-[#F37A24] disabled:cursor-wait disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-3.5 py-1.5 text-[12px] font-semibold text-[#5F5F5F] dark:text-body transition hover:border-[#F5C9A8] dark:hover:border-orange-500/30 hover:text-[#F37A24] dark:hover:text-orange-400 disabled:cursor-wait disabled:opacity-60"
                       >
                         {loadingOlder ? (
                           <Loader2 size={13} className="animate-spin" />
@@ -3625,13 +3625,13 @@ export default function Communication() {
                         variant="direct"
                         size="sm"
                       />
-                      <div className="rounded-[16px] rounded-bl-[5px] border border-[#EFEFEF] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-                        <p className="text-[11.5px] font-semibold text-[#319F43]">{typingLabel}</p>
+                      <div className="rounded-[16px] rounded-bl-[5px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-3.5 py-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+                        <p className="text-[11.5px] font-semibold text-[#319F43] dark:text-emerald-400">{typingLabel}</p>
                         <div className="mt-1.5 flex items-center gap-1">
                           {[0, 1, 2].map((dot) => (
                             <span
                               key={dot}
-                              className="size-1.5 animate-bounce rounded-full bg-[#A3A3A3]"
+                              className="size-1.5 animate-bounce rounded-full bg-[#A3A3A3] dark:bg-slate-600"
                               style={{ animationDelay: `${dot * 140}ms` }}
                             />
                           ))}
@@ -3648,7 +3648,7 @@ export default function Communication() {
             <button
               type="button"
               onClick={jumpToLatest}
-              className="absolute bottom-4 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#1F1F1F] px-3.5 py-2 text-[12px] font-semibold text-white shadow-[0_10px_24px_rgba(16,24,40,0.22)] transition hover:bg-black"
+              className="absolute bottom-4 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#1F1F1F] dark:bg-slate-700 px-3.5 py-2 text-[12px] font-semibold text-white shadow-[0_10px_24px_rgba(16,24,40,0.22)] transition hover:bg-black"
               aria-label={`Jump to ${unseen} new ${unseen === 1 ? 'message' : 'messages'}`}
             >
               <ArrowDown size={13} />
@@ -3657,12 +3657,12 @@ export default function Communication() {
           ) : null}
         </div>
 
-        <div className="shrink-0 border-t border-[#EFEFEF] bg-white px-4 py-3.5 sm:px-6">
+        <div className="shrink-0 border-t border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-4 py-3.5 sm:px-6">
           {destCanPost ? (
             <>
               <form
                 onSubmit={sendMessage}
-                className="flex flex-wrap items-end gap-2.5 rounded-[18px] border border-[#EAEAEA] bg-[#F8F8F8] p-2 pl-4 transition focus-within:border-[#F37A24] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(243,122,36,0.08)]"
+                className="flex flex-wrap items-end gap-2.5 rounded-[18px] border border-[#EAEAEA] dark:border-border bg-[#F8F8F8] dark:bg-surface-2 p-2 pl-4 transition focus-within:border-[#F37A24] dark:focus-within:border-orange-400 focus-within:bg-white dark:focus-within:bg-surface focus-within:shadow-[0_0_0_3px_rgba(243,122,36,0.08)]"
               >
                 <Suspense fallback={null}>
                   <ChatAttachmentPreview
@@ -3674,7 +3674,7 @@ export default function Communication() {
                 <Suspense
                   fallback={
                     <span className="grid size-10 shrink-0 place-items-center" role="status" aria-label="Loading attachment picker">
-                      <Loader2 size={16} className="animate-spin text-[#A3A3A3]" aria-hidden="true" />
+                      <Loader2 size={16} className="animate-spin text-[#A3A3A3] dark:text-muted" aria-hidden="true" />
                     </span>
                   }
                 >
@@ -3689,7 +3689,7 @@ export default function Communication() {
                   maxLength={4000}
                   placeholder={placeholder}
                   aria-label="Message"
-                  className="max-h-[168px] min-h-[38px] min-w-0 flex-1 resize-none self-center bg-transparent py-2 text-[13.5px] leading-relaxed text-[#1F1F1F] outline-none placeholder:text-[#A3A3A3]"
+                  className="max-h-[168px] min-h-[38px] min-w-0 flex-1 resize-none self-center bg-transparent py-2 text-[13.5px] leading-relaxed text-[#1F1F1F] dark:text-heading outline-none placeholder:text-[#A3A3A3] dark:placeholder:text-muted"
                 />
                 <button
                   type="submit"
@@ -3699,26 +3699,26 @@ export default function Communication() {
                     sending
                   }
                   aria-label="Send message"
-                  className="grid size-10 shrink-0 place-items-center rounded-[14px] bg-[#F37A24] text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+                  className="grid size-10 shrink-0 place-items-center rounded-[14px] bg-[#F37A24] dark:bg-orange-500 text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] dark:hover:bg-orange-600 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                 >
                   {sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={16} />}
                 </button>
               </form>
-              <p className="mt-2 hidden text-center text-[10.5px] text-[#B0B0B0] sm:block">
+              <p className="mt-2 hidden text-center text-[10.5px] text-[#B0B0B0] dark:text-slate-500 sm:block">
                 Enter to send · Shift + Enter for a new line
               </p>
             </>
           ) : (
-            <div className="flex flex-col items-center justify-between gap-3 rounded-[16px] border border-[#F5D9C5] bg-[#FFF8F3] px-4 py-3 sm:flex-row">
+            <div className="flex flex-col items-center justify-between gap-3 rounded-[16px] border border-[#F5D9C5] dark:border-orange-500/30 bg-[#FFF8F3] dark:bg-orange-500/10 px-4 py-3 sm:flex-row">
               <div className="flex items-center gap-2.5 text-center sm:text-left">
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-[#F37A24] shadow-sm">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white dark:bg-surface text-[#F37A24] dark:text-orange-400 shadow-sm">
                   <Lock size={16} />
                 </span>
                 <div>
-                  <p className="text-[13px] font-semibold text-[#1F1F1F]">
+                  <p className="text-[13px] font-semibold text-[#1F1F1F] dark:text-heading">
                     You’re previewing #{chatName}
                   </p>
-                  <p className="mt-0.5 text-[11.5px] text-[#8A7A70]">
+                  <p className="mt-0.5 text-[11.5px] text-[#8A7A70] dark:text-amber-200/70">
                     Join this channel to send messages and add notes.
                   </p>
                 </div>
@@ -3727,7 +3727,7 @@ export default function Communication() {
                 type="button"
                 onClick={joinActiveChannel}
                 disabled={joining}
-                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white transition hover:bg-[#E06A16] disabled:opacity-60"
+                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[12px] bg-[#F37A24] dark:bg-orange-500 px-4 text-[13px] font-semibold text-white transition hover:bg-[#E06A16] dark:hover:bg-orange-600 disabled:opacity-60"
               >
                 {joining ? (
                   <Loader2 size={15} className="animate-spin" />
@@ -3749,64 +3749,64 @@ export default function Communication() {
     { key: 'channel', label: 'Channel', icon: Hash },
   ]
   const fieldClass =
-    'h-11 w-full rounded-[12px] border border-[#EAEAEA] bg-[#F8F8F8] px-3.5 text-[13.5px] text-[#1F1F1F] outline-none transition placeholder:text-[#A3A3A3] focus:border-[#F37A24] focus:bg-white'
+    'h-11 w-full rounded-[12px] border border-[#EAEAEA] dark:border-border bg-[#F8F8F8] dark:bg-surface-2 px-3.5 text-[13.5px] text-[#1F1F1F] dark:text-heading outline-none transition placeholder:text-[#A3A3A3] dark:placeholder:text-muted focus:border-[#F37A24] dark:focus:border-orange-400 focus:bg-white dark:focus:bg-surface'
   const areaClass =
-    'w-full resize-none rounded-[12px] border border-[#EAEAEA] bg-[#F8F8F8] px-3.5 py-2.5 text-[13.5px] leading-relaxed text-[#1F1F1F] outline-none transition placeholder:text-[#A3A3A3] focus:border-[#F37A24] focus:bg-white'
+    'w-full resize-none rounded-[12px] border border-[#EAEAEA] dark:border-border bg-[#F8F8F8] dark:bg-surface-2 px-3.5 py-2.5 text-[13.5px] leading-relaxed text-[#1F1F1F] dark:text-heading outline-none transition placeholder:text-[#A3A3A3] dark:placeholder:text-muted focus:border-[#F37A24] dark:focus:border-orange-400 focus:bg-white dark:focus:bg-surface'
 
   return (
     <div
       ref={rootRef}
-      className="flex h-[calc(100dvh-64px)] w-full flex-col overflow-hidden bg-[#F8F8F8] text-[#1F1F1F] [color-scheme:light]"
+      className="flex h-[calc(100dvh-64px)] w-full flex-col overflow-hidden bg-[#F8F8F8] dark:bg-surface-2 text-[#1F1F1F] dark:text-heading [color-scheme:light]"
       style={boxHeight ? { height: `${boxHeight}px` } : undefined}
     >
       {renderTopbar()}
 
       {!organizationReady || (workspacesLoading && !workspaces.length) ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F8F8F8] p-6">
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F8F8F8] dark:bg-surface-2 p-6">
           <div className="flex flex-col items-center gap-3 text-center">
-            <Loader2 size={24} className="animate-spin text-[#F37A24]" />
-            <p className="text-[13px] font-medium text-[#6B6B6B]">Loading workspaces…</p>
+            <Loader2 size={24} className="animate-spin text-[#F37A24] dark:text-orange-400" />
+            <p className="text-[13px] font-medium text-[#6B6B6B] dark:text-muted">Loading workspaces…</p>
           </div>
         </div>
       ) : workspaceError ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F8F8F8] p-6">
-          <div className="w-full max-w-[420px] rounded-[20px] border border-[#F5D6D6] bg-white p-7 text-center shadow-[0_16px_40px_rgba(16,24,40,0.06)]">
-            <span className="mx-auto grid size-14 place-items-center rounded-[18px] bg-[#FEF2F2] text-[#D64545]">
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F8F8F8] dark:bg-surface-2 p-6">
+          <div className="w-full max-w-[420px] rounded-[20px] border border-[#F5D6D6] dark:border-rose-500/30 bg-white dark:bg-surface p-7 text-center shadow-[0_16px_40px_rgba(16,24,40,0.06)]">
+            <span className="mx-auto grid size-14 place-items-center rounded-[18px] bg-[#FEF2F2] dark:bg-rose-500/10 text-[#D64545] dark:text-rose-400">
               <MessagesSquare size={26} />
             </span>
-            <h2 className="mt-4 text-[18px] font-semibold text-[#1F1F1F]">Couldn’t load workspaces</h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A]">{workspaceError}</p>
+            <h2 className="mt-4 text-[18px] font-semibold text-[#1F1F1F] dark:text-heading">Couldn’t load workspaces</h2>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A] dark:text-muted">{workspaceError}</p>
             <button
               type="button"
               onClick={() => loadWorkspaces(null)}
-              className="mt-5 inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16]"
+              className="mt-5 inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] dark:bg-orange-500 px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] dark:hover:bg-orange-600"
             >
               <RefreshCw size={14} /> Try again
             </button>
           </div>
         </div>
       ) : !workspaceId ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F8F8F8] p-6">
-          <div className="w-full max-w-[420px] rounded-[20px] border border-[#EFEFEF] bg-white p-7 text-center shadow-[0_16px_40px_rgba(16,24,40,0.06)]">
-            <span className="mx-auto grid size-14 place-items-center rounded-[18px] bg-[#FFF4EC] text-[#F37A24]">
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F8F8F8] dark:bg-surface-2 p-6">
+          <div className="w-full max-w-[420px] rounded-[20px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface p-7 text-center shadow-[0_16px_40px_rgba(16,24,40,0.06)]">
+            <span className="mx-auto grid size-14 place-items-center rounded-[18px] bg-[#FFF4EC] dark:bg-orange-500/15 text-[#F37A24] dark:text-orange-400">
               <MessagesSquare size={26} />
             </span>
-            <h2 className="mt-4 text-[18px] font-semibold text-[#1F1F1F]">No workspace yet</h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A]">
+            <h2 className="mt-4 text-[18px] font-semibold text-[#1F1F1F] dark:text-heading">No workspace yet</h2>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A] dark:text-muted">
               Create a workspace to start channels, group chats and direct messages with your team.
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={openWorkspaceModal}
-                className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16]"
+                className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] dark:bg-orange-500 px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] dark:hover:bg-orange-600"
               >
                 <Plus size={16} strokeWidth={2.6} /> Create Workspace
               </button>
               <button
                 type="button"
                 onClick={() => loadWorkspaces(null)}
-                className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[#EFEFEF] bg-white px-4 text-[13px] font-semibold text-[#3F3F3F] transition hover:border-[#F5C9A8] hover:text-[#F37A24]"
+                className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-[#EFEFEF] dark:border-border bg-white dark:bg-surface px-4 text-[13px] font-semibold text-[#3F3F3F] dark:text-body transition hover:border-[#F5C9A8] dark:hover:border-orange-500/30 hover:text-[#F37A24] dark:hover:text-orange-400"
               >
                 <RefreshCw size={14} /> Refresh
               </button>
@@ -3817,7 +3817,7 @@ export default function Communication() {
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <aside
             className={cls(
-              'min-h-0 shrink-0 flex-col border-r border-[#EFEFEF] bg-white md:flex md:w-[300px]',
+              'min-h-0 shrink-0 flex-col border-r border-[#EFEFEF] dark:border-border bg-white dark:bg-surface md:flex md:w-[300px]',
               activeDest ? 'hidden' : 'flex w-full',
             )}
           >
@@ -3827,7 +3827,7 @@ export default function Communication() {
             {renderCenter()}
           </main>
           {activeDest && detailsOpen ? (
-            <aside className="hidden min-h-0 w-[300px] shrink-0 overflow-y-auto border-l border-[#EFEFEF] bg-white xl:block">
+            <aside className="hidden min-h-0 w-[300px] shrink-0 overflow-y-auto border-l border-[#EFEFEF] dark:border-border bg-white dark:bg-surface xl:block">
               {renderDetails({ showClose: true })}
             </aside>
           ) : null}
@@ -3843,7 +3843,7 @@ export default function Communication() {
                 aria-hidden="true"
                 onClick={() => setMobileNavOpen(false)}
               />
-              <div className="absolute inset-y-0 left-0 flex w-[86%] max-w-[320px] flex-col bg-white shadow-2xl">
+              <div className="absolute inset-y-0 left-0 flex w-[86%] max-w-[320px] flex-col bg-white dark:bg-surface shadow-2xl">
                 {renderSidebar(true)}
               </div>
             </div>,
@@ -3860,14 +3860,14 @@ export default function Communication() {
                 aria-hidden="true"
                 onClick={() => setDetailsOpen(false)}
               />
-              <div className="absolute inset-y-0 right-0 flex w-[90%] max-w-[360px] flex-col bg-white shadow-2xl">
-                <div className="flex h-[56px] shrink-0 items-center justify-between border-b border-[#EFEFEF] px-4">
-                  <span className="text-[14px] font-semibold text-[#1F1F1F]">Details</span>
+              <div className="absolute inset-y-0 right-0 flex w-[90%] max-w-[360px] flex-col bg-white dark:bg-surface shadow-2xl">
+                <div className="flex h-[56px] shrink-0 items-center justify-between border-b border-[#EFEFEF] dark:border-border px-4">
+                  <span className="text-[14px] font-semibold text-[#1F1F1F] dark:text-heading">Details</span>
                   <button
                     type="button"
                     onClick={() => setDetailsOpen(false)}
                     aria-label="Close details"
-                    className="grid size-8 place-items-center rounded-full text-[#6B6B6B] transition hover:bg-[#F6F6F6]"
+                    className="grid size-8 place-items-center rounded-full text-[#6B6B6B] dark:text-muted transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2"
                   >
                     <X size={18} />
                   </button>
@@ -3907,13 +3907,13 @@ export default function Communication() {
         width="max-w-[410px]"
       >
         <div className="p-6 text-center">
-          <span className="mx-auto grid size-12 place-items-center rounded-full bg-[#FEF2F2] text-[#D64545]">
+          <span className="mx-auto grid size-12 place-items-center rounded-full bg-[#FEF2F2] dark:bg-rose-500/10 text-[#D64545] dark:text-rose-400">
             <Trash2 size={20} />
           </span>
-          <h3 className="mt-3 text-[16px] font-semibold text-[#1F1F1F]">
+          <h3 className="mt-3 text-[16px] font-semibold text-[#1F1F1F] dark:text-heading">
             {activeChannel ? 'Delete this channel?' : 'Delete this group?'}
           </h3>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A]">
+          <p className="mt-1.5 text-[13px] leading-relaxed text-[#7A7A7A] dark:text-muted">
             {activeChannel ? `#${activeTitle}` : activeTitle} and all of its messages, notes and shared files
             will be permanently removed for everyone. This can’t be undone.
           </p>
@@ -3922,7 +3922,7 @@ export default function Communication() {
               type="button"
               onClick={() => setDeleteOpen(false)}
               disabled={deleting}
-              className="h-10 rounded-[12px] px-4 text-[13px] font-semibold text-[#5F5F5F] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+              className="h-10 rounded-[12px] px-4 text-[13px] font-semibold text-[#5F5F5F] dark:text-body transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -3930,7 +3930,7 @@ export default function Communication() {
               type="button"
               onClick={confirmDeleteChat}
               disabled={deleting}
-              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#D64545] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(214,69,69,0.25)] transition hover:bg-[#BF3A3A] disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#D64545] dark:bg-rose-600 px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(214,69,69,0.25)] transition hover:bg-[#BF3A3A] dark:hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {deleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={14} />}
               {deleting ? 'Deleting…' : activeChannel ? 'Delete Channel' : 'Delete Group'}
@@ -3950,8 +3950,8 @@ export default function Communication() {
         <form onSubmit={submitNewChat}>
           <div className="flex items-start justify-between gap-3 px-5 pb-4 pt-5">
             <div>
-              <h2 className="text-[16px] font-semibold text-[#1F1F1F]">New Chat</h2>
-              <p className="mt-1 text-[12.5px] text-[#8A8A8A]">
+              <h2 className="text-[16px] font-semibold text-[#1F1F1F] dark:text-heading">New Chat</h2>
+              <p className="mt-1 text-[12.5px] text-[#8A8A8A] dark:text-muted">
                 {isOrganizationOwner
                   ? 'Start a direct message, create a group, or open a channel.'
                   : 'Start a direct message or open a channel.'}
@@ -3962,7 +3962,7 @@ export default function Communication() {
               onClick={closeNewChat}
               disabled={newChatSaving}
               aria-label="Close new chat"
-              className="grid size-8 shrink-0 place-items-center rounded-full text-[#8A8A8A] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+              className="grid size-8 shrink-0 place-items-center rounded-full text-[#8A8A8A] dark:text-muted transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2 disabled:opacity-50"
             >
               <X size={17} />
             </button>
@@ -3970,7 +3970,7 @@ export default function Communication() {
 
           <div className="px-5 pb-4">
             <div
-              className="flex items-center gap-1 rounded-[13px] bg-[#F4F4F4] p-1"
+              className="flex items-center gap-1 rounded-[13px] bg-[#F4F4F4] dark:bg-surface-2 p-1"
               role="tablist"
               aria-label="Chat type"
             >
@@ -3988,8 +3988,8 @@ export default function Communication() {
                     className={cls(
                       'inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[12.5px] font-semibold transition disabled:opacity-60',
                       selected
-                        ? 'bg-white text-[#F37A24] shadow-[0_1px_3px_rgba(16,24,40,0.08)]'
-                        : 'text-[#7A7A7A] hover:text-[#3F3F3F]',
+                        ? 'bg-white dark:bg-surface text-[#F37A24] dark:text-orange-400 shadow-[0_1px_3px_rgba(16,24,40,0.08)]'
+                        : 'text-[#7A7A7A] dark:text-muted hover:text-[#3F3F3F] dark:hover:text-body',
                     )}
                   >
                     <Icon size={14} /> {tab.label}
@@ -3999,12 +3999,12 @@ export default function Communication() {
             </div>
           </div>
 
-          <div className="space-y-4 border-t border-[#F2F2F2] px-5 py-4">
+          <div className="space-y-4 border-t border-[#F2F2F2] dark:border-border px-5 py-4">
             {newChatTab !== 'direct' ? (
               <div>
                 <label
                   htmlFor="new-chat-name"
-                  className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+                  className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A] dark:text-body"
                 >
                   {newChatTab === 'group' ? 'Group name' : 'Channel name'}
                 </label>
@@ -4026,7 +4026,7 @@ export default function Communication() {
 
             {newChatTab === 'channel' ? (
               <div>
-                <span className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]">Channel type</span>
+                <span className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A] dark:text-body">Channel type</span>
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     {
@@ -4054,15 +4054,15 @@ export default function Communication() {
                         className={cls(
                           'rounded-[13px] border px-3 py-2.5 text-left transition disabled:opacity-60',
                           selected
-                            ? 'border-[#F37A24] bg-[#FFF8F3] shadow-[0_0_0_3px_rgba(243,122,36,0.08)]'
-                            : 'border-[#EAEAEA] bg-white hover:border-[#F5C9A8]',
+                            ? 'border-[#F37A24] dark:border-orange-400 bg-[#FFF8F3] dark:bg-orange-500/10 shadow-[0_0_0_3px_rgba(243,122,36,0.08)]'
+                            : 'border-[#EAEAEA] dark:border-border bg-white dark:bg-surface hover:border-[#F5C9A8] dark:hover:border-orange-500/30',
                         )}
                       >
-                        <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1F1F1F]">
-                          <Icon size={14} className={selected ? 'text-[#F37A24]' : 'text-[#8A8A8A]'} />
+                        <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1F1F1F] dark:text-heading">
+                          <Icon size={14} className={selected ? 'text-[#F37A24] dark:text-orange-400' : 'text-[#8A8A8A] dark:text-muted'} />
                           {option.label}
                         </span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-[#8A8A8A]">
+                        <span className="mt-0.5 block text-[11px] leading-snug text-[#8A8A8A] dark:text-muted">
                           {option.desc}
                         </span>
                       </button>
@@ -4076,9 +4076,9 @@ export default function Communication() {
               <div>
                 <label
                   htmlFor="new-chat-description"
-                  className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+                  className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A] dark:text-body"
                 >
-                  Description <span className="font-normal text-[#A3A3A3]">(optional)</span>
+                  Description <span className="font-normal text-[#A3A3A3] dark:text-muted">(optional)</span>
                 </label>
                 <textarea
                   id="new-chat-description"
@@ -4100,10 +4100,10 @@ export default function Communication() {
             {newChatTab !== 'channel' ? (
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-semibold text-[#4A4A4A]">
+                  <span className="text-[12px] font-semibold text-[#4A4A4A] dark:text-body">
                     {newChatTab === 'direct' ? 'Choose a person' : 'Add members'}
                   </span>
-                  <span className="text-[11px] text-[#A3A3A3]">
+                  <span className="text-[11px] text-[#A3A3A3] dark:text-muted">
                     {newChatTab === 'direct'
                       ? newChatSelected.length
                         ? '1 selected'
@@ -4114,7 +4114,7 @@ export default function Communication() {
                 <div className="relative mb-2">
                   <Search
                     size={15}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9A9A9A]"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9A9A9A] dark:text-muted"
                   />
                   <input
                     value={newChatQuery}
@@ -4122,11 +4122,11 @@ export default function Communication() {
                     placeholder="Search people…"
                     aria-label="Search people"
                     autoComplete="off"
-                    className="h-10 w-full rounded-[12px] border border-[#EAEAEA] bg-[#F8F8F8] pl-9 pr-3 text-[13px] text-[#1F1F1F] outline-none transition placeholder:text-[#A3A3A3] focus:border-[#F37A24] focus:bg-white"
+                    className="h-10 w-full rounded-[12px] border border-[#EAEAEA] dark:border-border bg-[#F8F8F8] dark:bg-surface-2 pl-9 pr-3 text-[13px] text-[#1F1F1F] dark:text-heading outline-none transition placeholder:text-[#A3A3A3] dark:placeholder:text-muted focus:border-[#F37A24] dark:focus:border-orange-400 focus:bg-white dark:focus:bg-surface"
                   />
                 </div>
                 {newChatCandidates.length ? (
-                  <div className="max-h-[190px] space-y-0.5 overflow-y-auto rounded-[13px] border border-[#EFEFEF] p-1">
+                  <div className="max-h-[190px] space-y-0.5 overflow-y-auto rounded-[13px] border border-[#EFEFEF] dark:border-border p-1">
                     {newChatCandidates.map((member) => {
                       const selected = newChatSelected.some((id) => sameId(id, member.user))
                       const memberName = member.name || member.email || 'Member'
@@ -4140,8 +4140,8 @@ export default function Communication() {
                           className={cls(
                             'flex w-full items-center gap-3 rounded-[11px] border px-2.5 py-2 text-left transition disabled:opacity-60',
                             selected
-                              ? 'border-[#F5C9A8] bg-[#FFF8F3]'
-                              : 'border-transparent hover:bg-[#F8F8F8]',
+                              ? 'border-[#F5C9A8] dark:border-orange-500/30 bg-[#FFF8F3] dark:bg-orange-500/10'
+                              : 'border-transparent hover:bg-[#F8F8F8] dark:hover:bg-surface-2',
                           )}
                         >
                           <ChatAvatar
@@ -4151,11 +4151,11 @@ export default function Communication() {
                             size="sm"
                           />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px] font-medium text-[#1F1F1F]">
+                            <span className="block truncate text-[13px] font-medium text-[#1F1F1F] dark:text-heading">
                               {memberName}
                             </span>
                             {member.email ? (
-                              <span className="block truncate text-[11.5px] text-[#9A9A9A]">
+                              <span className="block truncate text-[11.5px] text-[#9A9A9A] dark:text-muted">
                                 {member.email}
                               </span>
                             ) : null}
@@ -4165,8 +4165,8 @@ export default function Communication() {
                               'grid size-[18px] shrink-0 place-items-center border transition',
                               newChatTab === 'direct' ? 'rounded-full' : 'rounded-[6px]',
                               selected
-                                ? 'border-[#F37A24] bg-[#F37A24] text-white'
-                                : 'border-[#D9D9D9] bg-white text-transparent',
+                                ? 'border-[#F37A24] dark:border-orange-400 bg-[#F37A24] dark:bg-orange-500 text-white'
+                                : 'border-[#D9D9D9] dark:border-border bg-white dark:bg-surface text-transparent',
                             )}
                           >
                             <Check size={12} strokeWidth={3} />
@@ -4176,9 +4176,9 @@ export default function Communication() {
                     })}
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center gap-1.5 rounded-[13px] border border-dashed border-[#E5E5E5] px-3 py-6 text-center">
-                    <UserPlus size={18} className="text-[#C4C4C4]" />
-                    <p className="text-[12px] text-[#9A9A9A]">
+                  <div className="flex flex-col items-center gap-1.5 rounded-[13px] border border-dashed border-[#E5E5E5] dark:border-border px-3 py-6 text-center">
+                    <UserPlus size={18} className="text-[#C4C4C4] dark:text-slate-500" />
+                    <p className="text-[12px] text-[#9A9A9A] dark:text-muted">
                       {workspaceMembers.some((member) => !sameId(member.user, userId))
                         ? 'No members match your search.'
                         : 'No other members in this workspace yet.'}
@@ -4187,11 +4187,11 @@ export default function Communication() {
                 )}
               </div>
             ) : (
-              <div className="flex items-start gap-2.5 rounded-[13px] bg-[#FFF8F3] px-3.5 py-3 text-[12px] leading-relaxed text-[#8A6A55]">
+              <div className="flex items-start gap-2.5 rounded-[13px] bg-[#FFF8F3] dark:bg-orange-500/10 px-3.5 py-3 text-[12px] leading-relaxed text-[#8A6A55] dark:text-amber-200/80">
                 {newChatType === 'private' ? (
-                  <Lock size={15} className="mt-0.5 shrink-0 text-[#F37A24]" />
+                  <Lock size={15} className="mt-0.5 shrink-0 text-[#F37A24] dark:text-orange-400" />
                 ) : (
-                  <Globe size={15} className="mt-0.5 shrink-0 text-[#F37A24]" />
+                  <Globe size={15} className="mt-0.5 shrink-0 text-[#F37A24] dark:text-orange-400" />
                 )}
                 <span>
                   {newChatType === 'private'
@@ -4204,26 +4204,26 @@ export default function Communication() {
             {newChatError ? (
               <p
                 role="alert"
-                className="rounded-[12px] border border-[#F5D6D6] bg-[#FEF6F6] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#B23B3B]"
+                className="rounded-[12px] border border-[#F5D6D6] dark:border-rose-500/30 bg-[#FEF6F6] dark:bg-rose-500/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#B23B3B] dark:text-rose-300"
               >
                 {newChatError}
               </p>
             ) : null}
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-[#F2F2F2] px-5 py-4">
+          <div className="flex items-center justify-end gap-2 border-t border-[#F2F2F2] dark:border-border px-5 py-4">
             <button
               type="button"
               onClick={closeNewChat}
               disabled={newChatSaving}
-              className="h-10 rounded-[12px] px-4 text-[13px] font-semibold text-[#5F5F5F] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+              className="h-10 rounded-[12px] px-4 text-[13px] font-semibold text-[#5F5F5F] dark:text-body transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={newChatSaving}
-              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] dark:bg-orange-500 px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] dark:hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {newChatSaving ? (
                 <Loader2 size={15} className="animate-spin" />
@@ -4259,8 +4259,8 @@ export default function Communication() {
         <form onSubmit={submitWorkspace}>
           <div className="flex items-start justify-between gap-3 px-5 pb-4 pt-5">
             <div>
-              <h2 className="text-[16px] font-semibold text-[#1F1F1F]">Create Workspace</h2>
-              <p className="mt-1 text-[12.5px] text-[#8A8A8A]">
+              <h2 className="text-[16px] font-semibold text-[#1F1F1F] dark:text-heading">Create Workspace</h2>
+              <p className="mt-1 text-[12.5px] text-[#8A8A8A] dark:text-muted">
                 Workspaces keep channels and conversations separate.
               </p>
             </div>
@@ -4271,17 +4271,17 @@ export default function Communication() {
               }}
               disabled={workspaceSaving}
               aria-label="Close create workspace"
-              className="grid size-8 shrink-0 place-items-center rounded-full text-[#8A8A8A] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+              className="grid size-8 shrink-0 place-items-center rounded-full text-[#8A8A8A] dark:text-muted transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2 disabled:opacity-50"
             >
               <X size={17} />
             </button>
           </div>
 
-          <div className="space-y-4 border-t border-[#F2F2F2] px-5 py-4">
+          <div className="space-y-4 border-t border-[#F2F2F2] dark:border-border px-5 py-4">
             <div>
               <label
                 htmlFor="workspace-name"
-                className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+                className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A] dark:text-body"
               >
                 Name
               </label>
@@ -4309,7 +4309,7 @@ export default function Communication() {
             <div>
               <label
                 htmlFor="workspace-slug"
-                className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+                className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A] dark:text-body"
               >
                 Slug
               </label>
@@ -4331,7 +4331,7 @@ export default function Communication() {
                 placeholder="acme-inc"
                 className={fieldClass}
               />
-              <p className="mt-1 text-[11px] text-[#A3A3A3]">
+              <p className="mt-1 text-[11px] text-[#A3A3A3] dark:text-muted">
                 Lowercase letters, numbers and hyphens. Used to identify the workspace.
               </p>
             </div>
@@ -4339,9 +4339,9 @@ export default function Communication() {
             <div>
               <label
                 htmlFor="workspace-description"
-                className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A]"
+                className="mb-1.5 block text-[12px] font-semibold text-[#4A4A4A] dark:text-body"
               >
-                Description <span className="font-normal text-[#A3A3A3]">(optional)</span>
+                Description <span className="font-normal text-[#A3A3A3] dark:text-muted">(optional)</span>
               </label>
               <textarea
                 id="workspace-description"
@@ -4360,28 +4360,28 @@ export default function Communication() {
             {workspaceFormError ? (
               <p
                 role="alert"
-                className="rounded-[12px] border border-[#F5D6D6] bg-[#FEF6F6] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#B23B3B]"
+                className="rounded-[12px] border border-[#F5D6D6] dark:border-rose-500/30 bg-[#FEF6F6] dark:bg-rose-500/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#B23B3B] dark:text-rose-300"
               >
                 {workspaceFormError}
               </p>
             ) : null}
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-[#F2F2F2] px-5 py-4">
+          <div className="flex items-center justify-end gap-2 border-t border-[#F2F2F2] dark:border-border px-5 py-4">
             <button
               type="button"
               onClick={() => {
                 if (!workspaceSaving) setWorkspaceModal(false)
               }}
               disabled={workspaceSaving}
-              className="h-10 rounded-[12px] px-4 text-[13px] font-semibold text-[#5F5F5F] transition hover:bg-[#F6F6F6] disabled:opacity-50"
+              className="h-10 rounded-[12px] px-4 text-[13px] font-semibold text-[#5F5F5F] dark:text-body transition hover:bg-[#F6F6F6] dark:hover:bg-surface-2 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={workspaceSaving}
-              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[#F37A24] dark:bg-orange-500 px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(243,122,36,0.28)] transition hover:bg-[#E06A16] dark:hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {workspaceSaving ? (
                 <Loader2 size={15} className="animate-spin" />

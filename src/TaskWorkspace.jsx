@@ -482,11 +482,13 @@ function CalendarView({ tasks, statuses, onOpen }) {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), 1)
   })
+  const [selectedDay, setSelectedDay] = useState(null)
   const statusById = useMemo(() => Object.fromEntries(statuses.map((status) => [status.id, status])), [statuses])
   const year = cursor.getFullYear()
   const month = cursor.getMonth()
   const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`
   const today = todayISO()
+  const monthLabel = cursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 
   const monthTasks = useMemo(
     () => tasks.filter((task) => task.due_date?.startsWith(monthKey)).sort((a, b) => a.due_date.localeCompare(b.due_date)),
@@ -512,6 +514,8 @@ function CalendarView({ tasks, statuses, onOpen }) {
     return list
   }, [month, monthKey, year])
 
+  const selectedTasks = selectedDay ? tasksByDate[selectedDay] || [] : []
+
   const shiftMonth = (delta) => setCursor((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1))
   const goToday = () => {
     const now = new Date()
@@ -519,113 +523,220 @@ function CalendarView({ tasks, statuses, onOpen }) {
   }
 
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-semibold tracking-tight text-heading">{cursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</h3>
-          <p className="mt-0.5 text-xs text-muted">
-            <span className="tabular-nums">{monthTasks.length}</span> {monthTasks.length === 1 ? 'task' : 'tasks'} due this month
-          </p>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => shiftMonth(-1)} aria-label="Previous month" className="btn btn-secondary btn-sm !px-2.5">
-            <ChevronLeft size={16} />
-          </button>
-          <Button variant="secondary" size="sm" onClick={goToday}>
-            Today
-          </Button>
-          <button type="button" onClick={() => shiftMonth(1)} aria-label="Next month" className="btn btn-secondary btn-sm !px-2.5">
-            <ChevronRight size={16} />
-          </button>
-        </div>
-      </div>
-
-      <div className="table-shell hidden overflow-hidden md:block">
-        <div className="grid grid-cols-7 border-b border-border bg-surface-2/70">
-          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-            <div key={day} className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide text-muted">
-              {day}
+    <>
+      <div className="surface overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+              <CalendarDays size={19} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-semibold tracking-tight text-heading sm:text-lg">{monthLabel}</h3>
+              <p className="mt-0.5 text-xs text-muted">
+                <span className="tabular-nums">{monthTasks.length}</span> {monthTasks.length === 1 ? 'task' : 'tasks'} due this month
+              </p>
             </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-7">
-          {cells.map((iso, index) => {
-            const dayTasks = iso ? tasksByDate[iso] || [] : []
-            const isToday = iso === today
-            return (
-              <div
-                key={iso || `blank-${index}`}
-                className={cls('min-h-[118px] border-b border-r border-border p-2 last:border-r-0', !iso && 'bg-surface-2/40', iso && isToday && 'bg-indigo-50/50 dark:bg-indigo-500/10')}
-              >
-                {iso ? (
-                  <>
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <span
-                        className={cls(
-                          'grid size-6 place-items-center rounded-full text-xs font-semibold tabular-nums',
-                          isToday ? 'bg-primary text-white' : 'text-body',
-                        )}
-                      >
-                        {Number(iso.slice(-2))}
-                      </span>
-                      {dayTasks.length > 2 ? <span className="text-[10px] font-medium tabular-nums text-muted">+{dayTasks.length - 2}</span> : null}
-                    </div>
-                    <div className="space-y-1">
-                      {dayTasks.slice(0, 2).map((task) => (
-                        <button
-                          key={task.id}
-                          type="button"
-                          onClick={() => onOpen(task)}
-                          title={task.title}
-                          className="flex w-full items-center gap-1.5 rounded-md bg-surface px-1.5 py-1 text-left text-[11px] font-medium text-heading shadow-sm ring-1 ring-border transition hover:ring-indigo-300"
-                        >
-                          <span
-                            className="size-1.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: statusById[task.status]?.color || '#4f46e5' }}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">{task.title}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : null}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      <div className="space-y-3 md:hidden">
-        {monthTasks.length ? (
-          monthTasks.map((task) => (
-            <button
-              key={task.id}
-              type="button"
-              onClick={() => onOpen(task)}
-              className="surface flex w-full items-center gap-3 p-3.5 text-left transition hover:border-indigo-300"
-            >
-              <div className="grid w-12 shrink-0 place-items-center rounded-lg bg-indigo-50 py-1.5 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
-                <span className="text-[10px] font-semibold uppercase tracking-wide">{new Date(`${task.due_date}T00:00:00`).toLocaleDateString('en-US', { month: 'short' })}</span>
-                <span className="text-lg font-bold leading-none tabular-nums">{Number(task.due_date.slice(-2))}</span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="font-mono text-[11px] font-semibold text-primary">{task.task_code}</div>
-                <div className="mt-0.5 truncate text-sm font-semibold text-heading">{task.title}</div>
-                <div className="mt-1 flex items-center gap-2">
-                  <PriorityBadge priority={task.priority} />
-                  <span className="truncate text-[11px] text-muted">{statusById[task.status]?.name || task.status_name || 'Task'}</span>
-                </div>
-              </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button type="button" onClick={() => shiftMonth(-1)} aria-label="Previous month" className="btn btn-secondary btn-sm !px-2.5">
+              <ChevronLeft size={16} aria-hidden="true" />
             </button>
-          ))
+            <Button variant="secondary" size="sm" onClick={goToday}>
+              Today
+            </Button>
+            <button type="button" onClick={() => shiftMonth(1)} aria-label="Next month" className="btn btn-secondary btn-sm !px-2.5">
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {monthTasks.length === 0 ? (
+          <div className="hidden items-center justify-center gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5 text-center text-xs text-muted md:flex">
+            <CalendarDays size={14} aria-hidden="true" />
+            <span>
+              No tasks are due in {cursor.toLocaleDateString('en-US', { month: 'long' })}. Use the arrows to browse other months.
+            </span>
+          </div>
+        ) : null}
+
+        <div className="hidden md:block">
+          <div className="grid grid-cols-7 border-b border-border bg-surface-2/60">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+              <div
+                key={day}
+                className={cls(
+                  'px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide',
+                  day === 'Sun' || day === 'Sat' ? 'bg-surface-2/70 text-muted/80' : 'text-muted',
+                )}
+              >
+                {day}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7">
+            {cells.map((iso, index) => {
+              const dayTasks = iso ? tasksByDate[iso] || [] : []
+              const isToday = iso === today
+              const weekend = index % 7 === 0 || index % 7 === 6
+              return (
+                <div
+                  key={iso || `blank-${index}`}
+                  className={cls(
+                    'relative flex min-h-[136px] flex-col border-b border-r border-border p-2 transition-colors [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0',
+                    !iso && 'bg-surface-2/40',
+                    iso && isToday && 'bg-indigo-50/60 dark:bg-indigo-500/10',
+                    iso && !isToday && weekend && 'bg-surface-2/30',
+                  )}
+                >
+                  {iso ? (
+                    <>
+                      <div className="mb-1.5 flex items-center justify-between gap-1">
+                        <span
+                          className={cls(
+                            'grid size-6 place-items-center rounded-full text-xs font-semibold tabular-nums',
+                            isToday ? 'bg-primary text-white shadow-sm' : weekend ? 'text-muted' : 'text-body',
+                          )}
+                        >
+                          {Number(iso.slice(-2))}
+                        </span>
+                        {isToday ? (
+                          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary dark:bg-indigo-400/15 dark:text-indigo-300">
+                            Today
+                          </span>
+                        ) : dayTasks.length ? (
+                          <span className="pr-0.5 text-[10px] font-medium tabular-nums text-muted">{dayTasks.length}</span>
+                        ) : null}
+                      </div>
+                      {dayTasks.length ? (
+                        <div className="space-y-1">
+                          {dayTasks.slice(0, 3).map((task) => (
+                            <button
+                              key={task.id}
+                              type="button"
+                              onClick={() => onOpen(task)}
+                              title={task.title}
+                              className="flex w-full items-center gap-1.5 overflow-hidden rounded-md border border-border/70 bg-surface py-1 pl-0 pr-1.5 text-left text-[11px] font-medium text-heading shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-indigo-300 hover:bg-indigo-50/60 hover:shadow-sm dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10"
+                            >
+                              <span
+                                className="h-5 w-1 shrink-0 rounded-r-full"
+                                style={{ backgroundColor: statusById[task.status]?.color || '#4f46e5' }}
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">{task.title}</span>
+                            </button>
+                          ))}
+                          {dayTasks.length > 3 ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDay(iso)}
+                              className="w-full rounded-md px-1.5 py-1 text-left text-[10px] font-semibold text-primary transition hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+                            >
+                              +{dayTasks.length - 3} more
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {monthTasks.length ? (
+          <div className="space-y-2.5 p-3.5 sm:p-4 md:hidden">
+            {monthTasks.map((task) => {
+              const status = statusById[task.status]
+              const statusLabel = status?.name || task.status_name || 'Task'
+              const color = status?.color || '#4f46e5'
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => onOpen(task)}
+                  className="group flex w-full items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md dark:hover:border-indigo-500/40"
+                >
+                  <span className="h-11 w-1 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                  <div className="grid w-11 shrink-0 place-items-center rounded-lg bg-indigo-50 py-1.5 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide">
+                      {new Date(`${task.due_date}T00:00:00`).toLocaleDateString('en-US', { month: 'short' })}
+                    </span>
+                    <span className="text-lg font-bold leading-none tabular-nums">{Number(task.due_date.slice(-2))}</span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-primary">{task.task_code}</span>
+                      <PriorityBadge priority={task.priority} />
+                    </div>
+                    <div className="mt-0.5 truncate text-sm font-semibold text-heading">{task.title}</div>
+                    <div className="mt-1.5">
+                      <StatusBadge status={status?.category || statusLabel} label={statusLabel} dot />
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={16}
+                    className="shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-primary"
+                    aria-hidden="true"
+                  />
+                </button>
+              )
+            })}
+          </div>
         ) : (
-          <div className="surface">
-            <EmptyState icon={CalendarDays} title="Nothing due this month" description="Use the arrows above to browse other months, or add due dates to tasks." />
+          <div className="p-3.5 sm:p-4 md:hidden">
+            <EmptyState
+              icon={CalendarDays}
+              title="Nothing due this month"
+              description="Use the arrows above to browse other months, or add due dates to tasks."
+            />
           </div>
         )}
       </div>
-    </div>
+
+      <Modal
+        open={Boolean(selectedDay)}
+        onClose={() => setSelectedDay(null)}
+        title={selectedDay ? formatDate(selectedDay) : 'Tasks'}
+        description={selectedTasks.length ? `${selectedTasks.length} ${selectedTasks.length === 1 ? 'task' : 'tasks'} due on this day` : undefined}
+      >
+        <div className="space-y-2">
+          {selectedTasks.map((task) => {
+            const status = statusById[task.status]
+            const statusLabel = status?.name || task.status_name || 'Task'
+            const color = status?.color || '#4f46e5'
+            return (
+              <button
+                key={task.id}
+                type="button"
+                onClick={() => {
+                  setSelectedDay(null)
+                  onOpen(task)
+                }}
+                className="group flex w-full items-start gap-3 rounded-xl border border-border bg-surface p-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10"
+              >
+                <span className="mt-0.5 h-10 w-1 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-primary">{task.task_code}</span>
+                    <PriorityBadge priority={task.priority} />
+                  </div>
+                  <div className="mt-1 text-sm font-semibold leading-snug text-heading">{task.title}</div>
+                  <div className="mt-2">
+                    <StatusBadge status={status?.category || statusLabel} label={statusLabel} dot />
+                  </div>
+                </div>
+                <ChevronRight
+                  size={16}
+                  className="mt-1 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-primary"
+                  aria-hidden="true"
+                />
+              </button>
+            )
+          })}
+        </div>
+      </Modal>
+    </>
   )
 }
 
@@ -655,7 +766,7 @@ function ModalBlock({ icon: Icon, title, hint, action, children }) {
 /* Main workspace                                                      */
 /* ------------------------------------------------------------------ */
 
-function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
+function TaskWorkspace({ projectId, view = 'Kanban', onChanged, canCreateTasks = false }) {
   const [tasks, setTasks] = useState([])
   const [statuses, setStatuses] = useState([])
   const [employees, setEmployees] = useState([])
@@ -1060,9 +1171,11 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
             {view === 'Kanban' ? ' · drag cards between columns or use the status menu' : ' · one shared project task list'}
           </p>
         </div>
-        <Button icon={Plus} onClick={openCreate} className="self-start sm:self-auto">
-          Add task
-        </Button>
+        {canCreateTasks ? (
+          <Button icon={Plus} onClick={openCreate} className="self-start sm:self-auto">
+            Add task
+          </Button>
+        ) : null}
       </div>
 
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -1096,12 +1209,12 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
           <EmptyState
             icon={ListChecks}
             title="No tasks yet"
-            description="Break this project into clear, trackable tasks and start moving them across the board."
-            action={
+            description={canCreateTasks ? "Break this project into clear, trackable tasks and start moving them across the board." : "No tasks are assigned here yet. Ask an owner or project manager to create and assign the work."}
+            action={canCreateTasks ? (
               <Button icon={Plus} onClick={openCreate}>
                 Add first task
               </Button>
-            }
+            ) : null}
           />
         </div>
       ) : !filteredTasks.length ? (
@@ -1134,7 +1247,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged }) {
       )}
 
       {/* Create task */}
-      {showCreate ? (
+      {canCreateTasks && showCreate ? (
         <Modal
           open
           onClose={creating ? undefined : () => setShowCreate(false)}

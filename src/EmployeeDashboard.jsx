@@ -31,7 +31,6 @@ import {
   unwrap,
 } from './lib/format'
 import { toast } from './components/ui'
-import EmployeeHeader, { EMPLOYEE_GRADIENT } from './components/EmployeeHeader'
 
 /* ------------------------------------------------------------------ */
 /* Design tokens                                                       */
@@ -164,7 +163,7 @@ function EventAvatars({ people = [], ring, extra = 0 }) {
       {shown.map((person, index) => (
         <span
           key={`${person?.id || person?.name || 'person'}-${index}`}
-          className="inline-flex size-6 items-center justify-center rounded-full bg-white text-[9px] font-bold text-[#1e1948] ring-2"
+          className="inline-flex size-6 items-center justify-center rounded-full bg-white dark:bg-slate-800 text-[9px] font-bold text-[#1e1948] dark:text-indigo-200 ring-2"
           style={{ '--tw-ring-color': ring }}
         >
           <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-[#a78bfa] to-[#432c85] text-white">
@@ -174,7 +173,7 @@ function EventAvatars({ people = [], ring, extra = 0 }) {
       ))}
       {extra > 0 ? (
         <span
-          className="inline-flex size-6 items-center justify-center rounded-full bg-white text-[9.5px] font-bold text-[#1e1948] ring-2"
+          className="inline-flex size-6 items-center justify-center rounded-full bg-white dark:bg-slate-800 text-[9.5px] font-bold text-[#1e1948] dark:text-indigo-200 ring-2"
           style={{ '--tw-ring-color': ring }}
         >
           +{extra}
@@ -193,15 +192,15 @@ function CalendarChip({ event, variant }) {
       className={cls(
         'absolute z-20 flex items-center justify-between rounded-2xl border px-3.5 py-2 shadow-sm',
         purple
-          ? 'left-[23%] right-[13%] top-[16px] border-[#d2c3fb] bg-[#dfd5fc]'
-          : 'bottom-[22px] left-[45%] right-[1%] border-[#f5e3be] bg-[#faefd9]',
+          ? 'left-[23%] right-[13%] top-[16px] border-[#d2c3fb] dark:border-indigo-500/40 bg-[#dfd5fc] dark:bg-indigo-500/20'
+          : 'bottom-[22px] left-[45%] right-[1%] border-[#f5e3be] dark:border-amber-500/30 bg-[#faefd9] dark:bg-amber-500/15',
       )}
     >
       <div className="min-w-0 pr-2">
-        <div className={cls('truncate text-[12px] font-semibold', purple ? 'text-[#1e1948]' : 'text-[#2d2414]')}>
+        <div className={cls('truncate text-[12px] font-semibold', purple ? 'text-[#1e1948] dark:text-indigo-200' : 'text-[#2d2414] dark:text-amber-100')}>
           {event.title}
         </div>
-        <div className={cls('truncate text-[10px]', purple ? 'text-[#544d7a]' : 'text-[#78684a]')}>
+        <div className={cls('truncate text-[10px]', purple ? 'text-[#544d7a] dark:text-indigo-200/80' : 'text-[#78684a] dark:text-amber-200/80')}>
           {event.subtitle}
         </div>
       </div>
@@ -214,7 +213,7 @@ function CalendarChip({ event, variant }) {
 /* Dashboard                                                           */
 /* ------------------------------------------------------------------ */
 
-export default function EmployeeDashboard({ user, section = 'overview' }) {
+export default function EmployeeDashboard({ user }) {
   const navigate = useNavigate()
   const [data, setData] = useState(EMPTY_DATA)
   const [loading, setLoading] = useState(true)
@@ -767,36 +766,28 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
   const isTracking = timerRunning
 
   return (
-    <div
-      className="relative min-h-dvh w-full overflow-x-clip p-5 sm:p-7 md:p-9"
-      style={{ background: EMPLOYEE_GRADIENT }}
-    >
-      {/* ---------------- Top navigation header ---------------- */}
-      <div className="sticky top-0 z-50 -mx-5 mb-8 border-b border-white/70 bg-white/75 px-5 py-4 shadow-[0_8px_24px_rgba(24,20,58,0.04)] backdrop-blur-xl sm:-mx-7 sm:px-7 md:-mx-9 md:px-9">
-        <EmployeeHeader section={section} />
-      </div>
-
+    <div className="relative w-full overflow-x-clip p-5 sm:p-7 md:p-9">
       {/* ---------------- Welcome & key metrics ---------------- */}
       <section className="mb-7">
-        <h2 className="mb-5 text-[28px] font-bold tracking-tight text-[#14151a] sm:text-[32px] md:text-[38px]">
-          Welcome in, <span className="text-[#432c85]">{firstName}</span>
+        <h2 className="mb-5 text-[28px] font-bold tracking-tight text-[#14151a] dark:text-slate-50 sm:text-[32px] md:text-[38px]">
+          Welcome in, <span className="text-[#432c85] dark:text-indigo-300">{firstName}</span>
         </h2>
 
         <div className="flex flex-col justify-between gap-6 xl:flex-row xl:items-end">
           {/* Left progress pills */}
           <div className="grid max-w-3xl flex-1 grid-cols-2 items-center gap-3 sm:flex sm:flex-wrap">
             <div className="flex min-w-[115px] flex-col gap-1.5">
-              <span className="pl-1 text-[12px] font-medium text-[#545663]">Attendance</span>
+              <span className="pl-1 text-[12px] font-medium text-[#545663] dark:text-slate-300">Attendance</span>
               <div
                 title={`${attendance.coveredDays} of ${attendance.expectedDays} working days covered this month`}
-                className="flex h-10 items-center rounded-full bg-[#1e1948] px-4 text-[13px] font-semibold text-white shadow-sm"
+                className="flex h-10 items-center rounded-full bg-[#1e1948] dark:bg-slate-800 px-4 text-[13px] font-semibold text-white shadow-sm"
               >
                 {attendance.rate}%
               </div>
             </div>
 
             <div className="flex min-w-[135px] flex-col gap-1.5">
-              <span className="pl-1 text-[12px] font-medium text-[#545663]">On leave</span>
+              <span className="pl-1 text-[12px] font-medium text-[#545663] dark:text-slate-300">On leave</span>
               <div
                 title={`${onLeaveToday} ${onLeaveToday === 1 ? 'person' : 'people'} on approved leave today`}
                 className="flex h-10 items-center rounded-full bg-[#784ef2] px-4 text-[13px] font-semibold text-white shadow-sm"
@@ -806,21 +797,21 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
             </div>
 
             <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
-              <span className="pl-1 text-[12px] font-medium text-[#545663]">Project time</span>
+              <span className="pl-1 text-[12px] font-medium text-[#545663] dark:text-slate-300">Project time</span>
               <div
                 title={`${timeStats.trackedWeek} min tracked against tasks over the last 7 days`}
-                className="relative flex h-10 items-center overflow-hidden rounded-full border border-[#e3e1ee] bg-white/60 px-4"
+                className="relative flex h-10 items-center overflow-hidden rounded-full border border-[#e3e1ee] dark:border-slate-700 bg-white/60 dark:bg-slate-800/60 px-4"
                 style={{ backgroundImage: STRIPES }}
               >
-                <span className="relative z-10 text-[13px] font-semibold text-[#1e1f26]">{projectTimeRate}%</span>
+                <span className="relative z-10 text-[13px] font-semibold text-[#1e1f26] dark:text-slate-100">{projectTimeRate}%</span>
               </div>
             </div>
 
             <div className="flex min-w-[95px] flex-col gap-1.5">
-              <span className="pl-1 text-[12px] font-medium text-[#545663]">Output</span>
+              <span className="pl-1 text-[12px] font-medium text-[#545663] dark:text-slate-300">Output</span>
               <div
                 title={`${taskCounts.completed} of ${taskCounts.counted} tasks completed`}
-                className="flex h-10 items-center rounded-full border border-[#dad8e6] bg-white/40 px-4 text-[13px] font-semibold text-[#1e1f26]"
+                className="flex h-10 items-center rounded-full border border-[#dad8e6] dark:border-slate-700 bg-white/40 dark:bg-slate-800/50 px-4 text-[13px] font-semibold text-[#1e1f26] dark:text-slate-100"
               >
                 {outputRate}%
               </div>
@@ -831,38 +822,38 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
           <div className="flex flex-wrap items-center gap-6 sm:gap-9">
             <div className="flex flex-col items-start">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-full bg-[#ebe6fc] text-[#784ef2]">
+                <div className="flex size-9 items-center justify-center rounded-full bg-[#ebe6fc] dark:bg-indigo-500/15 text-[#784ef2] dark:text-indigo-300">
                   <FolderKanban className="size-[18px]" />
                 </div>
-                <span className="text-[32px] font-semibold leading-none tracking-tight text-[#14151a]">
+                <span className="text-[32px] font-semibold leading-none tracking-tight text-[#14151a] dark:text-slate-50">
                   {loading ? '—' : projectTotal}
                 </span>
               </div>
-              <span className="mt-1.5 pl-1 text-[12px] font-medium text-[#5c5e6b]">Projects</span>
+              <span className="mt-1.5 pl-1 text-[12px] font-medium text-[#5c5e6b] dark:text-slate-400">Projects</span>
             </div>
 
             <div className="flex flex-col items-start">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-full bg-[#ebe6fc] text-[#784ef2]">
+                <div className="flex size-9 items-center justify-center rounded-full bg-[#ebe6fc] dark:bg-indigo-500/15 text-[#784ef2] dark:text-indigo-300">
                   <ListTodo className="size-[18px]" />
                 </div>
-                <span className="text-[32px] font-semibold leading-none tracking-tight text-[#14151a]">
+                <span className="text-[32px] font-semibold leading-none tracking-tight text-[#14151a] dark:text-slate-50">
                   {loading ? '—' : taskTotal}
                 </span>
               </div>
-              <span className="mt-1.5 pl-1 text-[12px] font-medium text-[#5c5e6b]">Tasks</span>
+              <span className="mt-1.5 pl-1 text-[12px] font-medium text-[#5c5e6b] dark:text-slate-400">Tasks</span>
             </div>
 
             <div className="flex flex-col items-start">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-full bg-[#ebe6fc] text-[#784ef2]">
+                <div className="flex size-9 items-center justify-center rounded-full bg-[#ebe6fc] dark:bg-indigo-500/15 text-[#784ef2] dark:text-indigo-300">
                   <FileText className="size-[18px]" />
                 </div>
-                <span className="text-[32px] font-semibold leading-none tracking-tight text-[#14151a]">
+                <span className="text-[32px] font-semibold leading-none tracking-tight text-[#14151a] dark:text-slate-50">
                   {loading ? '—' : documentTotal}
                 </span>
               </div>
-              <span className="mt-1.5 pl-1 text-[12px] font-medium text-[#5c5e6b]">Documents</span>
+              <span className="mt-1.5 pl-1 text-[12px] font-medium text-[#5c5e6b] dark:text-slate-400">Documents</span>
             </div>
           </div>
         </div>
@@ -903,23 +894,23 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
           </div>
 
           {/* Accordion card */}
-          <div className="flex flex-1 flex-col justify-between rounded-[26px] border border-white bg-white/95 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
-            <div className="divide-y divide-[#f0eff5]">
+          <div className="flex flex-1 flex-col justify-between rounded-[26px] border border-white dark:border-slate-700/70 bg-white/95 dark:bg-slate-900/80 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
+            <div className="divide-y divide-[#f0eff5] dark:divide-slate-700/70">
               <div className="py-3 first:pt-1">
                 <button
                   type="button"
                   onClick={() => setOpenAccordion(openAccordion === 'Projects' ? '' : 'Projects')}
-                  className="flex w-full cursor-pointer items-center justify-between text-left text-[13.5px] font-semibold text-[#1e1f26] transition hover:text-[#432c85]"
+                  className="flex w-full cursor-pointer items-center justify-between text-left text-[13.5px] font-semibold text-[#1e1f26] dark:text-slate-100 transition hover:text-[#432c85] dark:hover:text-indigo-300"
                 >
                   <span>Projects</span>
                   {openAccordion === 'Projects' ? (
-                    <ChevronUp className="size-4 text-[#5c5e6b]" />
+                    <ChevronUp className="size-4 text-[#5c5e6b] dark:text-slate-400" />
                   ) : (
-                    <ChevronDown className="size-4 text-[#5c5e6b]" />
+                    <ChevronDown className="size-4 text-[#5c5e6b] dark:text-slate-400" />
                   )}
                 </button>
                 {openAccordion === 'Projects' ? (
-                  <p className="mt-2 text-[12px] text-[#5c5e6b]">
+                  <p className="mt-2 text-[12px] text-[#5c5e6b] dark:text-slate-400">
                     {loading
                       ? 'Loading projects…'
                       : `${projectTotal} ${projectTotal === 1 ? 'project' : 'projects'} · ${projectStatusCounts.in_progress ?? 0} in progress · ${projectDashboard?.overdue ?? 0} overdue`}
@@ -931,27 +922,27 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                 <button
                   type="button"
                   onClick={() => setOpenAccordion(openAccordion === 'Tasks' ? '' : 'Tasks')}
-                  className="flex w-full cursor-pointer items-center justify-between text-left text-[13.5px] font-semibold text-[#1e1f26] transition hover:text-[#432c85]"
+                  className="flex w-full cursor-pointer items-center justify-between text-left text-[13.5px] font-semibold text-[#1e1f26] dark:text-slate-100 transition hover:text-[#432c85] dark:hover:text-indigo-300"
                 >
                   <span>Tasks</span>
                   {openAccordion === 'Tasks' ? (
-                    <ChevronUp className="size-4 text-[#5c5e6b]" />
+                    <ChevronUp className="size-4 text-[#5c5e6b] dark:text-slate-400" />
                   ) : (
-                    <ChevronDown className="size-4 text-[#5c5e6b]" />
+                    <ChevronDown className="size-4 text-[#5c5e6b] dark:text-slate-400" />
                   )}
                 </button>
 
                 {openAccordion === 'Tasks' ? (
-                  <div className="mt-3.5 flex items-center justify-between rounded-2xl bg-[#f7f7fb] p-2.5">
+                  <div className="mt-3.5 flex items-center justify-between rounded-2xl bg-[#f7f7fb] dark:bg-slate-800/70 p-2.5">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-[#835af5] to-[#432c85] text-white shadow-sm">
                         <ListTodo className="size-4" />
                       </div>
                       <div className="min-w-0">
-                        <div className="truncate text-[13px] font-semibold leading-tight text-[#1e1f26]">
+                        <div className="truncate text-[13px] font-semibold leading-tight text-[#1e1f26] dark:text-slate-100">
                           {nextTask ? nextTask.title : 'No open tasks'}
                         </div>
-                        <div className="mt-0.5 truncate text-[11px] text-[#7a7d8c]">
+                        <div className="mt-0.5 truncate text-[11px] text-[#7a7d8c] dark:text-slate-400">
                           {nextTask
                             ? `${projectNameFor(nextTask.project)} · ${nextTask.due_date ? `Due ${formatDateShort(nextTask.due_date)}` : 'No due date'}`
                             : `${taskTotal} ${taskTotal === 1 ? 'task' : 'tasks'} · ${taskCounts.completed} completed`}
@@ -961,7 +952,7 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                     <button
                       type="button"
                       onClick={() => openProject(nextTask?.project)}
-                      className="shrink-0 cursor-pointer rounded-lg p-1 text-[#5c5e6b] transition hover:text-[#14151a]"
+                      className="shrink-0 cursor-pointer rounded-lg p-1 text-[#5c5e6b] dark:text-slate-400 transition hover:text-[#14151a] dark:hover:text-slate-50"
                       aria-label="Open tasks in projects"
                     >
                       <MoreVertical className="size-4" />
@@ -974,17 +965,17 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                 <button
                   type="button"
                   onClick={() => setOpenAccordion(openAccordion === 'Documents' ? '' : 'Documents')}
-                  className="flex w-full cursor-pointer items-center justify-between text-left text-[13.5px] font-semibold text-[#1e1f26] transition hover:text-[#432c85]"
+                  className="flex w-full cursor-pointer items-center justify-between text-left text-[13.5px] font-semibold text-[#1e1f26] dark:text-slate-100 transition hover:text-[#432c85] dark:hover:text-indigo-300"
                 >
                   <span>Documents</span>
                   {openAccordion === 'Documents' ? (
-                    <ChevronUp className="size-4 text-[#5c5e6b]" />
+                    <ChevronUp className="size-4 text-[#5c5e6b] dark:text-slate-400" />
                   ) : (
-                    <ChevronDown className="size-4 text-[#5c5e6b]" />
+                    <ChevronDown className="size-4 text-[#5c5e6b] dark:text-slate-400" />
                   )}
                 </button>
                 {openAccordion === 'Documents' ? (
-                  <p className="mt-2 text-[12px] text-[#5c5e6b]">
+                  <p className="mt-2 text-[12px] text-[#5c5e6b] dark:text-slate-400">
                     {loading
                       ? 'Loading documents…'
                       : `${documentTotal} ${documentTotal === 1 ? 'document' : 'documents'} · ${recentDocuments} updated in the last 7 days`}
@@ -996,17 +987,17 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                 <button
                   type="button"
                   onClick={() => setOpenAccordion(openAccordion === 'Communication' ? '' : 'Communication')}
-                  className="flex w-full cursor-pointer items-center justify-between text-left text-[13.5px] font-semibold text-[#1e1f26] transition hover:text-[#432c85]"
+                  className="flex w-full cursor-pointer items-center justify-between text-left text-[13.5px] font-semibold text-[#1e1f26] dark:text-slate-100 transition hover:text-[#432c85] dark:hover:text-indigo-300"
                 >
                   <span>Communication</span>
                   {openAccordion === 'Communication' ? (
-                    <ChevronUp className="size-4 text-[#5c5e6b]" />
+                    <ChevronUp className="size-4 text-[#5c5e6b] dark:text-slate-400" />
                   ) : (
-                    <ChevronDown className="size-4 text-[#5c5e6b]" />
+                    <ChevronDown className="size-4 text-[#5c5e6b] dark:text-slate-400" />
                   )}
                 </button>
                 {openAccordion === 'Communication' ? (
-                  <p className="mt-2 text-[12px] text-[#5c5e6b]">
+                  <p className="mt-2 text-[12px] text-[#5c5e6b] dark:text-slate-400">
                     {loading
                       ? 'Loading communication…'
                       : `${workspaceTotal} ${workspaceTotal === 1 ? 'workspace' : 'workspaces'} · ${communication.channels} channels · ${communication.conversations} direct & group chats${communication.unread ? ` · ${communication.unread} unread` : ''}`}
@@ -1021,30 +1012,30 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
         <div className="flex flex-col gap-5 lg:col-span-6">
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             {/* Weekly task activity */}
-            <div className="flex h-[305px] flex-col justify-between rounded-[26px] border border-white bg-white/95 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
+            <div className="flex h-[305px] flex-col justify-between rounded-[26px] border border-white dark:border-slate-700/70 bg-white/95 dark:bg-slate-900/80 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
               <div>
                 <div className="mb-2 flex items-center justify-between">
-                  <h3 className="text-[16px] font-semibold text-[#1e1f26]">Task Activity</h3>
-                  <span className="flex size-8 items-center justify-center rounded-full bg-[#f5f5fa] text-[#1e1f26]">
+                  <h3 className="text-[16px] font-semibold text-[#1e1f26] dark:text-slate-100">Task Activity</h3>
+                  <span className="flex size-8 items-center justify-center rounded-full bg-[#f5f5fa] dark:bg-slate-800 text-[#1e1f26] dark:text-slate-100">
                     <ArrowUpRight className="size-4" />
                   </span>
                 </div>
 
                 <div className="flex items-baseline gap-2.5">
-                  <span className="text-[32px] font-semibold leading-none text-[#14151a]">
+                  <span className="text-[32px] font-semibold leading-none text-[#14151a] dark:text-slate-50">
                     {loading ? '—' : activity.total}
                   </span>
-                  <span className="text-[12px] font-medium text-[#5c5e6b]">Task updates this week</span>
+                  <span className="text-[12px] font-medium text-[#5c5e6b] dark:text-slate-400">Task updates this week</span>
                 </div>
 
-                <div className="mt-1.5 flex items-center gap-1 text-[11.5px] font-medium text-[#784ef2]">
+                <div className="mt-1.5 flex items-center gap-1 text-[11.5px] font-medium text-[#784ef2] dark:text-indigo-300">
                   <TrendingUp className="size-3.5" />
                   <span>{activity.delta}% vs last week</span>
                 </div>
               </div>
 
               <div className="mt-4 flex h-[145px] items-end justify-between gap-2 pt-4">
-                <div className="flex h-[115px] flex-col justify-between pb-4 pr-1 text-[10.5px] font-medium text-[#8b8d9b]">
+                <div className="flex h-[115px] flex-col justify-between pb-4 pr-1 text-[10.5px] font-medium text-[#8b8d9b] dark:text-slate-500">
                   {activity.ticks.map((tick, index) => (
                     <span key={`${tick}-${index}`}>{tick}</span>
                   ))}
@@ -1075,7 +1066,7 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                           )}
                         />
                       </div>
-                      <span className="mt-2 text-[11px] font-medium text-[#5c5e6b]">{bar.day}</span>
+                      <span className="mt-2 text-[11px] font-medium text-[#5c5e6b] dark:text-slate-400">{bar.day}</span>
                     </div>
                   ))}
                 </div>
@@ -1083,10 +1074,10 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
             </div>
 
             {/* Time tracker */}
-            <div className="flex h-[305px] flex-col justify-between rounded-[26px] border border-white bg-white/95 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
+            <div className="flex h-[305px] flex-col justify-between rounded-[26px] border border-white dark:border-slate-700/70 bg-white/95 dark:bg-slate-900/80 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
               <div className="flex items-center justify-between">
-                <h3 className="text-[16px] font-semibold text-[#1e1f26]">Time tracker</h3>
-                <span className="flex size-8 items-center justify-center rounded-full bg-[#f5f5fa] text-[#1e1f26]">
+                <h3 className="text-[16px] font-semibold text-[#1e1f26] dark:text-slate-100">Time tracker</h3>
+                <span className="flex size-8 items-center justify-center rounded-full bg-[#f5f5fa] dark:bg-slate-800 text-[#1e1f26] dark:text-slate-100">
                   <ArrowUpRight className="size-4" />
                 </span>
               </div>
@@ -1099,6 +1090,7 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                     r="56"
                     fill="none"
                     stroke="#2a2845"
+                    className="dark:stroke-slate-700"
                     strokeWidth="3.5"
                     strokeDasharray="2 7"
                     strokeLinecap="round"
@@ -1117,10 +1109,10 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                   />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-[26px] font-semibold leading-none tracking-tight text-[#14151a]">
+                  <span className="text-[26px] font-semibold leading-none tracking-tight text-[#14151a] dark:text-slate-50">
                     {formatClock(displayedSeconds)}
                   </span>
-                  <span className="mt-1.5 text-[11px] font-medium text-[#7a7d8c]">
+                  <span className="mt-1.5 text-[11px] font-medium text-[#7a7d8c] dark:text-slate-400">
                     {timerRunning ? 'Tracking' : timerPaused ? 'Paused' : 'Work Time'}
                   </span>
                 </div>
@@ -1136,7 +1128,7 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                     aria-label={timerPaused ? 'Resume timer' : 'Start timer'}
                     className={cls(
                       'flex size-9 cursor-pointer items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-60',
-                      isTracking ? 'bg-[#f4f3fa] text-[#14151a]' : 'bg-[#ebe6fc] text-[#784ef2]',
+                      isTracking ? 'bg-[#f4f3fa] dark:bg-slate-800 text-[#14151a] dark:text-slate-50' : 'bg-[#ebe6fc] dark:bg-indigo-500/15 text-[#784ef2] dark:text-indigo-300',
                     )}
                   >
                     <Play className="ml-0.5 size-3.5 fill-current" />
@@ -1149,7 +1141,7 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                     aria-label="Pause timer"
                     className={cls(
                       'flex size-9 cursor-pointer items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-60',
-                      !isTracking ? 'bg-[#ebe6fc] text-[#784ef2]' : 'bg-[#f4f3fa] text-[#14151a]',
+                      !isTracking ? 'bg-[#ebe6fc] dark:bg-indigo-500/15 text-[#784ef2] dark:text-indigo-300' : 'bg-[#f4f3fa] dark:bg-slate-800 text-[#14151a] dark:text-slate-50',
                     )}
                   >
                     <Pause className="size-3.5 fill-current" />
@@ -1162,7 +1154,7 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                   disabled={Boolean(timerBusy) || !hasTimer}
                   title="Stop timer and log time"
                   aria-label="Stop timer and log time"
-                  className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-[#1e1948] text-white shadow-md transition hover:bg-[#2b2463] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-[#1e1948] dark:bg-slate-800 text-white shadow-md transition hover:bg-[#2b2463] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Timer className="size-4" />
                 </button>
@@ -1171,23 +1163,23 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
           </div>
 
           {/* Calendar */}
-          <div className="flex flex-1 flex-col justify-between rounded-[26px] border border-white bg-white/95 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
+          <div className="flex flex-1 flex-col justify-between rounded-[26px] border border-white dark:border-slate-700/70 bg-white/95 dark:bg-slate-900/80 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
             <div className="mb-4 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setWeekOffset((value) => value - 4)}
-                className="flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[#7a7d8c] transition hover:text-[#14151a]"
+                className="flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[#7a7d8c] dark:text-slate-400 transition hover:text-[#14151a] dark:hover:text-slate-50"
               >
                 <ChevronLeft className="size-3.5" />
                 <span>{monthLabel(prevMonth)}</span>
               </button>
-              <h4 className="text-[14px] font-semibold text-[#1e1f26]">
+              <h4 className="text-[14px] font-semibold text-[#1e1f26] dark:text-slate-100">
                 {weekMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
               </h4>
               <button
                 type="button"
                 onClick={() => setWeekOffset((value) => value + 4)}
-                className="flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[#7a7d8c] transition hover:text-[#14151a]"
+                className="flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[#7a7d8c] dark:text-slate-400 transition hover:text-[#14151a] dark:hover:text-slate-50"
               >
                 <span>{monthLabel(nextMonth)}</span>
                 <ChevronRight className="size-3.5" />
@@ -1203,13 +1195,13 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
                     <div
                       className={cls(
                         'flex flex-col items-center rounded-xl px-2.5 py-1.5 transition',
-                        active ? 'bg-[#784ef2] text-white shadow-sm' : 'text-[#5c5e6b]',
+                        active ? 'bg-[#784ef2] text-white shadow-sm' : 'text-[#5c5e6b] dark:text-slate-400',
                       )}
                     >
-                      <span className={cls('text-[11px] font-medium', active ? 'text-white/90' : 'text-[#7a7d8c]')}>
+                      <span className={cls('text-[11px] font-medium', active ? 'text-white/90' : 'text-[#7a7d8c] dark:text-slate-400')}>
                         {WEEKDAYS[index].day}
                       </span>
-                      <span className={cls('mt-0.5 text-[12px] font-semibold', active ? 'text-white' : 'text-[#1e1f26]')}>
+                      <span className={cls('mt-0.5 text-[12px] font-semibold', active ? 'text-white' : 'text-[#1e1f26] dark:text-slate-100')}>
                         {date.getDate()}
                       </span>
                     </div>
@@ -1222,19 +1214,19 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
               <div className="pointer-events-none absolute inset-0 grid grid-cols-[44px_repeat(6,1fr)] sm:grid-cols-[58px_repeat(6,1fr)]">
                 <div />
                 {[0, 1, 2, 3, 4, 5].map((index) => (
-                  <div key={index} className="mx-auto h-full border-l border-dashed border-[#eceaf4]" />
+                  <div key={index} className="mx-auto h-full border-l border-dashed border-[#eceaf4] dark:border-slate-700/70" />
                 ))}
               </div>
 
               {TIME_SLOTS.map((time) => (
                 <div key={time} className="relative z-10 flex h-8 items-center">
-                  <span className="w-[44px] shrink-0 text-[10.5px] font-medium text-[#8b8d9b] sm:w-[58px]">{time}</span>
-                  <div className="flex-1 border-b border-[#f5f4fa]" />
+                  <span className="w-[44px] shrink-0 text-[10.5px] font-medium text-[#8b8d9b] dark:text-slate-500 sm:w-[58px]">{time}</span>
+                  <div className="flex-1 border-b border-[#f5f4fa] dark:border-slate-800" />
                 </div>
               ))}
 
               {!loading && !firstEvent ? (
-                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center pl-[44px] text-[11.5px] font-medium text-[#8b8d9b] sm:pl-[58px]">
+                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center pl-[44px] text-[11.5px] font-medium text-[#8b8d9b] dark:text-slate-500 sm:pl-[58px]">
                   No tasks or deadlines this week
                 </div>
               ) : null}
@@ -1247,25 +1239,25 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
 
         {/* Column 3: task status summary + task list */}
         <div className="flex flex-col gap-5 lg:col-span-3">
-          <div className="rounded-[26px] border border-white bg-white/95 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
+          <div className="rounded-[26px] border border-white dark:border-slate-700/70 bg-white/95 dark:bg-slate-900/80 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-[16px] font-semibold text-[#1e1f26]">Task Status</h3>
-              <span className="text-[28px] font-semibold leading-none text-[#14151a]">
+              <h3 className="text-[16px] font-semibold text-[#1e1f26] dark:text-slate-100">Task Status</h3>
+              <span className="text-[28px] font-semibold leading-none text-[#14151a] dark:text-slate-50">
                 {loading ? '—' : `${taskCounts.completedPct}%`}
               </span>
             </div>
 
             <div
-              className="mb-1.5 grid text-[11px] font-semibold text-[#1e1f26]"
+              className="mb-1.5 grid text-[11px] font-semibold text-[#1e1f26] dark:text-slate-100"
               style={{ gridTemplateColumns: segmentCols }}
             >
-              <div className="border-l border-[#d8d6e4] pb-1 pl-1.5" title={`Completed: ${taskCounts.completed}`}>
+              <div className="border-l border-[#d8d6e4] dark:border-slate-600 pb-1 pl-1.5" title={`Completed: ${taskCounts.completed}`}>
                 {taskCounts.completedPct ? `${taskCounts.completedPct}%` : ''}
               </div>
-              <div className="border-l border-[#d8d6e4] pb-1 pl-1.5" title={`In progress: ${taskCounts.active}`}>
+              <div className="border-l border-[#d8d6e4] dark:border-slate-600 pb-1 pl-1.5" title={`In progress: ${taskCounts.active}`}>
                 {taskCounts.activePct ? `${taskCounts.activePct}%` : ''}
               </div>
-              <div className="border-l border-[#d8d6e4] pb-1 pl-1.5" title={`To do: ${taskCounts.open}`}>
+              <div className="border-l border-[#d8d6e4] dark:border-slate-600 pb-1 pl-1.5" title={`To do: ${taskCounts.open}`}>
                 {taskCounts.openPct ? `${taskCounts.openPct}%` : ''}
               </div>
             </div>
@@ -1277,12 +1269,12 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
               >
                 <span className="truncate">{taskCounts.completedPct >= 24 ? 'Completed' : 'Done'}</span>
               </div>
-              <div title={`In progress: ${taskCounts.active}`} className="h-10 rounded-xl bg-[#1e1948]" />
-              <div title={`To do: ${taskCounts.open}`} className="h-10 rounded-xl bg-[#c2c3cc]" />
+              <div title={`In progress: ${taskCounts.active}`} className="h-10 rounded-xl bg-[#1e1948] dark:bg-slate-800" />
+              <div title={`To do: ${taskCounts.open}`} className="h-10 rounded-xl bg-[#c2c3cc] dark:bg-slate-600" />
             </div>
           </div>
 
-          <div className="flex flex-1 flex-col justify-between rounded-[26px] bg-[#1e1948] p-5 text-white shadow-[0_14px_34px_rgba(30,25,72,0.18)]">
+          <div className="flex flex-1 flex-col justify-between rounded-[26px] bg-[#1e1948] dark:bg-slate-800 p-5 text-white shadow-[0_14px_34px_rgba(30,25,72,0.18)]">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-[16px] font-semibold text-white">My Tasks</h3>
               <span className="text-[20px] font-medium text-white/95">
@@ -1338,7 +1330,7 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
       </div>
 
       {/* Live summary footer */}
-      <p className="mt-6 text-[11.5px] text-[#7a7d8c]">
+      <p className="mt-6 text-[11.5px] text-[#7a7d8c] dark:text-slate-400">
         {loading
           ? 'Loading your workspace…'
           : `${projectTotal} ${projectTotal === 1 ? 'project' : 'projects'} · ${taskTotal} ${taskTotal === 1 ? 'task' : 'tasks'} · ${documentTotal} ${documentTotal === 1 ? 'document' : 'documents'} · ${pendingLeave.length} pending leave ${pendingLeave.length === 1 ? 'request' : 'requests'} · ${todayAttendance.length} attendance ${todayAttendance.length === 1 ? 'record' : 'records'} today · ${data.availability.length} availability ${data.availability.length === 1 ? 'update' : 'updates'}`}

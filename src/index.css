@@ -129,6 +129,14 @@
     margin-inline: 0;
   }
 
+  .employee-portal-surface {
+    background: linear-gradient(125deg, #f3f2fc 0%, #f7f6fb 48%, #fbf2e4 100%);
+  }
+
+  .dark .employee-portal-surface {
+    background: linear-gradient(125deg, #0b1120 0%, #0f172a 48%, #1c1917 100%);
+  }
+
   .surface {
     @apply rounded-xl border border-border bg-surface shadow-soft;
   }

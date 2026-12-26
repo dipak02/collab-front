@@ -12,6 +12,7 @@ import {
   Paperclip,
   Plus,
   RefreshCw,
+  Settings,
   Send,
   ShieldCheck,
   Users,
@@ -927,12 +928,14 @@ export function DailyReports({ reviewQueue = false }) {
   const [reports, setReports] = useState([])
   const [summary, setSummary] = useState(null)
   const [settings, setSettings] = useState(null)
+  const [settingsDraft, setSettingsDraft] = useState(null)
   const [filterOptions, setFilterOptions] = useState({ projects: [], employees: [], teams: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [autoOpened, setAutoOpened] = useState('')
   const [filters, setFilters] = useState(() => ({
     date: queryParams.get('date') || new Date().toISOString().slice(0, 10),
@@ -1027,10 +1030,13 @@ export function DailyReports({ reviewQueue = false }) {
 
   const updateSettings = async (event) => {
     event.preventDefault()
+    if (!settingsDraft) return
     setBusy(true)
     try {
-      const { data } = await api.patch('/v1/work-reports/settings/', settings)
+      const { data } = await api.patch('/v1/work-reports/settings/', settingsDraft)
       setSettings(data)
+      setSettingsDraft(data)
+      setSettingsOpen(false)
       toast.success('Reminder settings saved.')
     } catch (err) {
       setError(errorMessage(err, 'Could not save reminder settings.'))
@@ -1105,7 +1111,16 @@ export function DailyReports({ reviewQueue = false }) {
         eyebrow="Project management"
         title="Employee work reports"
         description="Daily summaries generated from employee work updates."
-        actions={<Button variant="secondary" icon={RefreshCw} onClick={load}>Refresh</Button>}
+        actions={(
+          <div className="flex flex-wrap justify-end gap-2">
+            {settings && ['owner', 'admin'].includes(current?.role_slug) ? (
+              <Button variant="secondary" icon={Settings} onClick={() => { setSettingsDraft({ ...settings }); setSettingsOpen(true) }}>
+                Daily summary reminder settings
+              </Button>
+            ) : null}
+            <Button variant="secondary" icon={RefreshCw} onClick={load}>Refresh</Button>
+          </div>
+        )}
       />
       <OwnerReportTabs active="reports" />
       <ErrorAlert message={error} onDismiss={() => setError('')} />
@@ -1287,38 +1302,49 @@ export function DailyReports({ reviewQueue = false }) {
         </div>
       )}
 
-      {settings && ['owner', 'admin'].includes(current?.role_slug) ? (
-        <details className="surface mt-5 p-4 sm:p-5">
-          <summary className="cursor-pointer font-semibold text-heading">Daily summary reminder settings</summary>
-          <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={updateSettings}>
-            <label className="flex items-center gap-2 pb-2 text-sm text-body">
+      {settingsOpen && settingsDraft ? (
+        <Modal
+          open
+          onClose={busy ? undefined : () => setSettingsOpen(false)}
+          title="Daily summary reminder settings"
+          description="Choose when employees receive work summary reminders and when missing updates are flagged."
+          size="lg"
+        >
+          <ErrorAlert message={error} onDismiss={() => setError('')} />
+          <form className="space-y-5" onSubmit={updateSettings}>
+            <label className="flex items-center gap-3 rounded-xl border border-border p-4 text-sm font-medium text-heading">
               <input
                 type="checkbox"
-                checked={settings.enabled}
-                onChange={(event) => setSettings((value) => ({ ...value, enabled: event.target.checked }))}
+                checked={settingsDraft.enabled}
+                onChange={(event) => setSettingsDraft((value) => ({ ...value, enabled: event.target.checked }))}
               />
-              Enabled
+              Enable daily summary reminders
             </label>
-            <Field label="Reminder time">
-              <input
-                className="input"
-                type="time"
-                value={settings.reminder_time}
-                onChange={(event) => setSettings((value) => ({ ...value, reminder_time: event.target.value }))}
-              />
-            </Field>
-            <Field label="Missing report deadline">
-              <input
-                className="input"
-                type="time"
-                value={settings.deadline_time}
-                onChange={(event) => setSettings((value) => ({ ...value, deadline_time: event.target.value }))}
-              />
-            </Field>
-            <span className="pb-2 text-xs text-muted">Timezone: {settings.timezone}</span>
-            <Button type="submit" loading={busy}>Save settings</Button>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Reminder time">
+                <input
+                  className="input"
+                  type="time"
+                  value={settingsDraft.reminder_time}
+                  onChange={(event) => setSettingsDraft((value) => ({ ...value, reminder_time: event.target.value }))}
+                />
+              </Field>
+              <Field label="Missing report deadline">
+                <input
+                  className="input"
+                  type="time"
+                  value={settingsDraft.deadline_time}
+                  onChange={(event) => setSettingsDraft((value) => ({ ...value, deadline_time: event.target.value }))}
+                />
+              </Field>
+            </div>
+            <p className="text-xs text-muted">Timezone: {settingsDraft.timezone}</p>
+            <div className="flex justify-end gap-2 border-t border-border pt-4">
+              <Button type="button" variant="secondary" onClick={() => setSettingsOpen(false)}>Cancel</Button>
+              <Button type="submit" loading={busy}>Save settings</Button>
+            </div>
           </form>
-        </details>
+        </Modal>
       ) : null}
 
       {selected && !selected.task ? (

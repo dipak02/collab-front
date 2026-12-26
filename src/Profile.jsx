@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Camera, CheckCircle2, UserRound } from 'lucide-react'
+import { Camera, CheckCircle2, KeyRound, UserRound } from 'lucide-react'
 import { useAuth } from './context/AuthContext'
 import api from './lib/api'
 import { errorMessage } from './lib/format'
@@ -7,6 +7,22 @@ import { Avatar, Button, ErrorAlert, Field, PageHeader, ProgressBar, toast } fro
 
 const EMPTY_PROFILE = {
   username: '', first_name: '', last_name: '', phone_number: '', bio: '', timezone: 'UTC', language: 'en',
+}
+
+const EMPTY_PASSWORD_FORM = {
+  current_password: '', new_password: '', confirm_password: '',
+}
+
+function getPasswordFieldErrors(error) {
+  const data = error?.response?.data
+  if (!data || typeof data !== 'object') return {}
+  const errors = {}
+  for (const key of ['current_password', 'new_password', 'confirm_password']) {
+    const value = data[key]
+    if (Array.isArray(value) && value.length) errors[key] = value.join(' ')
+    else if (typeof value === 'string' && value.trim()) errors[key] = value
+  }
+  return errors
 }
 
 function avatarUrl(value) {
@@ -23,6 +39,10 @@ export default function ProfilePage() {
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [passwordForm, setPasswordForm] = useState(EMPTY_PASSWORD_FORM)
+  const [passwordBusy, setPasswordBusy] = useState(false)
+  const [passwordError, setPasswordError] = useState('')
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState({})
 
   useEffect(() => {
     // Clear any stale scroll lock left by a dismissed navigation drawer or modal.
@@ -53,6 +73,11 @@ export default function ProfilePage() {
   }, [avatarFile, form, user?.avatar])
 
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
+  const setPassword = (key) => (event) => {
+    const value = event.target.value
+    setPasswordForm((current) => ({ ...current, [key]: value }))
+    setPasswordFieldErrors((current) => (current[key] ? { ...current, [key]: '' } : current))
+  }
 
   const selectAvatar = (event) => {
     const file = event.target.files?.[0]
@@ -91,6 +116,45 @@ export default function ProfilePage() {
       setError(errorMessage(err, 'Unable to save your profile.'))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const changePassword = async (event) => {
+    event.preventDefault()
+    setPasswordError('')
+    setPasswordFieldErrors({})
+
+    const currentPassword = passwordForm.current_password
+    const newPassword = passwordForm.new_password
+    const confirmPassword = passwordForm.confirm_password
+    const nextErrors = {}
+
+    if (!currentPassword) nextErrors.current_password = 'Enter your current password.'
+    if (!newPassword) nextErrors.new_password = 'Enter a new password.'
+    else if (newPassword.length < 10) nextErrors.new_password = 'Use at least 10 characters.'
+    if (!confirmPassword) nextErrors.confirm_password = 'Confirm your new password.'
+    else if (newPassword && confirmPassword !== newPassword) nextErrors.confirm_password = 'Passwords do not match.'
+
+    if (Object.keys(nextErrors).length) {
+      setPasswordFieldErrors(nextErrors)
+      return
+    }
+
+    setPasswordBusy(true)
+    try {
+      await api.post('/auth/change-password/', {
+        current_password: currentPassword,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      })
+      setPasswordForm(EMPTY_PASSWORD_FORM)
+      toast.success('Password updated.')
+    } catch (err) {
+      const fieldErrors = getPasswordFieldErrors(err)
+      if (Object.keys(fieldErrors).length) setPasswordFieldErrors(fieldErrors)
+      setPasswordError(errorMessage(err, 'Unable to update your password.'))
+    } finally {
+      setPasswordBusy(false)
     }
   }
 
@@ -151,17 +215,72 @@ export default function ProfilePage() {
           </div>
         </form>
 
-        <aside className="surface h-fit p-5 sm:p-6">
-          <span className="grid size-10 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300"><UserRound size={20} /></span>
-          <h2 className="mt-4 text-base font-semibold text-heading">Account completion</h2>
-          <p className="mt-1 text-sm text-muted">Complete your personal details so your account is ready for the team.</p>
-          <div className="mt-5 flex items-center justify-between text-sm">
-            <span className="text-body">Profile details</span>
-            <span className="font-semibold tabular-nums text-heading">{completion.percent}%</span>
-          </div>
-          <ProgressBar value={completion.percent} className="mt-2" />
-          <p className="mt-2 text-xs text-muted">{completion.completed} of {completion.total} details added</p>
-        </aside>
+        <div className="space-y-5">
+          <aside className="surface h-fit p-5 sm:p-6">
+            <span className="grid size-10 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300"><UserRound size={20} /></span>
+            <h2 className="mt-4 text-base font-semibold text-heading">Account completion</h2>
+            <p className="mt-1 text-sm text-muted">Complete your personal details so your account is ready for the team.</p>
+            <div className="mt-5 flex items-center justify-between text-sm">
+              <span className="text-body">Profile details</span>
+              <span className="font-semibold tabular-nums text-heading">{completion.percent}%</span>
+            </div>
+            <ProgressBar value={completion.percent} className="mt-2" />
+            <p className="mt-2 text-xs text-muted">{completion.completed} of {completion.total} details added</p>
+          </aside>
+
+          <form onSubmit={changePassword} noValidate className="surface p-5 sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+                <KeyRound size={20} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-heading">Change password</h2>
+                <p className="mt-1 text-sm text-muted">Use your current password, then choose a new one with at least 10 characters.</p>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <ErrorAlert message={passwordError} onDismiss={() => setPasswordError('')} />
+            </div>
+
+            <div className="space-y-4">
+              <Field label="Current password" htmlFor="current-password" error={passwordFieldErrors.current_password} required>
+                <input
+                  id="current-password"
+                  type="password"
+                  className="input"
+                  value={passwordForm.current_password}
+                  onChange={setPassword('current_password')}
+                  autoComplete="current-password"
+                />
+              </Field>
+              <Field label="New password" htmlFor="new-password" error={passwordFieldErrors.new_password} hint="At least 10 characters." required>
+                <input
+                  id="new-password"
+                  type="password"
+                  className="input"
+                  value={passwordForm.new_password}
+                  onChange={setPassword('new_password')}
+                  autoComplete="new-password"
+                />
+              </Field>
+              <Field label="Confirm new password" htmlFor="confirm-new-password" error={passwordFieldErrors.confirm_password} required>
+                <input
+                  id="confirm-new-password"
+                  type="password"
+                  className="input"
+                  value={passwordForm.confirm_password}
+                  onChange={setPassword('confirm_password')}
+                  autoComplete="new-password"
+                />
+              </Field>
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <Button type="submit" loading={passwordBusy} icon={CheckCircle2}>Update password</Button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   )
