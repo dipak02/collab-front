@@ -245,7 +245,9 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
         get('/v1/availability/'),
         get('/v1/projects/'),
         get('/v1/project-dashboard/'),
-        get('/v1/tasks/', { params: { page_size: 100 } }),
+        // Keep the employee dashboard scoped to the signed-in employee even
+        // when this portal is used by a non-admin workspace role.
+        get('/v1/tasks/', { params: { mine: 'true', page_size: 100 } }),
         get('/v1/task-statuses/'),
         get('/v1/documents/'),
         get('/v1/time-entries/'),
@@ -414,7 +416,9 @@ export default function EmployeeDashboard({ user, section = 'overview' }) {
     )
   }, [data.tasks, me])
 
-  const focusTasks = useMemo(() => (myTasks.length ? myTasks : data.tasks), [myTasks, data.tasks])
+  // Never fall back to the unfiltered task payload: an empty assignment list
+  // must render no tasks, not every task returned by another portal role.
+  const focusTasks = myTasks
 
   const taskCounts = useMemo(() => {
     let completed = 0

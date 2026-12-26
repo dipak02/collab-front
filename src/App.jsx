@@ -4,6 +4,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate,
 import {
   ArrowLeft,
   ArrowRight,
+  Activity,
   BarChart3,
   BookOpen,
   Building2,
@@ -12,6 +13,7 @@ import {
   CalendarOff,
   Check,
   CheckCircle2,
+  ClipboardList,
   ChevronDown,
   ChevronRight,
   Clock3,
@@ -956,8 +958,7 @@ const NAV_GROUPS = [
     items: [
       { key: 'overview', label: 'Overview', icon: LayoutDashboard },
       { key: 'projects', label: 'Projects', icon: FolderKanban },
-      { key: 'task-reviews', label: 'Task reviews', icon: CheckCircle2 },
-      { key: 'daily-reports', label: 'Daily work reports', icon: CalendarDays },
+      { key: 'daily-reports', label: 'Employee work reports', icon: CalendarDays },
       { key: 'documents', label: 'Documents & knowledge', icon: BookOpen },
       { key: 'communication', label: 'Team communication', icon: MessageCircle },
       { key: 'analytics', label: 'Analytics & reports', icon: BarChart3 },
@@ -990,6 +991,9 @@ const SECTION_META = Object.fromEntries(
   NAV_GROUPS.flatMap((group) => group.items.map((item) => [item.key, { label: item.label, group: group.label }])),
 )
 SECTION_META.profile = { label: 'My profile', group: 'Account' }
+SECTION_META.tasks = { label: 'My Tasks', group: 'My Work' }
+SECTION_META['work-updates'] = { label: 'Work reports', group: 'My Work' }
+SECTION_META['daily-summary'] = { label: 'Work History', group: 'My Work' }
 
 const WORKFORCE_SECTIONS = new Set([
   'overview',
@@ -1010,13 +1014,18 @@ const WORKFORCE_SECTIONS = new Set([
 /* Start fetching a section's chunk as soon as the user shows intent to open it. */
 function preloadSection(section, portal = 'business') {
   if (portal === 'employee' && section === 'overview') EmployeeDashboard.preload()
-  else if (['tasks', 'daily-summary', 'task-reviews', 'daily-reports'].includes(section)) WorkReports.preload()
+  else if (['tasks', 'work-updates', 'daily-summary', 'task-reviews', 'daily-reports'].includes(section)) WorkReports.preload()
   else if (WORKFORCE_SECTIONS.has(section)) Workforce.preload()
   else SECTION_PRELOADERS[section]?.preload()
 }
 
 const EMPLOYEE_NAV_GROUPS = [
-  { label: 'My work', items: NAV_GROUPS[0].items.filter((item) => ['overview', 'projects', 'documents', 'communication'].includes(item.key)) },
+  { label: 'My Work', items: [
+    { key: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+    { key: 'tasks', label: 'My Tasks', icon: ClipboardList },
+    { key: 'work-updates', label: 'Work reports', icon: Activity },
+    ...NAV_GROUPS[0].items.filter((item) => ['projects', 'documents', 'communication'].includes(item.key)),
+  ] },
   { label: 'My time', items: NAV_GROUPS[2].items.filter((item) => ['attendance', 'leave', 'availability'].includes(item.key)) },
 ]
 
@@ -1097,7 +1106,7 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
             <div className="space-y-0.5">
               {group.items.map((item) => {
                 const Icon = item.icon
-                const active = section === item.key
+                const active = section === item.key || (portal === 'employee' && item.key === 'work-updates' && section === 'daily-summary')
                 return (
                   <Link
                     key={item.key}
@@ -1338,7 +1347,7 @@ function AppShell({ portal = 'business' }) {
   const nameRef = useRef(null)
   const basePath = portal === 'employee' ? '/employee' : '/business'
   const isEmployeePortal = portal === 'employee'
-  const employeeSections = new Set([...EMPLOYEE_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)), 'tasks', 'daily-summary', 'time', 'profile'])
+  const employeeSections = new Set([...EMPLOYEE_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)), 'daily-summary', 'time', 'profile'])
 
   const meta = SECTION_META[section] || { label: 'Not found', group: 'Workspace' }
 
@@ -1420,6 +1429,7 @@ function AppShell({ portal = 'business' }) {
       if (section === 'communication') return <Communication />
       if (section === 'projects') return <Projects />
       if (section === 'tasks' && portal === 'employee') return <WorkReports section="tasks" />
+      if (section === 'work-updates' && portal === 'employee') return <WorkReports section="work-updates" />
       if (section === 'daily-summary' && portal === 'employee') return <WorkReports section="employee-summary" />
       if (section === 'task-reviews' && portal === 'business') return <WorkReports section="task-reviews" />
       if (section === 'daily-reports' && portal === 'business') return <WorkReports section="daily-reports" />

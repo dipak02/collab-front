@@ -9,9 +9,9 @@ import NotificationBell from './NotificationBell'
 
 export const EMPLOYEE_NAV_ITEMS = [
   { key: 'overview', label: 'Dashboard' },
+  { key: 'tasks', label: 'My Tasks' },
+  { key: 'work-updates', label: 'Work reports' },
   { key: 'projects', label: 'Projects' },
-  { key: 'tasks', label: 'Tasks' },
-  { key: 'daily-summary', label: 'Daily summary' },
   { key: 'documents', label: 'Documents' },
   { key: 'communication', label: 'Communication' },
   { key: 'time', label: 'My time' },
@@ -173,7 +173,7 @@ export default function EmployeeHeader({ section = 'overview', className = '' })
         aria-label="Employee navigation"
       >
         {EMPLOYEE_NAV_ITEMS.map((item) => {
-          const active = item.key === section
+          const active = item.key === section || (item.key === 'work-updates' && section === 'daily-summary')
           return (
             <Link
               key={item.key}
