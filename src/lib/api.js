@@ -6,7 +6,14 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
-let accessToken = null
+const ACCESS_TOKEN_KEY = 'sahacollab:access-token'
+let accessToken = (() => {
+  try {
+    return sessionStorage.getItem(ACCESS_TOKEN_KEY)
+  } catch {
+    return null
+  }
+})()
 let currentOrganizationId = null
 let refreshPromise = null
 const inflightGets = new Map()
@@ -27,15 +34,23 @@ function stableKey(value) {
     .join(',')}}`
 }
 
-export function setAccessToken(token) { accessToken = token }
+export function setAccessToken(token) {
+  accessToken = token
+  try {
+    if (token) sessionStorage.setItem(ACCESS_TOKEN_KEY, token)
+    else sessionStorage.removeItem(ACCESS_TOKEN_KEY)
+  } catch {
+    // Keep the in-memory session working when browser storage is unavailable.
+  }
+}
 export function getAccessToken() { return accessToken }
 export function setCurrentOrganization(id) { currentOrganizationId = id }
 
 export function refreshAccessToken() {
   if (!refreshPromise) {
     refreshPromise = api.post('/auth/refresh/').then(({ data }) => {
-      accessToken = data.data.access
-      return accessToken
+      setAccessToken(data.data.access)
+      return data.data.access
     }).finally(() => { refreshPromise = null })
   }
   return refreshPromise
@@ -75,8 +90,10 @@ api.interceptors.response.use((response) => {
     return api(original)
   } catch (refreshError) {
     finishPwaWrite(original, false)
-    accessToken = null
-    window.dispatchEvent(new Event('auth:expired'))
+    if (refreshError.response?.status === 401) {
+      setAccessToken(null)
+      window.dispatchEvent(new Event('auth:expired'))
+    }
     throw refreshError
   }
 })

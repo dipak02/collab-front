@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import api, { refreshAccessToken, setAccessToken } from '../lib/api'
+import api, { setAccessToken } from '../lib/api'
 
 const AuthContext = createContext(null)
 const AUTH_SESSION_MARKER = 'collab-auth-session'
@@ -33,9 +33,14 @@ export function AuthProvider({ children }) {
       setLoading(false)
       return () => window.removeEventListener('auth:expired', expired)
     }
-    refreshAccessToken().then(() => api.get('/auth/me/'))
+    api.get('/auth/me/')
       .then(({ data }) => setUser(data))
-      .catch(() => { setAccessToken(null); localStorage.removeItem(AUTH_SESSION_MARKER) })
+      .catch((error) => {
+        if (error.response?.status === 401) {
+          setAccessToken(null)
+          localStorage.removeItem(AUTH_SESSION_MARKER)
+        }
+      })
       .finally(() => setLoading(false))
     return () => window.removeEventListener('auth:expired', expired)
   }, [])
