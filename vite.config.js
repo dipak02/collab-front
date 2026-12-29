@@ -5,7 +5,6 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const deploymentId = process.env.CF_PAGES_COMMIT_SHA
   || process.env.GITHUB_SHA
-  || process.env.RENDER_GIT_COMMIT
   || Date.now().toString(36)
 const appVersion = `0.0.0+${deploymentId.slice(0, 12)}`
 
