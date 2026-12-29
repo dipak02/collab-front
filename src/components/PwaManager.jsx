@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { registerSW } from 'virtual:pwa-register'
 import { Download, RefreshCw, WifiOff, X } from 'lucide-react'
+import api from '../lib/api'
 
 const APP_VERSION = __APP_VERSION__
 const UPDATE_EVENT = 'sahacollab:pwa-update-ready'
 const OFFLINE_READY_EVENT = 'sahacollab:pwa-offline-ready'
 const API_ACTIVITY_EVENT = 'sahacollab:api-write-activity'
 const DOCUMENT_ACTIVITY_EVENT = 'sahacollab:document-activity'
+const BACKEND_VERSION_KEY = 'sahacollab:pwa-backend-version'
 
 let updateServiceWorker = null
 let waitingUpdate = false
@@ -78,6 +80,8 @@ function isSaveAction(element) {
 export default function PwaManager() {
   const [online, setOnline] = useState(() => navigator.onLine)
   const [updateAvailable, setUpdateAvailable] = useState(waitingUpdate)
+  const [backendUpdateAvailable, setBackendUpdateAvailable] = useState(false)
+  const [backendVersion, setBackendVersion] = useState(null)
   const [installPrompt, setInstallPrompt] = useState(null)
   const [installed, setInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true)
   const [showInstallHelp, setShowInstallHelp] = useState(false)
@@ -101,6 +105,45 @@ export default function PwaManager() {
   const channelRef = useRef(null)
 
   const isBusy = activity.writes > 0 || activity.dirty > 0 || activity.documentBusy
+  const hasUpdate = updateAvailable || backendUpdateAvailable
+
+  useEffect(() => {
+    if (!import.meta.env.PROD) return undefined
+    let active = true
+    const checkBackendVersion = async () => {
+      if (!navigator.onLine) return
+      try {
+        const { data } = await api.get('/version/', { headers: { 'Cache-Control': 'no-cache' } })
+        const version = String(data?.version || '')
+        if (!active || !version) return
+        setBackendVersion(version)
+        let knownVersion = null
+        try {
+          knownVersion = localStorage.getItem(BACKEND_VERSION_KEY)
+          if (!knownVersion) localStorage.setItem(BACKEND_VERSION_KEY, version)
+        } catch {
+          // The current session can still detect and apply backend updates.
+        }
+        if (knownVersion && knownVersion !== version) {
+          setBackendUpdateAvailable(true)
+          setUpdateDismissed(false)
+        }
+      } catch {
+        // Keep the installed app usable when the API is offline or restarting.
+      }
+    }
+    const checkWhenVisible = () => {
+      if (document.visibilityState === 'visible') checkBackendVersion()
+    }
+    checkBackendVersion()
+    const interval = window.setInterval(checkBackendVersion, 60_000)
+    document.addEventListener('visibilitychange', checkWhenVisible)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', checkWhenVisible)
+    }
+  }, [])
 
   useEffect(() => {
     const channel = 'BroadcastChannel' in window ? new BroadcastChannel('sahacollab-pwa') : null
@@ -266,7 +309,7 @@ export default function PwaManager() {
   }, [])
 
   useEffect(() => {
-    if (!updateAvailable || isBusy || Date.now() < deferredUntil) return undefined
+    if (!applyRequested || !hasUpdate || isBusy || Date.now() < deferredUntil) return undefined
     const channel = channelRef.current
     const applyIfSafe = async () => {
       channel?.postMessage({ type: 'check-safe', id: tabIdRef.current })
@@ -274,7 +317,17 @@ export default function PwaManager() {
       const activePeers = Array.from(peersRef.current.values()).filter((peer) => Date.now() - peer.time < 8000)
       if (activePeers.some((peer) => !peer.safe)) return
       const activate = async () => {
-        if (!updateServiceWorker) return
+        if (backendVersion) {
+          try {
+            localStorage.setItem(BACKEND_VERSION_KEY, backendVersion)
+          } catch {
+            // Reload still applies the backend update when storage is unavailable.
+          }
+        }
+        if (!updateAvailable || !updateServiceWorker) {
+          window.location.reload()
+          return
+        }
         try {
           await updateServiceWorker(false)
         } catch (error) {
@@ -300,7 +353,7 @@ export default function PwaManager() {
     }
     const timer = window.setTimeout(applyIfSafe, applyRequested ? 0 : 1800)
     return () => window.clearTimeout(timer)
-  }, [applyRequested, deferredUntil, isBusy, peerRevision, updateAvailable])
+  }, [applyRequested, backendVersion, deferredUntil, hasUpdate, isBusy, peerRevision, updateAvailable])
 
   useEffect(() => {
     if (!controllerChanged || isBusy) return
@@ -381,7 +434,7 @@ export default function PwaManager() {
         </div>
       ) : null}
 
-      {updateAvailable && !updateDismissed ? (
+      {hasUpdate && !updateDismissed ? (
         <section role="status" aria-live="polite" className="fixed bottom-4 right-4 z-[115] w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-4 shadow-2xl">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
