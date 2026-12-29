@@ -113,7 +113,7 @@ export default function PwaManager() {
     const checkBackendVersion = async () => {
       if (!navigator.onLine) return
       try {
-        const { data } = await api.get('/version/', { headers: { 'Cache-Control': 'no-cache' } })
+        const { data } = await api.get('/version/')
         const version = String(data?.version || '')
         if (!active || !version) return
         setBackendVersion(version)
