@@ -58,7 +58,7 @@ function InlineChatLoader({ label = 'Loading…', className = 'py-6' }) {
   )
 }
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
+const API_BASE = import.meta.env.VITE_API_URL || 'https://sahacollab-backend.up.railway.app/api'
 const WS_BASE = API_BASE.replace(/^http/, 'ws').replace(/\/api(?:\/v\d+)?\/?$/, '')
 
 const PAGE_SIZE = 50

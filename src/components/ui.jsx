@@ -198,7 +198,7 @@ export function Avatar({ name, size = 'md', className = '', tone, src }) {
   const label = String(name || '').trim() || '?'
   const toneClass = AVATAR_TONES[tone ?? hashText(label) % AVATAR_TONES.length]
   const imageSrc = src && !/^https?:\/\//i.test(src)
-    ? new URL(src, `${(import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '')}/`).toString()
+    ? new URL(src, `${(import.meta.env.VITE_API_URL || 'https://sahacollab-backend.up.railway.app/api').replace(/\/api\/?$/, '')}/`).toString()
     : src
   return (
     <span

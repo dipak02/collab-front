@@ -76,16 +76,13 @@ const SECTIONS = [
   { group: 'OVERVIEW', key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, description: 'Platform overview' },
   { group: 'PLATFORM MANAGEMENT', key: 'organizations', label: 'Organizations', icon: Building2, description: 'Accounts and access' },
   { group: 'PLATFORM MANAGEMENT', key: 'users', label: 'User Management', icon: Users, description: 'Platform accounts' },
-  { group: 'PLATFORM MANAGEMENT', key: 'staff', label: 'Admin Staff & Roles', icon: ShieldCheck, description: 'Platform access assignments' },
   { group: 'SAAS & BILLING', key: 'plans', label: 'Subscription Plans', icon: Package, description: 'Catalog and pricing' },
   { group: 'SAAS & BILLING', key: 'subscriptions', label: 'Subscriptions', icon: CreditCard, description: 'Subscription records' },
   { group: 'SAAS & BILLING', key: 'billing', label: 'Billing & Invoices', icon: CreditCard, description: 'Invoice records' },
   { group: 'MONITORING & ANALYTICS', key: 'analytics', label: 'Platform Analytics', icon: Layers, description: 'Platform trends' },
   { group: 'MONITORING & ANALYTICS', key: 'usage', label: 'Usage & Storage', icon: Gauge, description: 'Resource oversight' },
-  { group: 'MONITORING & ANALYTICS', key: 'system-health', label: 'System Health', icon: CircleCheck, description: 'Verified service checks' },
   { group: 'CUSTOMER OPERATIONS', key: 'support', label: 'Support & Tickets', icon: Send, description: 'Support requests' },
   { group: 'CUSTOMER OPERATIONS', key: 'announcements', label: 'Announcements', icon: Sparkles, description: 'Organization communications' },
-  { group: 'CUSTOMER OPERATIONS', key: 'integrations', label: 'Integrations', icon: Zap, description: 'Configured providers' },
   { group: 'SECURITY & CONFIGURATION', key: 'security', label: 'Security Monitoring', icon: Lock, description: 'Recorded security events' },
   { group: 'SECURITY & CONFIGURATION', key: 'audit-logs', label: 'Audit Logs', icon: Layers, description: 'Platform actions' },
   { group: 'SECURITY & CONFIGURATION', key: 'settings', label: 'Platform Settings', icon: ShieldCheck, description: 'Global settings' },
@@ -134,9 +131,12 @@ function PlatformUsers({ canCreate }) {
   const [viewing, setViewing] = useState(null)
   const [creating, setCreating] = useState(false)
   const [success, setSuccess] = useState('')
+  const [trialTarget, setTrialTarget] = useState(null)
+  const [trialEnd, setTrialEnd] = useState('')
+  const [extendingTrial, setExtendingTrial] = useState(false)
   const load = () => {
     setLoading(true)
-    api.get('/v1/platform-admin/users/', { params: { q: query, status } }).then(({ data }) => {
+    api.get('/v1/platform-admin/users/', { params: { q: query, status, account_type: 'owner' } }).then(({ data }) => {
       const result = data?.results || []
       setRows(result); setCount(data?.count ?? result.length); setError('')
     }).catch(err => setError(adminError(err, 'Could not load platform accounts.'))).finally(() => setLoading(false))
@@ -159,11 +159,25 @@ function PlatformUsers({ canCreate }) {
     } catch (err) { setError(adminError(err, 'Could not create this account.')) }
     finally { setCreating(false) }
   }
+  const extendTrial = async (event) => {
+    event.preventDefault()
+    if (!trialTarget || !trialEnd) return
+    setExtendingTrial(true); setError('')
+    try {
+      await api.post(`/v1/platform-admin/subscriptions/${trialTarget.id}/extend-trial/`, {
+        trial_ends_at: new Date(trialEnd).toISOString(),
+        reason: 'Extended by platform administrator from business owner management.',
+      })
+      toast.success(`Trial extended for ${trialTarget.organizationName}.`)
+      setTrialTarget(null); setTrialEnd(''); load()
+    } catch (err) { setError(adminError(err, 'Could not extend this trial.')) }
+    finally { setExtendingTrial(false) }
+  }
   return <>
     <PageHeader
       eyebrow="Platform administration"
       title="User accounts"
-      description="Review global SahaCollab accounts. A user can belong to more than one organization."
+      description="Manage business owner accounts and their organization access."
       actions={
         canCreate ? (
           <Button icon={Plus} onClick={() => setCreateOpen(true)}>
@@ -174,7 +188,7 @@ function PlatformUsers({ canCreate }) {
     />
     {error ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
     {success ? <Alert tone="success" className="mb-4">{success}</Alert> : null}
-    <AdminPanel title="All platform users" description={`${formatNumber(count)} global accounts`} icon={Users} action={<div className="flex flex-col gap-2 sm:flex-row"><SearchInput value={query} onChange={setQuery} placeholder="Search name, email, or ID" ariaLabel="Search platform users"/><select className="select" value={status} onChange={e=>setStatus(e.target.value)} aria-label="Filter user status"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option></select></div>}>
+    <AdminPanel title="Business owner accounts" description={`${formatNumber(count)} owner accounts`} icon={Users} action={<div className="flex flex-col gap-2 sm:flex-row"><SearchInput value={query} onChange={setQuery} placeholder="Search name, email, or ID" ariaLabel="Search business owners"/><select className="select" value={status} onChange={e=>setStatus(e.target.value)} aria-label="Filter account status"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option></select></div>}>
       {loading ? (
         <ListLoading label="Loading platform users…" />
       ) : !rows.length ? (
@@ -185,8 +199,8 @@ function PlatformUsers({ canCreate }) {
             <thead>
               <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
                 <th className="px-3 py-3">User</th>
-                <th className="px-3 py-3">Account type</th>
                 <th className="px-3 py-3">Organization</th>
+                <th className="px-3 py-3">Trial</th>
                 <th className="px-3 py-3">Status</th>
                 <th className="px-3 py-3">Created</th>
                 <th className="px-3 py-3">Last login</th>
@@ -204,8 +218,10 @@ function PlatformUsers({ canCreate }) {
                     <div className="font-semibold text-heading">{platformUserName(row)}</div>
                     <div className="text-xs text-muted">{row.email}</div>
                   </td>
-                  <td className="px-3 py-3">{row.account_type || (row.is_superuser ? 'Super Admin' : 'User')}</td>
-                  <td className="px-3 py-3">{row.organizations?.join(', ') || '—'}</td>
+                  <td className="px-3 py-3">{row.owner_organizations?.map(org => org.name).join(', ') || row.organizations?.join(', ') || '—'}</td>
+                  <td className="px-3 py-3">
+                    {row.owner_organizations?.some(org => org.trial_subscription) ? row.owner_organizations.filter(org => org.trial_subscription).map(org => <div key={org.id} className="flex flex-wrap items-center gap-2"><span>{org.name}: {org.trial_subscription.trial_ends_at ? formatDateTime(org.trial_subscription.trial_ends_at) : 'No end date'}</span><Button size="sm" variant="soft" onClick={(event) => { event.stopPropagation(); setTrialTarget({ ...org.trial_subscription, organizationName: org.name }); setTrialEnd('') }}>Extend</Button></div>) : 'No active trial'}
+                  </td>
                   <td className="px-3 py-3">
                     <StatusBadge status={platformUserStatus(row)} />
                   </td>
@@ -237,6 +253,13 @@ function PlatformUsers({ canCreate }) {
         </div>
       )}
     </AdminPanel>
+    <Modal open={Boolean(trialTarget)} onClose={extendingTrial ? undefined : () => setTrialTarget(null)} title="Extend trial" description={trialTarget ? `Choose a new trial end date for ${trialTarget.organizationName}.` : ''} size="sm" footer={<><Button variant="secondary" disabled={extendingTrial} onClick={() => setTrialTarget(null)}>Cancel</Button><Button type="submit" form="extend-trial-form" loading={extendingTrial} disabled={!trialEnd}>Save extension</Button></>}>
+      <form id="extend-trial-form" onSubmit={extendTrial}>
+        <Field label="New trial end" htmlFor="trial-ends-at" required>
+          <input id="trial-ends-at" className="input w-full" type="datetime-local" required value={trialEnd} onChange={event => setTrialEnd(event.target.value)} />
+        </Field>
+      </form>
+    </Modal>
     <Modal
       open={Boolean(viewing)}
       onClose={() => setViewing(null)}
@@ -423,13 +446,6 @@ function PlatformRemoteTable({ title, description, endpoint, columns }) {
       ) : null}
     </Modal>
   </>
-}
-
-function PlatformHealthPage() {
-  const [health, setHealth] = useState(null)
-  const [error, setError] = useState('')
-  useEffect(() => { api.get('/v1/platform-admin/health/').then(({data}) => setHealth(data)).catch(err => setError(adminError(err, 'Health checks could not be loaded.'))) }, [])
-  return <><PageHeader eyebrow="Platform administration" title="System health" description="Service states come from live database, Redis, and file-storage checks. Unconfigured monitors are identified explicitly."/>{error ? <Alert tone="error">{error}</Alert> : null}<AdminPanel title="Verified infrastructure checks" description={health?.checked_at ? `Checked ${formatDateTime(health.checked_at)}` : 'Checking services…'} icon={CircleCheck}>{!health ? <ListLoading label="Checking services…" /> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Object.entries(health.checks || {}).map(([name,check]) => <div key={name} className="rounded-xl border border-border p-4"><div className="font-semibold text-heading">{humanize(name)}</div><div className="mt-2"><StatusBadge status={check.status}/></div>{check.detail ? <p className="mt-2 text-xs leading-5 text-muted">{check.detail}</p> : null}</div>)}</div>}</AdminPanel></>
 }
 
 function PlatformAnnouncementPage() {
@@ -2130,8 +2146,6 @@ export default function PlatformAdmin() {
     content = <PlatformRemoteTable title="Billing & invoices" description="Actual invoice records from the billing module. Invoice status is shown without inventing payment events." endpoint="/v1/platform-admin/invoices/" columns={[["invoice_number","Invoice"],["organization_name","Organization"],["status","Status"],["total","Total"],["issued_at","Issued"],["due_at","Due"]]} />
   } else if (section === 'audit-logs' || section === 'security') {
     content = <><PlatformRemoteTable title={section === 'security' ? 'Security monitoring' : 'Platform audit logs'} description={section === 'security' ? 'Recorded platform actions. Failed-login and suspicious-activity events are unavailable because the project has no security-event store.' : 'Sensitive platform actions recorded with actor, resource, timestamp, and safe metadata.'} endpoint="/v1/platform-admin/audit-logs/" columns={[["action","Action"],["actor","Actor"],["resource_type","Resource"],["resource_id","Resource ID"],["created_at","Timestamp"]]} />{section === 'security' ? <Alert tone="info" className="mt-4">Failed login attempts, lockouts, and API anomalies are not currently captured as queryable security events.</Alert> : null}</>
-  } else if (section === 'system-health') {
-    content = <PlatformHealthPage />
   } else if (section === 'announcements') {
     content = <PlatformAnnouncementPage />
   } else if (section === 'analytics') {
@@ -2199,10 +2213,6 @@ export default function PlatformAdmin() {
     )
   } else if (section === 'support') {
     content = <PlatformSupportPage />
-  } else if (section === 'staff') {
-    content = <PlatformUnavailablePage title="Admin staff & roles" description="Platform role assignments are stored in the existing platform RBAC models." detail="Staff role assignment management is not exposed yet. Platform APIs now require is_superuser=True, so assigned staff roles cannot grant Super Admin access." />
-  } else if (section === 'integrations') {
-    content = <PlatformUnavailablePage title="Integrations" description="Provider configuration and connection status." detail="No payment, SMS, error-monitoring, or external analytics providers are configured. Email and Redis are checked under System Health; no successful provider connection is assumed here." />
   } else if (section === 'settings') {
     content = <PlatformUnavailablePage title="Platform settings" description="Global platform configuration." detail="Global settings are environment-driven in this project. They cannot be safely changed through a persistent admin settings API yet." />
   } else if (section === 'maintenance') {

@@ -28,7 +28,7 @@ function getPasswordFieldErrors(error) {
 function avatarUrl(value) {
   if (!value) return ''
   if (/^https?:\/\//i.test(value)) return value
-  const apiRoot = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '')
+  const apiRoot = (import.meta.env.VITE_API_URL || 'https://sahacollab-backend.up.railway.app/api').replace(/\/api\/?$/, '')
   return new URL(value, `${apiRoot}/`).toString()
 }
 
