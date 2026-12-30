@@ -1825,6 +1825,7 @@ function TeamViewModal({ team, onClose, onEdit, onMembersChanged }) {
   const canManageMembers = current?.role_slug === 'owner'
   const [members, setMembers] = useState([])
   const [employees, setEmployees] = useState([])
+  const [teamTasks, setTeamTasks] = useState([])
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState([])
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
@@ -1836,11 +1837,13 @@ function TeamViewModal({ team, onClose, onEdit, onMembersChanged }) {
     Promise.allSettled([
       api.get(`/v1/teams/${team.id}/members/`),
       canManageMembers ? fetchAllEmployees() : Promise.resolve(null),
-    ]).then(([membersResult, employeesResult]) => {
+      api.get('/v1/tasks/', { params: { team: team.id, page_size: 100 } }),
+    ]).then(([membersResult, employeesResult, tasksResult]) => {
       if (!live) return
       if (membersResult.status === 'fulfilled') setMembers(getList(membersResult.value.data))
       else setError(errorMessage(membersResult.reason, 'Could not load team members.'))
       if (employeesResult.status === 'fulfilled' && employeesResult.value) setEmployees(employeesResult.value)
+      if (tasksResult?.status === 'fulfilled') setTeamTasks(getList(tasksResult.value.data))
     }).finally(() => {
       if (live) setLoading(false)
     })
@@ -1914,6 +1917,26 @@ function TeamViewModal({ team, onClose, onEdit, onMembersChanged }) {
           <ErrorAlert message={error} className="!mb-0" />
         </div>
       ) : null}
+
+      <DetailSection title={`Assigned tasks (${teamTasks.length})`}>
+        {loading ? <DetailLoader /> : teamTasks.length ? (
+          <ul className="divide-y divide-border">
+            {teamTasks.map((task) => (
+              <li key={task.id} className="flex items-start gap-3 py-3">
+                <span className="mt-1 grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><CheckCircle2 size={14} aria-hidden="true" /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium text-heading">{task.title}</div>
+                  <div className="mt-0.5 text-xs text-muted">
+                    {task.task_code ? `${task.task_code} · ` : ''}{task.status_name || 'Open'}{task.due_date ? ` · Due ${formatDate(task.due_date)}` : ''}
+                  </div>
+                  {task.assignees?.length ? <div className="mt-1 truncate text-xs text-muted">Assigned to {task.assignees.filter((person) => person.kind === 'assignee').map((person) => person.name).join(', ')}</div> : null}
+                </div>
+                <Badge tone="blue">{task.priority || 'normal'}</Badge>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-muted">No tasks are assigned to this team yet.</p>}
+      </DetailSection>
 
       <DetailSection title={`Members (${members.length})`}>
         {canManageMembers && !loading ? (

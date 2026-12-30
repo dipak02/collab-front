@@ -774,6 +774,11 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged, canCreateTasks =
   const [tasks, setTasks] = useState([])
   const [statuses, setStatuses] = useState([])
   const [employees, setEmployees] = useState([])
+  const [teams, setTeams] = useState([])
+  const [assignTeamId, setAssignTeamId] = useState('')
+  const [teamMembers, setTeamMembers] = useState([])
+  const [selectedTeamMemberIds, setSelectedTeamMemberIds] = useState([])
+  const [teamAssignmentBusy, setTeamAssignmentBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -843,18 +848,31 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged, canCreateTasks =
 
   useEffect(() => {
     let live = true
-    api
-      .get('/v1/employees/')
-      .then(({ data }) => {
-        if (live) setEmployees(getList(data))
-      })
-      .catch(() => {
-        if (live) setEmployees([])
-      })
+    Promise.allSettled([
+      api.get('/v1/employees/'),
+      api.get('/v1/teams/'),
+    ]).then(([employeeResult, teamResult]) => {
+      if (!live) return
+      if (employeeResult.status === 'fulfilled') setEmployees(getList(employeeResult.value.data))
+      if (teamResult.status === 'fulfilled') setTeams(getList(teamResult.value.data))
+    })
     return () => {
       live = false
     }
   }, [])
+
+  useEffect(() => {
+    let live = true
+    setTeamMembers([])
+    setSelectedTeamMemberIds([])
+    if (!assignTeamId) return () => { live = false }
+    api.get(`/v1/teams/${assignTeamId}/members/`).then(({ data }) => {
+      if (live) setTeamMembers(getList(data).filter((member) => member.status === 'active' && !member.left_at))
+    }).catch((err) => {
+      if (live) toast.error(errorMessage(err, 'Could not load team members.'))
+    })
+    return () => { live = false }
+  }, [assignTeamId])
 
   const filteredTasks = useMemo(
     () => tasks.filter((task) => (!priority || task.priority === priority) && matchesTask(task, query, ownerName(task.owner))),
@@ -1028,6 +1046,31 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged, canCreateTasks =
     }
   }
 
+  const assignTaskToTeam = async () => {
+    if (!selected || !assignTeamId || !selectedTeamMemberIds.length) return
+    setTeamAssignmentBusy(true)
+    try {
+      await api.post('/v1/task-team-assignments/', {
+        task: selected.id,
+        team: assignTeamId,
+        employee_ids: selectedTeamMemberIds,
+      })
+      const { data } = await api.get(`/v1/tasks/${selected.id}/`)
+      const updated = unwrap(data)
+      setSelected(updated)
+      setTasks((current) => current.map((item) => item.id === updated.id ? updated : item))
+      setAssignTeamId('')
+      setTeamMembers([])
+      setSelectedTeamMemberIds([])
+      toast.success('Task assigned to the team and selected employees.')
+      onChanged?.()
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not assign this task to the team.'))
+    } finally {
+      setTeamAssignmentBusy(false)
+    }
+  }
+
   const addComment = async (event) => {
     event.preventDefault()
     if (!selected || !comment.trim()) return
@@ -1159,6 +1202,7 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged, canCreateTasks =
   const predecessors = selected ? dependencies.filter((item) => String(item.successor) === String(selected.id)) : []
   const successors = selected ? dependencies.filter((item) => String(item.predecessor) === String(selected.id)) : []
   const assignees = selected ? (selected.assignees || []).filter((person) => person.kind === 'assignee') : []
+  const teamAssignments = selected?.team_assignments || []
   const dependencyCandidates = selected ? tasks.filter((task) => task.id !== selected.id && !successors.some((item) => String(item.successor) === String(task.id))) : []
   const viewTitle = `${view} view`
 
@@ -1512,6 +1556,49 @@ function TaskWorkspace({ projectId, view = 'Kanban', onChanged, canCreateTasks =
                 <p className="mt-1.5 text-xs text-muted">No assignees yet.</p>
               )}
             </div>
+            {canCreateTasks ? (
+              <ModalBlock icon={Users} title="Team assignment" hint="Choose a team and assign this task to selected members of that team.">
+                {teamAssignments.length ? (
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {teamAssignments.map((assignment) => (
+                      <Badge key={assignment.id} tone="indigo">{assignment.team_name}</Badge>
+                    ))}
+                  </div>
+                ) : null}
+                <Field label="Team" htmlFor="task-team-assignment">
+                  <select id="task-team-assignment" className="select" value={assignTeamId} onChange={(event) => setAssignTeamId(event.target.value)}>
+                    <option value="">Select a team…</option>
+                    {teams.filter((team) => !teamAssignments.some((assignment) => String(assignment.team_id) === String(team.id))).map((team) => (
+                      <option key={team.id} value={team.id}>{team.name}</option>
+                    ))}
+                  </select>
+                </Field>
+                {assignTeamId ? (
+                  <>
+                    <div className="mt-3 max-h-44 overflow-y-auto rounded-lg border border-border bg-surface p-2">
+                      {teamMembers.length ? teamMembers.map((member) => (
+                        <label key={member.employee} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedTeamMemberIds.includes(String(member.employee))}
+                            onChange={(event) => setSelectedTeamMemberIds((ids) => event.target.checked
+                              ? [...ids, String(member.employee)]
+                              : ids.filter((id) => id !== String(member.employee)))}
+                          />
+                          <span className="min-w-0 flex-1 truncate text-heading">{member.employee_name}</span>
+                          <span className="shrink-0 text-xs text-muted">{member.job_title || 'Employee'}</span>
+                        </label>
+                      )) : <p className="px-2 py-3 text-sm text-muted">This team has no active members to assign.</p>}
+                    </div>
+                    <div className="mt-3 flex justify-end">
+                      <Button size="sm" icon={Users} loading={teamAssignmentBusy} disabled={teamAssignmentBusy || !selectedTeamMemberIds.length} onClick={assignTaskToTeam}>
+                        Assign team and employees
+                      </Button>
+                    </div>
+                  </>
+                ) : null}
+              </ModalBlock>
+            ) : null}
             <Field label="Start date" htmlFor="drawer-task-start">
               <input
                 id="drawer-task-start"
