@@ -206,6 +206,18 @@ function matchesQuery(row, query) {
   return JSON.stringify(row).toLowerCase().includes(needle)
 }
 
+async function fetchAllEmployees() {
+  const employees = []
+  let page = 1
+  while (true) {
+    const { data } = await api.get('/v1/employees/', { params: { page } })
+    const payload = data?.data ?? data
+    employees.push(...getList(data))
+    if (!payload?.next) return employees
+    page += 1
+  }
+}
+
 function personLabel(value, fallback = 'Employee') {
   if (!value) return fallback
   if (typeof value === 'object') return displayName(value, fallback)
@@ -449,10 +461,10 @@ function EmployeeFormModal({ onClose, onCreated, initialAccountType = 'employee'
 
   useEffect(() => {
     let live = true
-    Promise.allSettled([api.get('/v1/departments/'), api.get('/v1/employees/')]).then(([deptResult, empResult]) => {
+    Promise.allSettled([api.get('/v1/departments/'), fetchAllEmployees()]).then(([deptResult, empResult]) => {
       if (!live) return
       if (deptResult.status === 'fulfilled') setDepartments(getList(deptResult.value.data))
-      if (empResult.status === 'fulfilled') setEmployees(getList(empResult.value.data))
+      if (empResult.status === 'fulfilled') setEmployees(empResult.value)
     })
     return () => {
       live = false
@@ -1311,10 +1323,10 @@ function DepartmentFormModal({ onClose, onCreated, department = null }) {
 
   useEffect(() => {
     let live = true
-    Promise.allSettled([api.get('/v1/departments/'), api.get('/v1/employees/')]).then(([deptResult, empResult]) => {
+    Promise.allSettled([api.get('/v1/departments/'), fetchAllEmployees()]).then(([deptResult, empResult]) => {
       if (!live) return
       if (deptResult.status === 'fulfilled') setDepartments(getList(deptResult.value.data))
-      if (empResult.status === 'fulfilled') setEmployees(getList(empResult.value.data))
+      if (empResult.status === 'fulfilled') setEmployees(empResult.value)
     })
     return () => {
       live = false
@@ -1673,13 +1685,17 @@ function TeamFormModal({ onClose, onCreated, team = null }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [codeEdited, setCodeEdited] = useState(false)
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState([])
+  const [memberSearch, setMemberSearch] = useState('')
+  const selectableEmployees = employees.filter((employee) => employee.membership_status === 'active'
+    && ['active', 'on_probation'].includes(employee.employment_status))
 
   useEffect(() => {
     let live = true
-    Promise.allSettled([api.get('/v1/departments/'), api.get('/v1/employees/')]).then(([deptResult, empResult]) => {
+    Promise.allSettled([api.get('/v1/departments/'), fetchAllEmployees()]).then(([deptResult, empResult]) => {
       if (!live) return
       if (deptResult.status === 'fulfilled') setDepartments(getList(deptResult.value.data))
-      if (empResult.status === 'fulfilled') setEmployees(getList(empResult.value.data))
+      if (empResult.status === 'fulfilled') setEmployees(empResult.value)
     })
     return () => {
       live = false
@@ -1705,6 +1721,7 @@ function TeamFormModal({ onClose, onCreated, team = null }) {
     setBusy(true)
     try {
       const payload = compact({ ...form, name: form.name.trim(), code: form.code.trim().toUpperCase(), description: form.description.trim() })
+      if (!team) payload.employee_ids = selectedEmployeeIds
       if (team) await api.patch(`/v1/teams/${team.id}/`, payload)
       else await api.post('/v1/teams/', payload)
       toast.success(team ? 'Team updated.' : 'Team created.')
@@ -1753,7 +1770,7 @@ function TeamFormModal({ onClose, onCreated, team = null }) {
           <Field label="Team leader" htmlFor="team-leader">
             <select id="team-leader" className="select" value={form.team_leader} onChange={set('team_leader')}>
               <option value="">Not assigned</option>
-              {employees.map((item) => (
+              {selectableEmployees.map((item) => (
                 <option key={item.id} value={item.id}>
                   {displayName(item)} — {item.job_title || 'Employee'}
                 </option>
@@ -1763,13 +1780,36 @@ function TeamFormModal({ onClose, onCreated, team = null }) {
           <Field label="Assistant leader" htmlFor="team-assistant">
             <select id="team-assistant" className="select" value={form.assistant_leader} onChange={set('assistant_leader')}>
               <option value="">Not assigned</option>
-              {employees.map((item) => (
+              {selectableEmployees.map((item) => (
                 <option key={item.id} value={item.id}>
                   {displayName(item)} — {item.job_title || 'Employee'}
                 </option>
               ))}
             </select>
           </Field>
+          {!team ? (
+            <Field label="Other team members" hint={`${selectedEmployeeIds.length} selected. Leaders are added automatically.`} className="sm:col-span-2">
+              <input className="input mb-2" value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} placeholder="Search employees to add" aria-label="Search employees to add to team" />
+              <div className="max-h-48 overflow-y-auto rounded-lg border border-border bg-surface p-2">
+                {selectableEmployees.filter((item) => String(item.id) !== String(form.team_leader) && String(item.id) !== String(form.assistant_leader) && matchesQuery(item, memberSearch)).length ? selectableEmployees
+                  .filter((item) => String(item.id) !== String(form.team_leader) && String(item.id) !== String(form.assistant_leader) && matchesQuery(item, memberSearch))
+                  .map((item) => (
+                    <label key={item.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedEmployeeIds.includes(String(item.id))}
+                        onChange={(event) => setSelectedEmployeeIds((ids) => event.target.checked
+                          ? [...ids, String(item.id)]
+                          : ids.filter((id) => id !== String(item.id)))}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-heading">{displayName(item)}</span>
+                      <span className="shrink-0 text-xs text-muted">{item.job_title || 'Employee'}</span>
+                    </label>
+                  ))
+                  : <p className="px-2 py-3 text-sm text-muted">{selectableEmployees.length ? 'No employees match this search.' : 'No active employees available.'}</p>}
+              </div>
+            </Field>
+          ) : null}
           <Field label="Description" htmlFor="team-desc" className="sm:col-span-2">
             <textarea id="team-desc" className="textarea" rows={3} placeholder="What does this team own?" value={form.description} onChange={set('description')} />
           </Field>
@@ -1795,12 +1835,12 @@ function TeamViewModal({ team, onClose, onEdit, onMembersChanged }) {
     let live = true
     Promise.allSettled([
       api.get(`/v1/teams/${team.id}/members/`),
-      canManageMembers ? api.get('/v1/employees/') : Promise.resolve(null),
+      canManageMembers ? fetchAllEmployees() : Promise.resolve(null),
     ]).then(([membersResult, employeesResult]) => {
       if (!live) return
       if (membersResult.status === 'fulfilled') setMembers(getList(membersResult.value.data))
       else setError(errorMessage(membersResult.reason, 'Could not load team members.'))
-      if (employeesResult.status === 'fulfilled' && employeesResult.value) setEmployees(getList(employeesResult.value.data))
+      if (employeesResult.status === 'fulfilled' && employeesResult.value) setEmployees(employeesResult.value)
     }).finally(() => {
       if (live) setLoading(false)
     })
@@ -1810,7 +1850,9 @@ function TeamViewModal({ team, onClose, onEdit, onMembersChanged }) {
   }, [team.id, canManageMembers])
 
   const currentMemberIds = new Set(members.map((member) => String(member.employee)))
-  const availableEmployees = employees.filter((employee) => !currentMemberIds.has(String(employee.id)))
+  const availableEmployees = employees.filter((employee) => employee.membership_status === 'active'
+    && ['active', 'on_probation'].includes(employee.employment_status)
+    && !currentMemberIds.has(String(employee.id)))
   const visibleEmployees = availableEmployees.filter((employee) => matchesQuery(employee, memberSearch))
 
   const addSelectedMembers = async () => {
