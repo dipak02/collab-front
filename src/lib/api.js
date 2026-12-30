@@ -1,24 +1,50 @@
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'https://sahacollab-backend.up.railway.app/api',
+  baseURL: import.meta.env?.VITE_API_URL || 'https://sahacollab-backend.up.railway.app/api',
   withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 })
 
 const ACCESS_TOKEN_KEY = 'sahacollab:access-token'
+const REFRESH_TOKEN_KEY = 'sahacollab:refresh-token'
 const AUTH_SESSION_MARKER = 'collab-auth-session'
-const AUTH_SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000
-let accessToken = (() => {
+const AUTH_EXPIRED_NOTICE = 'sahacollab:session-expired-notice'
+
+function readStoredToken(key) {
   try {
-    return sessionStorage.getItem(ACCESS_TOKEN_KEY)
+    return localStorage.getItem(key) || sessionStorage.getItem(key) || null
   } catch {
     return null
   }
-})()
+}
+
+function writeStoredToken(key, token) {
+  try {
+    if (token) {
+      localStorage.setItem(key, token)
+    } else {
+      localStorage.removeItem(key)
+    }
+    sessionStorage.removeItem(key)
+  } catch {
+    // Keep the in-memory session working when browser storage is unavailable.
+  }
+}
+
+let accessToken = readStoredToken(ACCESS_TOKEN_KEY)
 let currentOrganizationId = null
 let refreshPromise = null
 const inflightGets = new Map()
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === ACCESS_TOKEN_KEY) {
+      accessToken = event.newValue || null
+    }
+  })
+}
+
 function stableKey(value) {
   if (value == null || typeof value !== 'object') return String(value)
   if (Array.isArray(value)) return `[${value.map(stableKey).join(',')}]`
@@ -28,73 +54,166 @@ function stableKey(value) {
     .join(',')}}`
 }
 
-export function setAccessToken(token) {
-  accessToken = token
+export function parseJwtPayload(token) {
+  if (!token || typeof token !== 'string') return null
   try {
-    if (token) sessionStorage.setItem(ACCESS_TOKEN_KEY, token)
-    else sessionStorage.removeItem(ACCESS_TOKEN_KEY)
+    const parts = token.split('.')
+    if (parts.length !== 3) return null
+    const encoded = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    return JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')))
   } catch {
-    // Keep the in-memory session working when browser storage is unavailable.
+    return null
   }
 }
-export function getAccessToken() { return accessToken }
-export function setCurrentOrganization(id) { currentOrganizationId = id }
+
+export function isTokenExpiringSoon(token, bufferSeconds = 30) {
+  const payload = parseJwtPayload(token)
+  if (!payload || typeof payload.exp !== 'number') return true
+  return payload.exp * 1000 <= Date.now() + bufferSeconds * 1000
+}
+
+export function setAccessToken(token) {
+  accessToken = token || null
+  writeStoredToken(ACCESS_TOKEN_KEY, accessToken)
+}
+
+export function getRefreshToken() {
+  return readStoredToken(REFRESH_TOKEN_KEY)
+}
+
+export function setRefreshToken(token) {
+  writeStoredToken(REFRESH_TOKEN_KEY, token || null)
+}
+
+export function getAccessToken() {
+  if (!accessToken) {
+    accessToken = readStoredToken(ACCESS_TOKEN_KEY)
+  }
+  return accessToken
+}
+
+export function setCurrentOrganization(id) {
+  currentOrganizationId = id
+}
+
+function hasActiveSessionHint() {
+  if (getRefreshToken()) return true
+  try {
+    const expiresAt = Number(localStorage.getItem(AUTH_SESSION_MARKER))
+    return Boolean(expiresAt && expiresAt > Date.now())
+  } catch {
+    return false
+  }
+}
+
+function handleTerminalAuthFailure() {
+  setAccessToken(null)
+  setRefreshToken(null)
+  try {
+    localStorage.removeItem(AUTH_SESSION_MARKER)
+    sessionStorage.setItem(AUTH_EXPIRED_NOTICE, '1')
+  } catch {
+    /* navigation still proceeds */
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('auth:expired'))
+  }
+}
 
 export function refreshAccessToken() {
   if (!refreshPromise) {
-    // The expired access token must not accompany the refresh request. DRF
-    // authenticates bearer headers before evaluating AllowAny permissions.
-    refreshPromise = api.post('/auth/refresh/', {}, { skipAuth: true }).then(({ data }) => {
-      setAccessToken(data.data.access)
-      // Keep the client session marker aligned with the server's rolling
-      // seven-day refresh cookie while the user remains active.
-      try {
-        const expiresAt = Number(localStorage.getItem(AUTH_SESSION_MARKER))
-        if (expiresAt > Date.now()) {
-          localStorage.setItem(AUTH_SESSION_MARKER, String(Date.now() + AUTH_SESSION_DURATION_MS))
+    // If another tab just rotated and stored a fresh access token, reuse it.
+    const latestStoredAccess = readStoredToken(ACCESS_TOKEN_KEY)
+    if (latestStoredAccess && !isTokenExpiringSoon(latestStoredAccess, 30)) {
+      accessToken = latestStoredAccess
+      return Promise.resolve(latestStoredAccess)
+    }
+
+    const refresh = getRefreshToken()
+    // Never attach an expired access token to the refresh request; DRF runs
+    // authentication classes before evaluating AllowAny permissions.
+    refreshPromise = api
+      .post('/auth/refresh/', refresh ? { refresh } : {}, { skipAuth: true })
+      .then(({ data }) => {
+        const nextAccess = data?.data?.access
+        const nextRefresh = data?.data?.refresh
+        if (!nextAccess) {
+          throw new Error('Refresh response did not include an access token.')
         }
-      } catch {
-        // The HttpOnly refresh cookie still governs the session if storage is unavailable.
-      }
-      return data.data.access
-    }).finally(() => { refreshPromise = null })
+        setAccessToken(nextAccess)
+        if (nextRefresh) setRefreshToken(nextRefresh)
+        return nextAccess
+      })
+      .catch((err) => {
+        if (err.response?.status === 401 || err.response?.status === 403) {
+          handleTerminalAuthFailure()
+        }
+        throw err
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
   }
   return refreshPromise
 }
 
-api.interceptors.request.use((config) => {
+export async function ensureValidAccessToken() {
+  const current = getAccessToken()
+  if (current && !isTokenExpiringSoon(current, 30)) {
+    return current
+  }
+  if (!hasActiveSessionHint()) {
+    return null
+  }
+  try {
+    return await refreshAccessToken()
+  } catch {
+    return null
+  }
+}
+
+api.interceptors.request.use(async (config) => {
   if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
-    // Let the browser set multipart/form-data with its boundary. A fixed JSON
-    // default (or a manually set multipart header without a boundary) makes
-    // Django reject otherwise valid attachment uploads with HTTP 415.
+    // Let the browser set multipart/form-data with its boundary.
     if (typeof config.headers?.delete === 'function') config.headers.delete('Content-Type')
     else if (config.headers) delete config.headers['Content-Type']
   }
-  if (accessToken && !config.skipAuth) config.headers.Authorization = `Bearer ${accessToken}`
-  if (currentOrganizationId) config.headers['X-Organization-ID'] = currentOrganizationId
+
+  if (!config.skipAuth) {
+    let token = getAccessToken()
+    if ((!token || isTokenExpiringSoon(token, 30)) && hasActiveSessionHint()) {
+      token = await refreshAccessToken()
+    }
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+  }
+
+  if (currentOrganizationId) {
+    config.headers['X-Organization-ID'] = currentOrganizationId
+  }
   return config
 })
 
-api.interceptors.response.use((response) => {
-  return response
-}, async (error) => {
-  const original = error.config
-  if (error.response?.status !== 401 || original?._retried || original?.url?.includes('/auth/refresh/')) {
-    throw error
-  }
-  original._retried = true
-  try {
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const original = error.config
+    if (
+      error.response?.status !== 401 ||
+      original?._retried ||
+      original?.skipAuth ||
+      original?.url?.includes('/auth/refresh/') ||
+      original?.url?.includes('/auth/login/')
+    ) {
+      throw error
+    }
+    original._retried = true
     const token = await refreshAccessToken()
     original.headers.Authorization = `Bearer ${token}`
     return api(original)
-  } catch (refreshError) {
-    if (refreshError.response?.status === 401) {
-      setAccessToken(null)
-      window.dispatchEvent(new Event('auth:expired'))
-    }
-    throw refreshError
-  }
-})
+  },
+)
 
 /* Collapse duplicate concurrent GETs (StrictMode double effects, repeated focus
    refreshes) into a single network request. The entry clears as soon as it settles. */

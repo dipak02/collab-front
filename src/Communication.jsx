@@ -35,7 +35,7 @@ import {
   X,
 } from 'lucide-react'
 import axios from 'axios'
-import api, { getAccessToken } from './lib/api'
+import api, { ensureValidAccessToken, getAccessToken } from './lib/api'
 import { useAuth } from './context/AuthContext'
 import { useOrganization } from './context/OrganizationContext'
 import { cls, displayName, errorMessage, formatRelative, getList, initials, unwrap } from './lib/format'
@@ -1533,10 +1533,10 @@ export default function Communication() {
       attempt += 1
       reconnectTimer = window.setTimeout(connect, delay)
     }
-    const connect = () => {
+    const connect = async () => {
       if (disposed) return
-      const token = getAccessToken()
-      if (!token) return
+      const token = (await ensureValidAccessToken()) || getAccessToken()
+      if (!token || disposed) return
       const route = dest.kind === 'channel' ? 'channels' : 'conversations'
       try {
         socket = new WebSocket(`${WS_BASE}/ws/v1/workspaces/${workspaceId}/${route}/${dest.id}/`)

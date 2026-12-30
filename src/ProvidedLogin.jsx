@@ -1022,6 +1022,17 @@ export default function ProvidedLogin({ register = false, reset = false }) {
     setTimeout(() => setToast(null), 3000);
   };
 
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('sahacollab:session-expired-notice') === '1') {
+        sessionStorage.removeItem('sahacollab:session-expired-notice');
+        showToast('Your session has expired. Please log in again.');
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+  }, []);
+
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
     if (!email.trim()) return showToast('Enter your email address.');

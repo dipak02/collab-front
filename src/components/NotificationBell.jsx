@@ -4,6 +4,7 @@ import { Bell, Inbox, MessageCircle, RefreshCw } from 'lucide-react'
 import api from '../lib/api'
 import { cls, errorMessage, formatRelative, getList, humanize } from '../lib/format'
 import { useOrganization } from '../context/OrganizationContext'
+import { useAuth } from '../context/AuthContext'
 import { Spinner, toast } from './ui'
 
 const POLL_INTERVAL = 15000
@@ -14,8 +15,9 @@ function notificationTitle(item) {
 
 export default function NotificationBell({ portal = 'business', buttonClassName = '' }) {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const { current } = useOrganization()
-  const orgId = current?.id || null
+  const orgId = user && current?.id ? current.id : null
   const [open, setOpen] = useState(false)
   const [unread, setUnread] = useState(0)
   const [items, setItems] = useState([])

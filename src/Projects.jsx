@@ -86,6 +86,18 @@ function projectTeamId(project) {
   return link?.team_id ?? link?.team?.id ?? ''
 }
 
+async function fetchAllTeams() {
+  const teams = []
+  let page = 1
+  while (true) {
+    const { data } = await api.get('/v1/teams/', { params: { page } })
+    const payload = data?.data ?? data
+    teams.push(...getList(data))
+    if (!payload?.next) return teams
+    page += 1
+  }
+}
+
 function TabPanelLoading({ label = 'Loading project section…' }) {
   return (
     <div className="surface flex items-center gap-3 p-6 text-sm text-muted" role="status" aria-live="polite">
@@ -166,7 +178,7 @@ function nextMilestoneCode(items) {
 
 function ProjectCard({ project, onOpen }) {
   const overdue = isOverdue(project)
-  const memberCount = project.members?.length || 0
+  const memberCount = project.assigned_employee_count ?? project.members?.length ?? 0
   return (
     <button
       type="button"
@@ -1846,10 +1858,10 @@ export default function Projects() {
   useEffect(() => {
     if (!selectedId) return undefined
     let live = true
-    Promise.allSettled([api.get('/v1/employees/'), api.get('/v1/teams/')]).then(([employeeResult, teamResult]) => {
+    Promise.allSettled([api.get('/v1/employees/'), fetchAllTeams()]).then(([employeeResult, teamResult]) => {
       if (!live) return
       setEmployees(employeeResult.status === 'fulfilled' ? getList(employeeResult.value.data) : [])
-      setTeams(teamResult.status === 'fulfilled' ? getList(teamResult.value.data) : [])
+      setTeams(teamResult.status === 'fulfilled' ? teamResult.value : [])
     })
     return () => {
       live = false
@@ -1878,7 +1890,7 @@ export default function Projects() {
     setForm(initialForm)
     setCreateError('')
     setShowCreate(true)
-    api.get('/v1/teams/').then(({ data }) => setTeams(getList(data))).catch(() => setTeams([]))
+    fetchAllTeams().then(setTeams).catch(() => setTeams([]))
   }
 
   const openEditProject = (project) => {
@@ -1897,7 +1909,7 @@ export default function Projects() {
     })
     setCreateError('')
     setShowCreate(true)
-    api.get('/v1/teams/').then(({ data }) => setTeams(getList(data))).catch(() => setTeams([]))
+    fetchAllTeams().then(setTeams).catch(() => setTeams([]))
   }
 
   const createProject = async (event) => {
@@ -1965,13 +1977,13 @@ export default function Projects() {
   }
 
   const changeProjectTeam = async (teamId) => {
-    if (!project || !teamId || String(teamId) === String(projectTeamId(project)) || teamBusy) return
+    if (!project || String(teamId || '') === String(projectTeamId(project) || '') || teamBusy) return
     setTeamBusy(true)
     try {
-      const { data } = await api.patch(`/v1/projects/${project.id}/`, { assigned_team: teamId })
+      const { data } = await api.patch(`/v1/projects/${project.id}/`, { assigned_team: teamId || null })
       const updated = unwrap(data)
       const updatedProject = updated?.project || updated || {}
-      const nextProject = { ...project, ...updatedProject, assigned_team: updatedProject.assigned_team ?? teamId }
+      const nextProject = { ...project, ...updatedProject, assigned_team: teamId || null }
       setDetail((current) => (current ? { ...current, project: { ...current.project, ...nextProject } } : current))
       setProjects((current) => current.map((item) => (String(item.id) === String(project.id) ? { ...item, ...nextProject } : item)))
       toast.success('Project team updated.')

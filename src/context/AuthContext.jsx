@@ -1,18 +1,42 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import api, { setAccessToken } from '../lib/api'
+import api, {
+  ensureValidAccessToken,
+  getRefreshToken,
+  parseJwtPayload,
+  setAccessToken,
+  setRefreshToken,
+} from '../lib/api'
 
 const AuthContext = createContext(null)
 const AUTH_SESSION_MARKER = 'collab-auth-session'
+const AUTH_EXPIRED_NOTICE = 'sahacollab:session-expired-notice'
 const AUTH_SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000
 
 function clearAuthSession() {
   setAccessToken(null)
-  localStorage.removeItem(AUTH_SESSION_MARKER)
+  setRefreshToken(null)
+  try {
+    localStorage.removeItem(AUTH_SESSION_MARKER)
+  } catch {
+    /* ignore storage errors */
+  }
 }
 
 function hasValidAuthSession() {
-  const expiresAt = Number(localStorage.getItem(AUTH_SESSION_MARKER))
+  let expiresAt = 0
+  try {
+    expiresAt = Number(localStorage.getItem(AUTH_SESSION_MARKER))
+  } catch {
+    expiresAt = 0
+  }
   if (!expiresAt || expiresAt <= Date.now()) {
+    if (expiresAt && expiresAt <= Date.now()) {
+      try {
+        sessionStorage.setItem(AUTH_EXPIRED_NOTICE, '1')
+      } catch {
+        /* the login page still loads */
+      }
+    }
     clearAuthSession()
     return false
   }
@@ -20,47 +44,75 @@ function hasValidAuthSession() {
 }
 
 function isPasswordChangeOnlyToken(token) {
-  try {
-    const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')))
-    return payload.password_change_only === true
-  } catch {
-    return false
-  }
+  const payload = parseJwtPayload(token)
+  return payload?.password_change_only === true
 }
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
+
   const logout = useCallback(async () => {
-    try { await api.post('/auth/logout/') } catch { /* local state still needs to clear */ }
+    const refresh = getRefreshToken()
     clearAuthSession()
     setUser(null)
+    try {
+      await api.post('/auth/logout/', refresh ? { refresh } : {}, { skipAuth: true })
+    } catch {
+      /* local state is already cleared */
+    }
   }, [])
 
   useEffect(() => {
-    const expired = () => { clearAuthSession(); setUser(null) }
-    window.addEventListener('auth:expired', expired)
-    // The refresh cookie is HttpOnly, so the browser cannot inspect it directly.
-    // This marker avoids an anonymous refresh request on every logged-out page load
-    // and expires alongside the server's seven-day refresh cookie.
-    if (!hasValidAuthSession()) {
-      setLoading(false)
-      return () => window.removeEventListener('auth:expired', expired)
+    let active = true
+    const expired = () => {
+      clearAuthSession()
+      setUser(null)
     }
-    api.get('/auth/me/')
-      .then(({ data }) => setUser(data))
-      .catch((error) => {
-        if (error.response?.status === 401) {
+    const onStorage = (event) => {
+      if (event.key === AUTH_SESSION_MARKER && !event.newValue) {
+        setAccessToken(null)
+        setRefreshToken(null)
+        setUser(null)
+      }
+    }
+    window.addEventListener('auth:expired', expired)
+    window.addEventListener('storage', onStorage)
+
+    const restore = async () => {
+      if (!hasValidAuthSession()) {
+        if (active) setLoading(false)
+        return
+      }
+      try {
+        const token = await ensureValidAccessToken()
+        if (!token) {
           clearAuthSession()
+          if (active) setUser(null)
+          return
         }
-      })
-      .finally(() => setLoading(false))
-    return () => window.removeEventListener('auth:expired', expired)
+        const { data } = await api.get('/auth/me/')
+        if (active) setUser(data)
+      } catch (error) {
+        if (error.response?.status === 401 || error.response?.status === 403) {
+          clearAuthSession()
+          if (active) setUser(null)
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    restore()
+    return () => {
+      active = false
+      window.removeEventListener('auth:expired', expired)
+      window.removeEventListener('storage', onStorage)
+    }
   }, [])
 
   const login = async (credentials) => {
-    const { data: response } = await api.post('/auth/login/', credentials)
+    const { data: response } = await api.post('/auth/login/', credentials, { skipAuth: true })
     let payload = response
     for (let depth = 0; depth < 4 && payload && typeof payload === 'object' && !payload.access; depth += 1) {
       payload = payload.data
@@ -68,15 +120,27 @@ export function AuthProvider({ children }) {
     if (!payload?.access) throw new Error('The sign-in response did not include an access token.')
     setAccessToken(payload.access)
     if (payload.password_change_required || isPasswordChangeOnlyToken(payload.access)) {
-      localStorage.removeItem(AUTH_SESSION_MARKER)
+      setRefreshToken(null)
+      try {
+        localStorage.removeItem(AUTH_SESSION_MARKER)
+      } catch {
+        /* ignore */
+      }
       setUser(null)
       return { password_change_required: true }
     }
-    localStorage.setItem(AUTH_SESSION_MARKER, String(Date.now() + AUTH_SESSION_DURATION_MS))
+    setRefreshToken(payload.refresh || null)
+    try {
+      sessionStorage.removeItem(AUTH_EXPIRED_NOTICE)
+      localStorage.setItem(AUTH_SESSION_MARKER, String(Date.now() + AUTH_SESSION_DURATION_MS))
+    } catch {
+      /* optional notice only */
+    }
     const profile = await api.get('/auth/me/')
     setUser(profile.data)
     return profile.data
   }
+
   const register = (values) => api.post('/auth/register/', values)
   const value = useMemo(() => ({ user, loading, login, register, logout, setUser }), [user, loading, logout])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
