@@ -122,6 +122,11 @@ export default function NotificationBell({ portal = 'business', buttonClassName 
   const openNotification = (item) => {
     markRead(item)
     setOpen(false)
+    const link = typeof item?.link === 'string' ? item.link : ''
+    if (link.startsWith('/') && !link.startsWith('//')) {
+      navigate(link)
+      return
+    }
     const isMessage = item?.resource_type === 'message' || String(item?.event_type || '').startsWith('message.')
     if (isMessage && portal === 'business') {
       navigate('/business/communication')
@@ -207,7 +212,7 @@ export default function NotificationBell({ portal = 'business', buttonClassName 
                   <Inbox size={19} aria-hidden="true" />
                 </span>
                 <p className="mt-3 text-sm font-medium text-heading">No notifications yet</p>
-                <p className="mt-1 text-xs text-muted">Message updates will show up here.</p>
+                <p className="mt-1 text-xs text-muted">Shift, attendance, leave, and availability updates will show up here.</p>
               </div>
             ) : (
               <ul className="divide-y divide-border">

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import * as XLSX from 'xlsx'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowRight,
@@ -744,7 +743,64 @@ function EmployeeEditModal({ employee, onClose, onSaved }) {
   )
 }
 
+function ResendTemporaryPasswordButton({ userId, onSent }) {
+  const [busy, setBusy] = useState(false)
+  const resend = async (event) => {
+    event?.stopPropagation?.()
+    setBusy(true)
+    try {
+      const { data } = await api.post(`/v1/users/${userId}/resend-temporary-password/`)
+      toast.success(data?.message || 'A new temporary password was emailed.')
+      onSent?.()
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not resend the temporary password.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <Button size="sm" variant="secondary" icon={RefreshCw} disabled={busy} onClick={resend}>{busy ? 'Sending…' : 'Resend password'}</Button>
+}
+
+function OrganizationAccountAccessButton({ userId, membershipStatus, onSaved }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const suspended = membershipStatus === 'suspended'
+  const nextStatus = suspended ? 'active' : 'suspended'
+  const updateStatus = async () => {
+    setBusy(true)
+    try {
+      await api.post(`/v1/users/${userId}/account-status/`, { status: nextStatus })
+      toast.success(suspended ? 'Account access reactivated.' : 'Account access suspended.')
+      setOpen(false)
+      onSaved?.()
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not update account access.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <>
+    <Button size="sm" variant={suspended ? 'secondary' : 'danger'} onClick={(event) => { event.stopPropagation(); setOpen(true) }}>
+      {suspended ? 'Reactivate' : 'Suspend'}
+    </Button>
+    <ConfirmDialog
+      open={open}
+      onClose={() => setOpen(false)}
+      onConfirm={updateStatus}
+      title={suspended ? 'Reactivate account access?' : 'Suspend account access?'}
+      description={suspended
+        ? 'This user will regain access to this organization and its workspaces.'
+        : 'This user will lose access to this organization and its workspaces. Their access to other organizations will not change.'}
+      confirmLabel={suspended ? 'Reactivate access' : 'Suspend access'}
+      tone={suspended ? 'primary' : 'danger'}
+      busy={busy}
+    />
+  </>
+}
+
 function EmployeesPage() {
+  const { current } = useOrganization()
+  const isOwner = current?.role_slug === 'owner'
   const { rows, loading, error, load } = useCollection('/v1/employees/')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
@@ -785,7 +841,7 @@ function EmployeesPage() {
     { key: 'employee_id', label: 'ID', render: (row) => <span className="font-mono text-xs text-muted">{row.employee_id || '—'}</span> },
     { key: 'job_title', label: 'Job title', render: (row) => <span className="text-heading">{row.job_title || '—'}</span> },
     { key: 'department_name', label: 'Department', render: (row) => row.department_name || <span className="text-muted">Unassigned</span> },
-    { key: 'employment_status', label: 'Status', render: (row) => <StatusBadge status={row.employment_status} /> },
+    { key: 'employment_status', label: 'Status', render: (row) => <StatusBadge status={row.membership_status === 'suspended' ? 'suspended' : row.employment_status} /> },
     {
       key: 'actions',
       label: 'Actions',
@@ -793,6 +849,8 @@ function EmployeesPage() {
       cellClassName: 'text-right',
       render: (row) => (
         <div className="flex justify-end gap-2">
+          {isOwner && ['active', 'suspended'].includes(row.membership_status) ? <OrganizationAccountAccessButton userId={row.user_id} membershipStatus={row.membership_status} onSaved={() => load({ silent: true })} /> : null}
+          {isOwner && row.temporary_password_pending ? <ResendTemporaryPasswordButton userId={row.user_id} onSent={() => load({ silent: true })} /> : null}
           <Button size="sm" variant="secondary" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button>
           <Button size="sm" variant="soft" icon={Eye} onClick={(event) => { event.stopPropagation(); setSelected(row) }}>View</Button>
         </div>
@@ -811,7 +869,7 @@ function EmployeesPage() {
             <div className="truncate text-xs text-muted">{row.job_title || 'Employee'}</div>
           </div>
         </div>
-        <StatusBadge status={row.employment_status} />
+        <StatusBadge status={row.membership_status === 'suspended' ? 'suspended' : row.employment_status} />
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
         <div>
@@ -824,6 +882,8 @@ function EmployeesPage() {
         </div>
       </dl>
       <div className="mt-4 flex justify-end border-t border-border pt-3">
+        {isOwner && row.temporary_password_pending ? <ResendTemporaryPasswordButton userId={row.user_id} onSent={() => load({ silent: true })} /> : null}
+        {isOwner && ['active', 'suspended'].includes(row.membership_status) ? <OrganizationAccountAccessButton userId={row.user_id} membershipStatus={row.membership_status} onSaved={() => load({ silent: true })} /> : null}
         <Button size="sm" variant="soft" icon={Eye} onClick={() => setSelected(row)}>
           View details
         </Button>
@@ -1055,6 +1115,8 @@ function ClientEditModal({ client, onClose, onSaved }) {
 }
 
 function ClientsPage() {
+  const { current } = useOrganization()
+  const isOwner = current?.role_slug === 'owner'
   const { rows, loading, error, load } = useCollection('/v1/clients/')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
@@ -1114,6 +1176,8 @@ function ClientsPage() {
       cellClassName: 'text-right',
       render: (row) => (
         <div className="flex justify-end gap-2">
+          {isOwner && ['active', 'suspended'].includes(row.status) ? <OrganizationAccountAccessButton userId={row.user_id} membershipStatus={row.status} onSaved={() => load({ silent: true })} /> : null}
+          {isOwner && row.temporary_password_pending ? <ResendTemporaryPasswordButton userId={row.user_id} onSent={() => load({ silent: true })} /> : null}
           <Button size="sm" variant="secondary" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button>
           <Button size="sm" variant="soft" icon={Eye} onClick={(event) => { event.stopPropagation(); setSelected(row) }}>View</Button>
         </div>
@@ -1150,6 +1214,8 @@ function ClientsPage() {
         </div>
       </dl>
       <div className="mt-4 flex justify-end border-t border-border pt-3">
+        {isOwner && row.temporary_password_pending ? <ResendTemporaryPasswordButton userId={row.user_id} onSent={() => load({ silent: true })} /> : null}
+        {isOwner && ['active', 'suspended'].includes(row.status) ? <OrganizationAccountAccessButton userId={row.user_id} membershipStatus={row.status} onSaved={() => load({ silent: true })} /> : null}
         <Button size="sm" variant="soft" icon={Eye} onClick={() => setSelected(row)}>
           View details
         </Button>
@@ -2640,7 +2706,8 @@ export function AttendanceCalendar({ employee = null, defaultToPreviousMonth = f
   )
 }
 
-function exportAttendanceWorkbook(records, { workspaceName, employeeName, employeeCode }) {
+async function exportAttendanceWorkbook(records, { workspaceName, employeeName, employeeCode }) {
+  const JSZip = (await import('jszip')).default
   const monthlyRecords = new Map()
   for (const record of records) {
     const month = String(record.work_date || '').slice(0, 7)
@@ -2653,9 +2720,22 @@ function exportAttendanceWorkbook(records, { workspaceName, employeeName, employ
     monthlyRecords.set(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, [])
   }
 
-  const workbook = XLSX.utils.book_new()
   const headers = ['Date', 'Day', 'Status', 'Check in', 'Check out', 'Break', 'Worked', 'Overtime', 'Late', 'Early departure', 'Notes']
-  for (const [month, monthRecords] of [...monthlyRecords.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+  const zip = new JSZip()
+  const sheetEntries = [...monthlyRecords.entries()].sort(([left], [right]) => left.localeCompare(right))
+  const xmlEscape = (value) => String(value)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/[&<>\"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&apos;' })[char])
+  const columnName = (number) => {
+    let name = ''
+    while (number) {
+      const remainder = (number - 1) % 26
+      name = String.fromCharCode(65 + remainder) + name
+      number = Math.floor((number - 1) / 26)
+    }
+    return name
+  }
+  for (const [sheetIndex, [month, monthRecords]] of sheetEntries.entries()) {
     const monthDate = new Date(`${month}-01T12:00:00`)
     const monthLabel = monthDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
     const rows = [...monthRecords].sort((left, right) => left.work_date.localeCompare(right.work_date))
@@ -2684,18 +2764,37 @@ function exportAttendanceWorkbook(records, { workspaceName, employeeName, employ
         ]
       }),
     ]
-    const sheet = XLSX.utils.aoa_to_sheet(data)
-    sheet['!merges'] = Array.from({ length: 5 }, (_, row) => ({ s: { r: row, c: 0 }, e: { r: row, c: headers.length - 1 } }))
-    sheet['!cols'] = [
-      { wch: 13 }, { wch: 14 }, { wch: 18 }, { wch: 13 }, { wch: 13 }, { wch: 10 },
-      { wch: 10 }, { wch: 11 }, { wch: 9 }, { wch: 17 }, { wch: 32 },
-    ]
-    if (rows.length) sheet['!autofilter'] = { ref: `A7:K${rows.length + 7}` }
-    XLSX.utils.book_append_sheet(workbook, sheet, month)
+    const rowXml = data.map((cells, rowIndex) => {
+      const cellsXml = cells.map((value, columnIndex) => {
+        const ref = `${columnName(columnIndex + 1)}${rowIndex + 1}`
+        if (typeof value === 'number' && Number.isFinite(value)) return `<c r="${ref}"><v>${value}</v></c>`
+        const text = value == null ? '' : String(value)
+        return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(text)}</t></is></c>`
+      }).join('')
+      return `<row r="${rowIndex + 1}">${cellsXml}</row>`
+    }).join('')
+    const widths = [13, 14, 18, 13, 13, 10, 10, 11, 9, 17, 32]
+    const colsXml = widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join('')
+    const mergesXml = Array.from({ length: 5 }, (_, index) => `<mergeCell ref="A${index + 1}:K${index + 1}"/>`).join('')
+    const filterXml = rows.length ? `<autoFilter ref="A7:K${rows.length + 7}"/>` : ''
+    zip.file(`xl/worksheets/sheet${sheetIndex + 1}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:K${data.length}"/><cols>${colsXml}</cols><sheetData>${rowXml}</sheetData>${filterXml}<mergeCells count="5">${mergesXml}</mergeCells></worksheet>`)
   }
+  const contentOverrides = sheetEntries.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
+  const workbookSheets = sheetEntries.map(([month], index) => `<sheet name="${xmlEscape(month)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join('')
+  const workbookRels = sheetEntries.map((_, index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`).join('')
+  zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${contentOverrides}</Types>`)
+  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+  zip.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${workbookSheets}</sheets></workbook>`)
+  zip.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${workbookRels}</Relationships>`)
   const safeName = `${workspaceName || 'workspace'}-${employeeName || 'employee'}-attendance`
     .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
-  XLSX.writeFile(workbook, `${safeName || 'employee-attendance'}.xlsx`)
+  const file = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const url = URL.createObjectURL(file)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `${safeName || 'employee-attendance'}.xlsx`
+  anchor.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function AttendancePage() {
@@ -2768,21 +2867,29 @@ function AttendancePage() {
     setCalendarOpen(true)
   }
 
-  const exportEmployee = (row) => {
+  const exportEmployee = async (row) => {
     const employeeRows = rows.filter((item) => String(item.employee) === String(row.employee))
-    exportAttendanceWorkbook(employeeRows, {
-      workspaceName: current?.name,
-      employeeName: row.employee_name || personLabel(row.employee),
-      employeeCode: row.employee_code,
-    })
+    try {
+      await exportAttendanceWorkbook(employeeRows, {
+        workspaceName: current?.name,
+        employeeName: row.employee_name || personLabel(row.employee),
+        employeeCode: row.employee_code,
+      })
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not generate the attendance spreadsheet.'))
+    }
   }
 
-  const exportMyAttendance = () => {
-    exportAttendanceWorkbook(rows, {
-      workspaceName: current?.name,
-      employeeName: displayName(user, 'My attendance'),
-      employeeCode: rows.find((row) => row.is_current_user)?.employee_code,
-    })
+  const exportMyAttendance = async () => {
+    try {
+      await exportAttendanceWorkbook(rows, {
+        workspaceName: current?.name,
+        employeeName: displayName(user, 'My attendance'),
+        employeeCode: rows.find((row) => row.is_current_user)?.employee_code,
+      })
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not generate the attendance spreadsheet.'))
+    }
   }
 
   const columns = [
@@ -4022,12 +4129,25 @@ function Overview({ user }) {
 /* ------------------------------------------------------------------ */
 
 function MyTimePage() {
-  const [active, setActive] = useState('attendance')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab')
+  const [active, setActive] = useState(['attendance', 'leave', 'availability'].includes(tabParam) ? tabParam : 'attendance')
   const sections = [
     { key: 'attendance', label: 'Attendance', content: <AttendancePage /> },
     { key: 'leave', label: 'Leave', content: <LeavePage /> },
     { key: 'availability', label: 'Availability', content: <AvailabilityPage /> },
   ]
+  useEffect(() => {
+    setActive(['attendance', 'leave', 'availability'].includes(tabParam) ? tabParam : 'attendance')
+  }, [tabParam])
+  const selectTab = (key) => {
+    setActive(key)
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.set('tab', key)
+      return next
+    }, { replace: true })
+  }
   const selected = sections.find((item) => item.key === active) || sections[0]
   return (
     <div>
@@ -4041,7 +4161,7 @@ function MyTimePage() {
               role="tab"
               aria-selected={active === item.key}
               aria-controls="my-time-panel"
-              onClick={() => setActive(item.key)}
+            onClick={() => selectTab(item.key)}
               className={cls('rounded-full px-4 py-2 text-sm font-semibold transition', active === item.key ? 'bg-[#432c85] text-white dark:bg-indigo-600' : 'bg-white/80 text-[#3c3e49] hover:bg-white dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-700')}
             >
               {item.label}

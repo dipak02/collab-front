@@ -9,6 +9,9 @@ const appVersion = `0.0.0+${deploymentId.slice(0, 12)}`
 
 // https://vite.dev/config/
 export default defineConfig({
+  optimizeDeps: {
+    include: ['jszip'],
+  },
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },
