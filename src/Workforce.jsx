@@ -2399,6 +2399,8 @@ function AttendancePage() {
   const [actionError, setActionError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
+  const [calendarEmployee, setCalendarEmployee] = useState(null)
+  const [ownerTodayOnly, setOwnerTodayOnly] = useState(false)
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), 1)
@@ -2431,22 +2433,23 @@ function AttendancePage() {
     let live = true
     setCalendarLoading(true)
     setCalendarError('')
-    api.get('/v1/attendance/calendar/', { params: { from: calendarStart, to: calendarEnd } })
+    api.get('/v1/attendance/calendar/', { params: { from: calendarStart, to: calendarEnd, ...(calendarEmployee ? { employee: calendarEmployee.employee } : {}) } })
       .then(({ data }) => { if (live) setCalendarDays(getList(data)) })
       .catch((err) => { if (live) setCalendarError(errorMessage(err, 'Could not load attendance for this month.')) })
       .finally(() => { if (live) setCalendarLoading(false) })
     return () => { live = false }
-  }, [calendarOpen, calendarStart, calendarEnd])
+  }, [calendarOpen, calendarStart, calendarEnd, calendarEmployee])
 
   const today = todayISO()
   const todayRows = useMemo(() => rows.filter((row) => row.work_date === today), [rows, today])
   const checkedInNow = todayRows.filter((row) => row.check_in && !row.check_out).length
   const canCheckOut = rows.some((row) => row.is_current_user && row.check_in && !row.check_out)
 
-  const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
+  const visibleRows = isOwner && ownerTodayOnly ? todayRows : rows
+  const statusOptions = useMemo(() => uniqueValues(visibleRows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [visibleRows])
   const filtered = useMemo(
-    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
-    [rows, status, query],
+    () => visibleRows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
+    [visibleRows, status, query],
   )
   const calendarCells = useMemo(() => {
     const first = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1)
@@ -2479,6 +2482,14 @@ function AttendancePage() {
     }
   }
 
+  const openAttendanceCalendar = (row = null) => {
+    const now = new Date()
+    setCalendarEmployee(row)
+    setCalendarMonth(new Date(now.getFullYear(), now.getMonth() - (row ? 1 : 0), 1))
+    setSelectedCalendarDate(row ? calendarDateKey(new Date(now.getFullYear(), now.getMonth(), 0)) : todayISO())
+    setCalendarOpen(true)
+  }
+
   const columns = [
     {
       key: 'employee_name',
@@ -2498,6 +2509,7 @@ function AttendancePage() {
     { key: 'check_out', label: 'Check out', render: (row) => <span className="tabular-nums">{row.check_out ? formatTime(row.check_out) : <span className="text-muted">—</span>}</span> },
     { key: 'worked_minutes', label: 'Worked', render: (row) => <span className="font-medium tabular-nums text-heading">{formatMinutes(row.worked_minutes)}</span> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'present'} /> },
+    ...(isOwner ? [{ key: 'actions', label: 'Actions', className: 'text-right', cellClassName: 'text-right', render: (row) => <Button size="sm" variant="secondary" icon={CalendarDays} onClick={(event) => { event.stopPropagation(); openAttendanceCalendar(row) }}>Previous attendance</Button> }] : []),
   ]
 
   const renderCard = (row) => {
@@ -2528,6 +2540,7 @@ function AttendancePage() {
             <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatMinutes(row.worked_minutes)}</dd>
           </div>
         </dl>
+        {isOwner ? <div className="mt-4 flex justify-end border-t border-border pt-3"><Button size="sm" variant="secondary" icon={CalendarDays} onClick={() => openAttendanceCalendar(row)}>Previous attendance</Button></div> : null}
       </article>
     )
   }
@@ -2538,9 +2551,13 @@ function AttendancePage() {
         eyebrow="Time & attendance"
         title="Attendance"
         description="Track daily attendance, check-in and check-out times, and worked hours."
-        actions={!isOwner ? (
+        actions={isOwner ? (
+          <Button variant={ownerTodayOnly ? 'secondary' : 'primary'} icon={CalendarCheck} onClick={() => { setOwnerTodayOnly((value) => !value); setQuery(''); setStatus('') }}>
+            {ownerTodayOnly ? 'Show all attendance' : "Today's employee attendance"}
+          </Button>
+        ) : (
           <>
-            <Button variant="secondary" icon={CalendarDays} onClick={() => setCalendarOpen(true)}>
+            <Button variant="secondary" icon={CalendarDays} onClick={() => openAttendanceCalendar()}>
               Open calendar
             </Button>
             <Button icon={LogIn} loading={checkBusy === 'in'} disabled={Boolean(checkBusy) || canCheckOut || checkInAvailability?.can_check_in === false} title={checkInAvailability?.check_in_block_reason || undefined} onClick={() => punch('in')}>
@@ -2550,7 +2567,7 @@ function AttendancePage() {
               Check out
             </Button>
           </>
-        ) : null}
+        )}
       />
 
       {checkInAvailability?.can_check_in === false && !canCheckOut ? (
@@ -2597,7 +2614,7 @@ function AttendancePage() {
         onStatusChange={setStatus}
         statusOptions={statusOptions}
         count={filtered.length}
-        total={rows.length}
+        total={visibleRows.length}
         onRefresh={refresh}
         refreshing={refreshing}
       />
@@ -2610,9 +2627,9 @@ function AttendancePage() {
         renderCard={renderCard}
         empty={{
           icon: CalendarCheck,
-          title: rows.length ? 'No matching attendance records' : 'No attendance records yet',
-          description: rows.length ? 'Try a different search term or clear the filters.' : 'Use “Check in” to create today’s first attendance record.',
-          action: rows.length ? (
+          title: visibleRows.length ? 'No matching attendance records' : (isOwner && ownerTodayOnly ? 'No employee attendance recorded today' : 'No attendance records yet'),
+          description: visibleRows.length ? 'Try a different search term or clear the filters.' : (isOwner && ownerTodayOnly ? 'No attendance records have been created for employees today.' : 'Use “Check in” to create today’s first attendance record.'),
+          action: visibleRows.length ? (
             <Button
               variant="secondary"
               onClick={() => {
@@ -2633,7 +2650,7 @@ function AttendancePage() {
         open={calendarOpen}
         onClose={() => setCalendarOpen(false)}
         title="Attendance calendar"
-        description="Review attendance, leave, holidays, and scheduled absences by day."
+        description={calendarEmployee ? `Review attendance, leave, holidays, and scheduled absences for ${calendarEmployee.employee_name || personLabel(calendarEmployee.employee)}.` : 'Review attendance, leave, holidays, and scheduled absences by day.'}
         size="lg"
         footer={<Button variant="secondary" onClick={() => setCalendarOpen(false)}>Close</Button>}
       >
@@ -2678,6 +2695,22 @@ function AttendancePage() {
               })}
             </div>
           </div>
+          {calendarDayMap.has(selectedCalendarDate) ? (() => {
+            const selectedDay = calendarDayMap.get(selectedCalendarDate)
+            const record = selectedDay?.attendance
+            return <div className="rounded-xl border border-border bg-surface-2 p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-heading">{formatDate(selectedCalendarDate)}</span>
+                {selectedDay?.status ? <StatusBadge status={selectedDay.status} /> : <span className="text-muted">No attendance record</span>}
+              </div>
+              {selectedDay?.holiday_name ? <p className="mt-2 text-xs text-muted">{selectedDay.holiday_name}</p> : null}
+              {record ? <dl className="mt-3 grid grid-cols-3 gap-3 text-xs">
+                <div><dt className="text-muted">Check in</dt><dd className="mt-1 font-medium tabular-nums text-heading">{record.check_in ? formatTime(record.check_in) : '—'}</dd></div>
+                <div><dt className="text-muted">Check out</dt><dd className="mt-1 font-medium tabular-nums text-heading">{record.check_out ? formatTime(record.check_out) : '—'}</dd></div>
+                <div><dt className="text-muted">Worked</dt><dd className="mt-1 font-medium tabular-nums text-heading">{formatMinutes(record.worked_minutes)}</dd></div>
+              </dl> : null}
+            </div>
+          })() : null}
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-body">
             {[
               ['present', 'Present'], ['absent', 'Absent'], ['holiday', 'Holiday'], ['on_leave', 'Leave'], ['late', 'Late'],

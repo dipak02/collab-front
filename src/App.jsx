@@ -69,7 +69,6 @@ import {
 } from './components/ui'
 import EmployeeHeader from './components/EmployeeHeader'
 import NotificationBell from './components/NotificationBell'
-import PwaManager from './components/PwaManager'
 /* Heavy feature modules are code-split and fetched only when first needed. */
 const ProvidedLogin = lazyWithPreload(() => import('./ProvidedLogin'))
 const Workforce = lazyWithPreload(() => import('./Workforce'))
@@ -1745,7 +1744,6 @@ function Root() {
     <AuthProvider>
       <OrganizationProvider>
         <BrowserRouter>
-          <PwaManager />
           <Routes>
             <Route
               path="/login"
