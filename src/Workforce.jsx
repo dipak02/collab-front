@@ -166,7 +166,7 @@ const ATTENDANCE_CALENDAR_CELL_TONES = {
 
 const ATTENDANCE_CALENDAR_LABELS = {
   present: 'Present', corrected: 'Present', half_day: 'Half day', absent: 'Absent',
-  holiday: 'Holiday', weekly_off: 'Holiday', on_leave: 'Leave', late: 'Late', pending_review: 'Late',
+  holiday: 'Holiday', weekly_off: 'Week off', on_leave: 'Leave', late: 'Late', pending_review: 'Late',
 }
 
 const ATTENDANCE_CALENDAR_BADGE_TONES = {
@@ -185,6 +185,7 @@ function attendanceCalendarToneStyle(status) {
 const ATTENDANCE_CALENDAR_SHIFT_SOURCES = {
   daily_assignment: 'Daily assignment',
   recurring: 'Recurring shift',
+  default: 'Default shift',
 }
 
 const ATTENDANCE_CALENDAR_WEEKDAYS = [
@@ -776,7 +777,7 @@ function EmployeesPage() {
           <Avatar name={displayName(row)} />
           <div className="min-w-0">
             <div className="font-medium text-heading">{displayName(row)}</div>
-            <div className="max-w-[220px] truncate text-xs text-muted">{row.user_email || row.email || '—'}</div>
+            <div className="max-w-[220px] truncate text-xs text-muted">{row.work_email || row.user_email || row.email || '—'}</div>
           </div>
         </div>
       ),
@@ -806,6 +807,7 @@ function EmployeesPage() {
           <Avatar name={displayName(row)} />
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-heading">{displayName(row)}</div>
+            <div className="truncate text-xs text-muted">{row.work_email || row.user_email || row.email || '—'}</div>
             <div className="truncate text-xs text-muted">{row.job_title || 'Employee'}</div>
           </div>
         </div>
@@ -2626,7 +2628,7 @@ export function AttendanceCalendar({ employee = null, defaultToPreviousMonth = f
       ) : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-body">
         {[
-          ['present', 'Present'], ['absent', 'Absent'], ['half_day', 'Half day'], ['holiday', 'Holiday'], ['on_leave', 'Leave'], ['late', 'Late'],
+          ['present', 'Present'], ['absent', 'Absent'], ['half_day', 'Half day'], ['holiday', 'Holiday / Week off'], ['on_leave', 'Leave'], ['late', 'Late'],
         ].map(([key, label]) => (
           <span key={key} className="inline-flex items-center gap-2">
             <span className={cls('size-3 rounded-[4px] shadow-sm', ATTENDANCE_CALENDAR_TONES[key])} style={attendanceCalendarToneStyle(key)} aria-hidden="true" />
