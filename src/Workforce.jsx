@@ -1780,28 +1780,57 @@ function TeamFormModal({ onClose, onCreated, team = null }) {
   )
 }
 
-function TeamViewModal({ team, onClose, onEdit }) {
+function TeamViewModal({ team, onClose, onEdit, onMembersChanged }) {
+  const { current } = useOrganization()
+  const canManageMembers = current?.role_slug === 'owner'
   const [members, setMembers] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState([])
   const [loading, setLoading] = useState(true)
+  const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
+  const [memberSearch, setMemberSearch] = useState('')
 
   useEffect(() => {
     let live = true
-    api
-      .get(`/v1/teams/${team.id}/members/`)
-      .then(({ data }) => {
-        if (live) setMembers(getList(data))
-      })
-      .catch((err) => {
-        if (live) setError(errorMessage(err, 'Could not load team members.'))
-      })
-      .finally(() => {
-        if (live) setLoading(false)
-      })
+    Promise.allSettled([
+      api.get(`/v1/teams/${team.id}/members/`),
+      canManageMembers ? api.get('/v1/employees/') : Promise.resolve(null),
+    ]).then(([membersResult, employeesResult]) => {
+      if (!live) return
+      if (membersResult.status === 'fulfilled') setMembers(getList(membersResult.value.data))
+      else setError(errorMessage(membersResult.reason, 'Could not load team members.'))
+      if (employeesResult.status === 'fulfilled' && employeesResult.value) setEmployees(getList(employeesResult.value.data))
+    }).finally(() => {
+      if (live) setLoading(false)
+    })
     return () => {
       live = false
     }
-  }, [team.id])
+  }, [team.id, canManageMembers])
+
+  const currentMemberIds = new Set(members.map((member) => String(member.employee)))
+  const availableEmployees = employees.filter((employee) => !currentMemberIds.has(String(employee.id)))
+  const visibleEmployees = availableEmployees.filter((employee) => matchesQuery(employee, memberSearch))
+
+  const addSelectedMembers = async () => {
+    const employeeIds = selectedEmployeeIds.filter((id) => !currentMemberIds.has(String(id)))
+    if (!employeeIds.length) return
+    setAdding(true)
+    setError('')
+    try {
+      await api.post(`/v1/teams/${team.id}/members/`, { employee_ids: employeeIds })
+      const { data } = await api.get(`/v1/teams/${team.id}/members/`)
+      setMembers(getList(data))
+      setSelectedEmployeeIds([])
+      onMembersChanged?.()
+      toast.success(`Added ${employeeIds.length} ${employeeIds.length === 1 ? 'employee' : 'employees'} to the team.`)
+    } catch (err) {
+      setError(errorMessage(err, 'Could not add employees to this team.'))
+    } finally {
+      setAdding(false)
+    }
+  }
 
   return (
     <Modal
@@ -1833,7 +1862,7 @@ function TeamViewModal({ team, onClose, onEdit }) {
             ['Department', team.department_name],
             ['Team leader', team.leader_name],
             ['Assistant leader', team.assistant_leader_name],
-            ['Members', String(team.member_count ?? members.length ?? 0)],
+            ['Members', String(members.length)],
           ]}
         />
       </DetailSection>
@@ -1845,6 +1874,37 @@ function TeamViewModal({ team, onClose, onEdit }) {
       ) : null}
 
       <DetailSection title={`Members (${members.length})`}>
+        {canManageMembers && !loading ? (
+          <div className="mb-4 rounded-xl border border-border bg-surface-2/50 p-3">
+            <Field label="Add employees" hint={`${selectedEmployeeIds.length} selected. You can add multiple employees at once.`}>
+              <input className="input mb-2" value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} placeholder="Search employees" />
+              {availableEmployees.length ? (
+                <div className="max-h-48 overflow-y-auto rounded-lg border border-border bg-surface p-2">
+                  {visibleEmployees.length ? visibleEmployees.map((employee) => (
+                    <label key={employee.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedEmployeeIds.includes(String(employee.id))}
+                        onChange={(event) => setSelectedEmployeeIds((ids) => event.target.checked
+                          ? [...ids, String(employee.id)]
+                          : ids.filter((id) => id !== String(employee.id)))}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-heading">{displayName(employee)}</span>
+                      <span className="shrink-0 text-xs text-muted">{employee.job_title || 'Employee'}</span>
+                    </label>
+                  )) : <p className="px-2 py-3 text-sm text-muted">No employees match this search.</p>}
+                </div>
+              ) : <p className="text-sm text-muted">All active employees are already members of this team.</p>}
+            </Field>
+            {selectedEmployeeIds.length ? (
+              <div className="mt-3 flex justify-end">
+                <Button size="sm" icon={UserPlus} loading={adding} disabled={adding} onClick={addSelectedMembers}>
+                  Add {selectedEmployeeIds.length} {selectedEmployeeIds.length === 1 ? 'employee' : 'employees'}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {loading ? (
           <DetailLoader />
         ) : members.length ? (
@@ -2022,7 +2082,7 @@ function TeamsPage() {
           }}
         />
       ) : null}
-      {selected ? <TeamViewModal key={selected.id} team={selected} onClose={() => setSelected(null)} onEdit={(item) => { setSelected(null); setEditing(item) }} /> : null}
+      {selected ? <TeamViewModal key={selected.id} team={selected} onClose={() => setSelected(null)} onMembersChanged={() => load({ silent: true })} onEdit={(item) => { setSelected(null); setEditing(item) }} /> : null}
       {editing ? <TeamFormModal key={editing.id} team={editing} onClose={() => setEditing(null)} onCreated={() => { setEditing(null); load({ silent: true }) }} /> : null}
     </div>
   )
