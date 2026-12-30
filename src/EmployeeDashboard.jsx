@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowUpRight,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Eye,
   FileText,
   FolderKanban,
   Link2,
@@ -31,6 +33,7 @@ import {
   unwrap,
 } from './lib/format'
 import { toast } from './components/ui'
+import { AttendanceCalendar } from './Workforce'
 
 /* ------------------------------------------------------------------ */
 /* Design tokens                                                       */
@@ -1328,6 +1331,28 @@ export default function EmployeeDashboard({ user }) {
           </div>
         </div>
       </div>
+
+      {/* ---------------- Attendance calendar (view only) ---------------- */}
+      <section className="mt-5 rounded-[26px] border border-white bg-white/95 p-5 shadow-[0_10px_30px_rgba(30,25,72,0.04)] backdrop-blur-sm sm:p-6 dark:border-slate-700/70 dark:bg-slate-900/80">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[#ebe6fc] text-[#784ef2] dark:bg-indigo-500/15 dark:text-indigo-300">
+              <CalendarDays className="size-[18px]" aria-hidden="true" />
+            </span>
+            <div>
+              <h3 className="text-[16px] font-semibold tracking-tight text-[#14151a] dark:text-slate-50">My attendance calendar</h3>
+              <p className="mt-1 text-[12px] leading-5 text-[#5c5e6b] dark:text-slate-400">
+                View your own attendance, shift timings, holidays, and approved leave by date.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#e3e1ee] bg-[#f7f7fb] px-3 py-1 text-[11px] font-semibold text-[#5c5e6b] dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
+            <Eye className="size-3.5" aria-hidden="true" />
+            View only
+          </span>
+        </div>
+        <AttendanceCalendar className="mx-auto w-full max-w-3xl" />
+      </section>
 
       {/* Live summary footer */}
       <p className="mt-6 text-[11.5px] text-[#7a7d8c] dark:text-slate-400">

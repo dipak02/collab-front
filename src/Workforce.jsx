@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import * as XLSX from 'xlsx'
 import {
   AlertCircle,
   ArrowRight,
@@ -14,6 +15,7 @@ import {
   ChevronDown,
   Clock3,
   Copy,
+  Download,
   Eye,
   Layers,
   LogIn,
@@ -31,6 +33,7 @@ import {
 } from 'lucide-react'
 import api from './lib/api'
 import { useOrganization } from './context/OrganizationContext'
+import { useAuth } from './context/AuthContext'
 import {
   cls,
   compact,
@@ -182,7 +185,6 @@ function attendanceCalendarToneStyle(status) {
 const ATTENDANCE_CALENDAR_SHIFT_SOURCES = {
   daily_assignment: 'Daily assignment',
   recurring: 'Recurring shift',
-  default: 'Default schedule',
 }
 
 const ATTENDANCE_CALENDAR_WEEKDAYS = [
@@ -2239,7 +2241,7 @@ function ShiftsPage() {
       <PageHeader
         eyebrow="Time & attendance"
         title="Shifts"
-        description="Set working days and hours, then assign shifts to the organization, a department, a team, or employees."
+        description="Define company working days and hours with shifts, then assign them by organization, department, team, or employee. Attendance requires an active shift assignment."
         actions={(
           <div className="flex flex-wrap gap-2">
             <Button icon={Plus} onClick={() => setCreateOpen(true)}>New shift</Button>
@@ -2421,8 +2423,282 @@ function OrganizationHolidayManager({ createPending = false, onCreateHandled }) 
   </>
 }
 
+export function AttendanceCalendar({ employee = null, defaultToPreviousMonth = false, className = '' }) {
+  const [month, setMonth] = useState(() => {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth() - (defaultToPreviousMonth ? 1 : 0), 1)
+  })
+  const [selectedDate, setSelectedDate] = useState(() => {
+    if (!defaultToPreviousMonth) return todayISO()
+    const now = new Date()
+    return calendarDateKey(new Date(now.getFullYear(), now.getMonth(), 0))
+  })
+  const [days, setDays] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  const monthStart = calendarDateKey(new Date(month.getFullYear(), month.getMonth(), 1))
+  const monthEnd = calendarDateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0))
+
+  useEffect(() => {
+    let live = true
+    setLoading(true)
+    setLoadError('')
+    api.get('/v1/attendance/calendar/', {
+      params: { from: monthStart, to: monthEnd, ...(employee?.employee ? { employee: employee.employee } : {}) },
+    })
+      .then(({ data }) => { if (live) setDays(getList(data)) })
+      .catch((err) => { if (live) setLoadError(errorMessage(err, 'Could not load attendance for this month.')) })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [monthStart, monthEnd, employee])
+
+  const cells = useMemo(() => {
+    const first = new Date(month.getFullYear(), month.getMonth(), 1)
+    const start = new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay())
+    return Array.from({ length: 42 }, (_, index) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + index))
+  }, [month])
+  const dayMap = useMemo(() => new Map(days.map((day) => [day.date, day])), [days])
+
+  const moveMonth = (offset) => {
+    const next = new Date(month.getFullYear(), month.getMonth() + offset, 1)
+    setMonth(next)
+    setSelectedDate(calendarDateKey(next))
+  }
+
+  const selectedDay = dayMap.get(selectedDate)
+  const record = selectedDay?.attendance
+  const status = selectedDay?.status
+  const shift = selectedDay?.shift
+  const leave = selectedDay?.leave
+  const events = selectedDay?.events || []
+  const workingDays = shift?.working_days || []
+  const today = todayISO()
+
+  return (
+    <div className={cls('space-y-4', className)}>
+      <div className="flex items-center justify-between gap-3">
+        <Button size="sm" variant="secondary" icon={ChevronLeft} aria-label="Previous month" onClick={() => moveMonth(-1)}>Previous</Button>
+        <h3 className="text-sm font-semibold text-heading">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
+        <Button size="sm" variant="secondary" iconRight={ChevronRight} aria-label="Next month" onClick={() => moveMonth(1)}>Next</Button>
+      </div>
+      {loadError ? <Alert tone="error">{loadError}</Alert> : null}
+      <div className={cls('rounded-2xl border border-border bg-surface p-2 shadow-sm sm:p-3', loading && 'opacity-60')} aria-busy={loading}>
+        <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-muted">
+          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((weekday) => <div key={weekday} className="py-2">{weekday}</div>)}
+        </div>
+        <div className="grid grid-cols-7 content-start gap-1.5">
+          {cells.map((day) => {
+            const dateKey = calendarDateKey(day)
+            const entry = dayMap.get(dateKey)
+            const cellTone = ATTENDANCE_CALENDAR_CELL_TONES[entry?.status]
+            const label = ATTENDANCE_CALENDAR_LABELS[entry?.status]
+            const inMonth = day.getMonth() === month.getMonth()
+            const selected = dateKey === selectedDate
+            const isToday = dateKey === today
+            return (
+              <button
+                key={dateKey}
+                type="button"
+                title={label ? `${day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · ${label}` : undefined}
+                onClick={() => {
+                  setSelectedDate(dateKey)
+                  if (!inMonth) setMonth(new Date(day.getFullYear(), day.getMonth(), 1))
+                }}
+                aria-label={`${day.toLocaleDateString()}${label ? `, ${label}` : ''}`}
+                aria-pressed={selected}
+                style={attendanceCalendarToneStyle(entry?.status)}
+                className={cls(
+                  'relative flex min-h-12 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1 text-xs transition duration-150 focus-visible:z-10 sm:min-h-14',
+                  cellTone
+                    ? cls(cellTone, 'border-transparent font-semibold shadow-sm', selected ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface' : 'hover:brightness-95')
+                    : cls(
+                        'border-transparent',
+                        selected
+                          ? 'border-primary bg-indigo-50 font-semibold text-primary ring-2 ring-primary/25 dark:bg-indigo-500/15 dark:text-indigo-200'
+                          : cls('hover:border-border-strong hover:bg-surface-2', inMonth ? 'text-heading' : 'text-muted/50'),
+                      ),
+                  !inMonth && 'opacity-60',
+                )}
+              >
+                <span className="leading-none">{day.getDate()}</span>
+                {label ? <span className="hidden max-w-full truncate text-[9px] font-semibold uppercase leading-none tracking-wider opacity-90 sm:block">{label}</span> : null}
+                {isToday && !label ? <span className="absolute bottom-1.5 size-1 rounded-full bg-primary" aria-hidden="true" /> : null}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {selectedDay ? (
+        <div className="space-y-3">
+          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <div className="flex items-center gap-2.5">
+                <span className={cls('size-2.5 shrink-0 rounded-full', ATTENDANCE_CALENDAR_TONES[status] || 'bg-border-strong')} style={attendanceCalendarToneStyle(status)} aria-hidden="true" />
+                <span className="font-semibold text-heading">{formatDate(selectedDate)}</span>
+              </div>
+              {status ? <StatusBadge status={status} tone={ATTENDANCE_CALENDAR_BADGE_TONES[status]} /> : <span className="text-xs font-medium text-muted">No attendance record</span>}
+            </div>
+            {record ? (
+              <dl className="grid grid-cols-3 gap-3 border-t border-border bg-surface-2/60 px-4 py-3 text-xs dark:bg-surface-2">
+                <div><dt className="text-muted">Check in</dt><dd className="mt-1 font-medium tabular-nums text-heading">{record.check_in ? formatTime(record.check_in) : '—'}</dd></div>
+                <div><dt className="text-muted">Check out</dt><dd className="mt-1 font-medium tabular-nums text-heading">{record.check_out ? formatTime(record.check_out) : '—'}</dd></div>
+                <div><dt className="text-muted">Worked</dt><dd className="mt-1 font-medium tabular-nums text-heading">{formatMinutes(record.worked_minutes)}</dd></div>
+              </dl>
+            ) : null}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <section className="rounded-xl border border-border bg-surface p-4 shadow-sm" aria-label="Shift and working hours">
+              <div className="flex items-center gap-2">
+                <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
+                  <Clock3 size={15} aria-hidden="true" />
+                </span>
+                <h4 className="text-xs font-semibold text-heading">Shift &amp; working hours</h4>
+              </div>
+              {shift ? (
+                <>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-heading">{shift.name}</span>
+                    <Badge tone="indigo">{ATTENDANCE_CALENDAR_SHIFT_SOURCES[shift.source] || 'Shift'}</Badge>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold tabular-nums text-heading">{attendanceShiftHours(shift)}</span>
+                    <Badge tone={selectedDay.is_working_day ? 'green' : 'slate'}>{selectedDay.is_working_day ? 'Working day' : 'Weekly off'}</Badge>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1" aria-label={`Working days: ${workingDays.map((index) => ATTENDANCE_CALENDAR_WEEKDAYS[index]?.long).filter(Boolean).join(', ') || 'none'}`}>
+                      {ATTENDANCE_CALENDAR_WEEKDAYS.map((weekday, index) => (
+                        <span
+                          key={weekday.long}
+                          title={weekday.long}
+                          className={cls(
+                            'grid size-6 place-items-center rounded-md text-[10px] font-semibold',
+                            workingDays.includes(index)
+                              ? 'bg-indigo-50 text-primary dark:bg-indigo-500/20 dark:text-indigo-300'
+                              : 'bg-surface-2 text-muted/60',
+                          )}
+                        >
+                          {weekday.short}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="truncate text-[11px] text-muted">{shift.timezone}</span>
+                  </div>
+                  <p className="mt-2.5 text-[11px] text-muted">
+                    {shift.break_duration_minutes ? `Break ${formatMinutes(shift.break_duration_minutes)} · ` : ''}
+                    {selectedDay.is_working_day ? 'Scheduled working day' : 'Non-working day for this shift'}
+                  </p>
+                </>
+              ) : <p className="mt-3 text-xs text-muted">No shift data for this date.</p>}
+            </section>
+            <section className="rounded-xl border border-border bg-surface p-4 shadow-sm" aria-label="Events on this date">
+              <div className="flex items-center gap-2">
+                <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-700/60 dark:text-slate-200">
+                  <CalendarDays size={15} aria-hidden="true" />
+                </span>
+                <h4 className="text-xs font-semibold text-heading">Events</h4>
+              </div>
+              {events.length ? (
+                <ul className="mt-3 space-y-2">
+                  {events.map((event, index) => (
+                    <li key={`${event.type}-${index}`} className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-2/60 px-3 py-2">
+                      <span className={cls('mt-1 size-2.5 shrink-0 rounded-full', event.type === 'leave' ? 'bg-sky-500' : 'bg-slate-400')} aria-hidden="true" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-semibold text-heading">{event.title}</span>
+                          <Badge tone={event.type === 'leave' ? 'sky' : 'slate'}>{event.type === 'leave' ? 'Leave' : 'Holiday'}</Badge>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-muted">{event.subtitle}</p>
+                        {event.type === 'leave' && leave ? (
+                          <p className="mt-0.5 text-[11px] text-muted">
+                            {formatDate(leave.start_date)} – {formatDate(leave.end_date)} · {ATTENDANCE_LEAVE_PERIODS[leave.start_period] || humanize(leave.start_period)}
+                            {leave.start_date === leave.end_date && leave.start_period === leave.end_period ? '' : ` to ${ATTENDANCE_LEAVE_PERIODS[leave.end_period] || humanize(leave.end_period)}`}
+                          </p>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="mt-3 text-xs text-muted">No holidays or approved leave on this date.</p>}
+            </section>
+          </div>
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-body">
+        {[
+          ['present', 'Present'], ['absent', 'Absent'], ['half_day', 'Half day'], ['holiday', 'Holiday'], ['on_leave', 'Leave'], ['late', 'Late'],
+        ].map(([key, label]) => (
+          <span key={key} className="inline-flex items-center gap-2">
+            <span className={cls('size-3 rounded-[4px] shadow-sm', ATTENDANCE_CALENDAR_TONES[key])} style={attendanceCalendarToneStyle(key)} aria-hidden="true" />
+            {label}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function exportAttendanceWorkbook(records, { workspaceName, employeeName, employeeCode }) {
+  const monthlyRecords = new Map()
+  for (const record of records) {
+    const month = String(record.work_date || '').slice(0, 7)
+    if (!month) continue
+    if (!monthlyRecords.has(month)) monthlyRecords.set(month, [])
+    monthlyRecords.get(month).push(record)
+  }
+  if (!monthlyRecords.size) {
+    const now = new Date()
+    monthlyRecords.set(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, [])
+  }
+
+  const workbook = XLSX.utils.book_new()
+  const headers = ['Date', 'Day', 'Status', 'Check in', 'Check out', 'Break', 'Worked', 'Overtime', 'Late', 'Early departure', 'Notes']
+  for (const [month, monthRecords] of [...monthlyRecords.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+    const monthDate = new Date(`${month}-01T12:00:00`)
+    const monthLabel = monthDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    const rows = [...monthRecords].sort((left, right) => left.work_date.localeCompare(right.work_date))
+    const data = [
+      [workspaceName || 'Workspace'],
+      ['Employee attendance sheet'],
+      [`Employee: ${employeeName || 'Employee'}`],
+      [`Employee ID: ${employeeCode || '—'}`],
+      [`Month: ${monthLabel}`],
+      [],
+      headers,
+      ...rows.map((record) => {
+        const localDate = new Date(`${record.work_date}T12:00:00`)
+        return [
+          record.work_date,
+          localDate.toLocaleDateString(undefined, { weekday: 'long' }),
+          humanize(record.status || 'present'),
+          record.check_in ? formatTime(record.check_in) : '',
+          record.check_out ? formatTime(record.check_out) : '',
+          Number(record.break_duration_minutes || 0),
+          Number(record.worked_minutes || 0),
+          Number(record.overtime_minutes || 0),
+          Number(record.late_minutes || 0),
+          Number(record.early_departure_minutes || 0),
+          record.notes || '',
+        ]
+      }),
+    ]
+    const sheet = XLSX.utils.aoa_to_sheet(data)
+    sheet['!merges'] = Array.from({ length: 5 }, (_, row) => ({ s: { r: row, c: 0 }, e: { r: row, c: headers.length - 1 } }))
+    sheet['!cols'] = [
+      { wch: 13 }, { wch: 14 }, { wch: 18 }, { wch: 13 }, { wch: 13 }, { wch: 10 },
+      { wch: 10 }, { wch: 11 }, { wch: 9 }, { wch: 17 }, { wch: 32 },
+    ]
+    if (rows.length) sheet['!autofilter'] = { ref: `A7:K${rows.length + 7}` }
+    XLSX.utils.book_append_sheet(workbook, sheet, month)
+  }
+  const safeName = `${workspaceName || 'workspace'}-${employeeName || 'employee'}-attendance`
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
+  XLSX.writeFile(workbook, `${safeName || 'employee-attendance'}.xlsx`)
+}
+
 function AttendancePage() {
   const { current } = useOrganization()
+  const { user } = useAuth()
   const isOwner = current?.role_slug === 'owner'
   const { rows, loading, error, load } = useCollection('/v1/attendance/')
   const [query, setQuery] = useState('')
@@ -2433,14 +2709,6 @@ function AttendancePage() {
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [calendarEmployee, setCalendarEmployee] = useState(null)
   const [ownerTodayOnly, setOwnerTodayOnly] = useState(false)
-  const [calendarMonth, setCalendarMonth] = useState(() => {
-    const now = new Date()
-    return new Date(now.getFullYear(), now.getMonth(), 1)
-  })
-  const [calendarDays, setCalendarDays] = useState([])
-  const [calendarLoading, setCalendarLoading] = useState(false)
-  const [calendarError, setCalendarError] = useState('')
-  const [selectedCalendarDate, setSelectedCalendarDate] = useState(todayISO())
   const [checkInAvailability, setCheckInAvailability] = useState(null)
 
   const refreshCheckInAvailability = useCallback(async () => {
@@ -2458,20 +2726,6 @@ function AttendancePage() {
     return () => window.clearInterval(timer)
   }, [refreshCheckInAvailability])
 
-  const calendarStart = calendarDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1))
-  const calendarEnd = calendarDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0))
-  useEffect(() => {
-    if (!calendarOpen) return undefined
-    let live = true
-    setCalendarLoading(true)
-    setCalendarError('')
-    api.get('/v1/attendance/calendar/', { params: { from: calendarStart, to: calendarEnd, ...(calendarEmployee ? { employee: calendarEmployee.employee } : {}) } })
-      .then(({ data }) => { if (live) setCalendarDays(getList(data)) })
-      .catch((err) => { if (live) setCalendarError(errorMessage(err, 'Could not load attendance for this month.')) })
-      .finally(() => { if (live) setCalendarLoading(false) })
-    return () => { live = false }
-  }, [calendarOpen, calendarStart, calendarEnd, calendarEmployee])
-
   const today = todayISO()
   const todayRows = useMemo(() => rows.filter((row) => row.work_date === today), [rows, today])
   const checkedInNow = todayRows.filter((row) => row.check_in && !row.check_out).length
@@ -2483,13 +2737,6 @@ function AttendancePage() {
     () => visibleRows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
     [visibleRows, status, query],
   )
-  const calendarCells = useMemo(() => {
-    const first = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1)
-    const start = new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay())
-    return Array.from({ length: 42 }, (_, index) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + index))
-  }, [calendarMonth])
-  const calendarDayMap = useMemo(() => new Map(calendarDays.map((day) => [day.date, day])), [calendarDays])
-
   const refresh = async () => {
     setRefreshing(true)
     await load({ silent: true })
@@ -2515,11 +2762,25 @@ function AttendancePage() {
   }
 
   const openAttendanceCalendar = (row = null) => {
-    const now = new Date()
     setCalendarEmployee(row)
-    setCalendarMonth(new Date(now.getFullYear(), now.getMonth() - (row ? 1 : 0), 1))
-    setSelectedCalendarDate(row ? calendarDateKey(new Date(now.getFullYear(), now.getMonth(), 0)) : todayISO())
     setCalendarOpen(true)
+  }
+
+  const exportEmployee = (row) => {
+    const employeeRows = rows.filter((item) => String(item.employee) === String(row.employee))
+    exportAttendanceWorkbook(employeeRows, {
+      workspaceName: current?.name,
+      employeeName: row.employee_name || personLabel(row.employee),
+      employeeCode: row.employee_code,
+    })
+  }
+
+  const exportMyAttendance = () => {
+    exportAttendanceWorkbook(rows, {
+      workspaceName: current?.name,
+      employeeName: displayName(user, 'My attendance'),
+      employeeCode: rows.find((row) => row.is_current_user)?.employee_code,
+    })
   }
 
   const columns = [
@@ -2541,7 +2802,7 @@ function AttendancePage() {
     { key: 'check_out', label: 'Check out', render: (row) => <span className="tabular-nums">{row.check_out ? formatTime(row.check_out) : <span className="text-muted">—</span>}</span> },
     { key: 'worked_minutes', label: 'Worked', render: (row) => <span className="font-medium tabular-nums text-heading">{formatMinutes(row.worked_minutes)}</span> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'present'} /> },
-    ...(isOwner ? [{ key: 'actions', label: 'Actions', className: 'text-right', cellClassName: 'text-right', render: (row) => <Button size="sm" variant="secondary" icon={CalendarDays} onClick={(event) => { event.stopPropagation(); openAttendanceCalendar(row) }}>Previous attendance</Button> }] : []),
+    ...(isOwner ? [{ key: 'actions', label: 'Actions', className: 'text-right', cellClassName: 'text-right', render: (row) => <div className="flex justify-end gap-2"><Button size="sm" variant="secondary" icon={CalendarDays} onClick={(event) => { event.stopPropagation(); openAttendanceCalendar(row) }}>Previous attendance</Button><Button size="sm" variant="soft" icon={Download} onClick={(event) => { event.stopPropagation(); exportEmployee(row) }}>Export Excel</Button></div> }] : []),
   ]
 
   const renderCard = (row) => {
@@ -2572,7 +2833,7 @@ function AttendancePage() {
             <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatMinutes(row.worked_minutes)}</dd>
           </div>
         </dl>
-        {isOwner ? <div className="mt-4 flex justify-end border-t border-border pt-3"><Button size="sm" variant="secondary" icon={CalendarDays} onClick={() => openAttendanceCalendar(row)}>Previous attendance</Button></div> : null}
+        {isOwner ? <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border pt-3"><Button size="sm" variant="secondary" icon={CalendarDays} onClick={() => openAttendanceCalendar(row)}>Previous attendance</Button><Button size="sm" variant="soft" icon={Download} onClick={() => exportEmployee(row)}>Export Excel</Button></div> : null}
       </article>
     )
   }
@@ -2589,6 +2850,7 @@ function AttendancePage() {
           </Button>
         ) : (
           <>
+            <Button variant="secondary" icon={Download} onClick={exportMyAttendance} disabled={loading}>Export Excel</Button>
             <Button variant="secondary" icon={CalendarDays} onClick={() => openAttendanceCalendar()}>
               Open calendar
             </Button>
@@ -2686,174 +2948,10 @@ function AttendancePage() {
         size="lg"
         footer={<Button variant="secondary" onClick={() => setCalendarOpen(false)}>Close</Button>}
       >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <Button size="sm" variant="secondary" icon={ChevronLeft} aria-label="Previous month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}>Previous</Button>
-            <h3 className="text-sm font-semibold text-heading">{calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
-            <Button size="sm" variant="secondary" iconRight={ChevronRight} aria-label="Next month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}>Next</Button>
-          </div>
-          {calendarError ? <Alert tone="error">{calendarError}</Alert> : null}
-          <div className={cls('rounded-2xl border border-border bg-surface p-2 shadow-sm sm:p-3', calendarLoading && 'opacity-60')} aria-busy={calendarLoading}>
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-muted">
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((weekday) => <div key={weekday} className="py-2">{weekday}</div>)}
-            </div>
-            <div className="grid grid-cols-7 content-start gap-1.5">
-              {calendarCells.map((day) => {
-                const dateKey = calendarDateKey(day)
-                const entry = calendarDayMap.get(dateKey)
-                const cellTone = ATTENDANCE_CALENDAR_CELL_TONES[entry?.status]
-                const label = ATTENDANCE_CALENDAR_LABELS[entry?.status]
-                const inMonth = day.getMonth() === calendarMonth.getMonth()
-                const selected = dateKey === selectedCalendarDate
-                const isToday = dateKey === today
-                return (
-                  <button
-                    key={dateKey}
-                    type="button"
-                    title={label ? `${day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · ${label}` : undefined}
-                    onClick={() => {
-                      setSelectedCalendarDate(dateKey)
-                      if (!inMonth) setCalendarMonth(new Date(day.getFullYear(), day.getMonth(), 1))
-                    }}
-                    aria-label={`${day.toLocaleDateString()}${label ? `, ${label}` : ''}`}
-                    aria-pressed={selected}
-                    style={attendanceCalendarToneStyle(entry?.status)}
-                    className={cls(
-                      'relative flex min-h-12 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1 text-xs transition duration-150 focus-visible:z-10 sm:min-h-14',
-                      cellTone
-                        ? cls(cellTone, 'border-transparent font-semibold shadow-sm', selected ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface' : 'hover:brightness-95')
-                        : cls(
-                            'border-transparent',
-                            selected
-                              ? 'border-primary bg-indigo-50 font-semibold text-primary ring-2 ring-primary/25 dark:bg-indigo-500/15 dark:text-indigo-200'
-                              : cls('hover:border-border-strong hover:bg-surface-2', inMonth ? 'text-heading' : 'text-muted/50'),
-                          ),
-                      !inMonth && 'opacity-60',
-                    )}
-                  >
-                    <span className="leading-none">{day.getDate()}</span>
-                    {label ? <span className="hidden max-w-full truncate text-[9px] font-semibold uppercase leading-none tracking-wider opacity-90 sm:block">{label}</span> : null}
-                    {isToday && !label ? <span className="absolute bottom-1.5 size-1 rounded-full bg-primary" aria-hidden="true" /> : null}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          {calendarDayMap.has(selectedCalendarDate) ? (() => {
-            const selectedDay = calendarDayMap.get(selectedCalendarDate)
-            const record = selectedDay?.attendance
-            const status = selectedDay?.status
-            const shift = selectedDay?.shift
-            const leave = selectedDay?.leave
-            const events = selectedDay?.events || []
-            const workingDays = shift?.working_days || []
-            return (
-              <div className="space-y-3">
-                <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className={cls('size-2.5 shrink-0 rounded-full', ATTENDANCE_CALENDAR_TONES[status] || 'bg-border-strong')} style={attendanceCalendarToneStyle(status)} aria-hidden="true" />
-                      <span className="font-semibold text-heading">{formatDate(selectedCalendarDate)}</span>
-                    </div>
-                    {status ? <StatusBadge status={status} tone={ATTENDANCE_CALENDAR_BADGE_TONES[status]} /> : <span className="text-xs font-medium text-muted">No attendance record</span>}
-                  </div>
-                  {record ? (
-                    <dl className="grid grid-cols-3 gap-3 border-t border-border bg-surface-2/60 px-4 py-3 text-xs dark:bg-surface-2">
-                      <div><dt className="text-muted">Check in</dt><dd className="mt-1 font-medium tabular-nums text-heading">{record.check_in ? formatTime(record.check_in) : '—'}</dd></div>
-                      <div><dt className="text-muted">Check out</dt><dd className="mt-1 font-medium tabular-nums text-heading">{record.check_out ? formatTime(record.check_out) : '—'}</dd></div>
-                      <div><dt className="text-muted">Worked</dt><dd className="mt-1 font-medium tabular-nums text-heading">{formatMinutes(record.worked_minutes)}</dd></div>
-                    </dl>
-                  ) : null}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <section className="rounded-xl border border-border bg-surface p-4 shadow-sm" aria-label="Shift and working hours">
-                    <div className="flex items-center gap-2">
-                      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
-                        <Clock3 size={15} aria-hidden="true" />
-                      </span>
-                      <h4 className="text-xs font-semibold text-heading">Shift &amp; working hours</h4>
-                    </div>
-                    {shift ? (
-                      <>
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-heading">{shift.name}</span>
-                          <Badge tone="indigo">{ATTENDANCE_CALENDAR_SHIFT_SOURCES[shift.source] || 'Shift'}</Badge>
-                        </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold tabular-nums text-heading">{attendanceShiftHours(shift)}</span>
-                          <Badge tone={selectedDay?.is_working_day ? 'green' : 'slate'}>{selectedDay?.is_working_day ? 'Working day' : 'Weekly off'}</Badge>
-                        </div>
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1" aria-label={`Working days: ${workingDays.map((index) => ATTENDANCE_CALENDAR_WEEKDAYS[index]?.long).filter(Boolean).join(', ') || 'none'}`}>
-                            {ATTENDANCE_CALENDAR_WEEKDAYS.map((weekday, index) => (
-                              <span
-                                key={weekday.long}
-                                title={weekday.long}
-                                className={cls(
-                                  'grid size-6 place-items-center rounded-md text-[10px] font-semibold',
-                                  workingDays.includes(index)
-                                    ? 'bg-indigo-50 text-primary dark:bg-indigo-500/20 dark:text-indigo-300'
-                                    : 'bg-surface-2 text-muted/60',
-                                )}
-                              >
-                                {weekday.short}
-                              </span>
-                            ))}
-                          </div>
-                          <span className="truncate text-[11px] text-muted">{shift.timezone}</span>
-                        </div>
-                        <p className="mt-2.5 text-[11px] text-muted">
-                          {shift.break_duration_minutes ? `Break ${formatMinutes(shift.break_duration_minutes)} · ` : ''}
-                          {selectedDay?.is_working_day ? 'Scheduled working day' : 'Non-working day for this shift'}
-                        </p>
-                      </>
-                    ) : <p className="mt-3 text-xs text-muted">No shift data for this date.</p>}
-                  </section>
-                  <section className="rounded-xl border border-border bg-surface p-4 shadow-sm" aria-label="Events on this date">
-                    <div className="flex items-center gap-2">
-                      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-700/60 dark:text-slate-200">
-                        <CalendarDays size={15} aria-hidden="true" />
-                      </span>
-                      <h4 className="text-xs font-semibold text-heading">Events</h4>
-                    </div>
-                    {events.length ? (
-                      <ul className="mt-3 space-y-2">
-                        {events.map((event, index) => (
-                          <li key={`${event.type}-${index}`} className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-2/60 px-3 py-2">
-                            <span className={cls('mt-1 size-2.5 shrink-0 rounded-full', event.type === 'leave' ? 'bg-sky-500' : 'bg-slate-400')} aria-hidden="true" />
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-semibold text-heading">{event.title}</span>
-                                <Badge tone={event.type === 'leave' ? 'sky' : 'slate'}>{event.type === 'leave' ? 'Leave' : 'Holiday'}</Badge>
-                              </div>
-                              <p className="mt-0.5 text-[11px] text-muted">{event.subtitle}</p>
-                              {event.type === 'leave' && leave ? (
-                                <p className="mt-0.5 text-[11px] text-muted">
-                                  {formatDate(leave.start_date)} – {formatDate(leave.end_date)} · {ATTENDANCE_LEAVE_PERIODS[leave.start_period] || humanize(leave.start_period)}
-                                  {leave.start_date === leave.end_date && leave.start_period === leave.end_period ? '' : ` to ${ATTENDANCE_LEAVE_PERIODS[leave.end_period] || humanize(leave.end_period)}`}
-                                </p>
-                              ) : null}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : <p className="mt-3 text-xs text-muted">No holidays or approved leave on this date.</p>}
-                  </section>
-                </div>
-              </div>
-            )
-          })() : null}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-body">
-            {[
-              ['present', 'Present'], ['absent', 'Absent'], ['half_day', 'Half day'], ['holiday', 'Holiday'], ['on_leave', 'Leave'], ['late', 'Late'],
-            ].map(([key, label]) => (
-              <span key={key} className="inline-flex items-center gap-2">
-                <span className={cls('size-3 rounded-[4px] shadow-sm', ATTENDANCE_CALENDAR_TONES[key])} style={attendanceCalendarToneStyle(key)} aria-hidden="true" />
-                {label}
-              </span>
-            ))}
-          </div>
-        </div>
+        <AttendanceCalendar
+          key={calendarEmployee?.employee || 'self'}
+          employee={calendarEmployee}
+        />
       </Modal>
     </div>
   )
