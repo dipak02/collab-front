@@ -776,7 +776,7 @@ export default function EmployeeDashboard({ user }) {
         <div className="flex flex-col justify-between gap-6 xl:flex-row xl:items-end">
           {/* Left progress pills */}
           <div className="grid max-w-3xl flex-1 grid-cols-2 items-center gap-3 sm:flex sm:flex-wrap">
-            <div className="flex min-w-[115px] flex-col gap-1.5">
+            <div className="flex min-w-0 flex-col gap-1.5 sm:min-w-[115px]">
               <span className="pl-1 text-[12px] font-medium text-[#545663] dark:text-slate-300">Attendance</span>
               <div
                 title={`${attendance.coveredDays} of ${attendance.expectedDays} working days covered this month`}
@@ -786,7 +786,7 @@ export default function EmployeeDashboard({ user }) {
               </div>
             </div>
 
-            <div className="flex min-w-[135px] flex-col gap-1.5">
+            <div className="flex min-w-0 flex-col gap-1.5 sm:min-w-[135px]">
               <span className="pl-1 text-[12px] font-medium text-[#545663] dark:text-slate-300">On leave</span>
               <div
                 title={`${onLeaveToday} ${onLeaveToday === 1 ? 'person' : 'people'} on approved leave today`}
@@ -796,7 +796,7 @@ export default function EmployeeDashboard({ user }) {
               </div>
             </div>
 
-            <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
+            <div className="col-span-2 flex min-w-0 flex-col gap-1.5 sm:col-span-1 sm:min-w-[220px] sm:flex-1">
               <span className="pl-1 text-[12px] font-medium text-[#545663] dark:text-slate-300">Project time</span>
               <div
                 title={`${timeStats.trackedWeek} min tracked against tasks over the last 7 days`}
@@ -807,7 +807,7 @@ export default function EmployeeDashboard({ user }) {
               </div>
             </div>
 
-            <div className="flex min-w-[95px] flex-col gap-1.5">
+            <div className="flex min-w-0 flex-col gap-1.5 sm:min-w-[95px]">
               <span className="pl-1 text-[12px] font-medium text-[#545663] dark:text-slate-300">Output</span>
               <div
                 title={`${taskCounts.completed} of ${taskCounts.counted} tasks completed`}

@@ -65,6 +65,7 @@
     line-height: 1.6;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -332,7 +333,8 @@
 
   /* ---------- Tables ---------- */
   .table-shell {
-    @apply overflow-hidden rounded-xl border border-border bg-surface shadow-soft;
+    @apply overflow-x-auto overflow-y-hidden rounded-xl border border-border bg-surface shadow-soft;
+    -webkit-overflow-scrolling: touch;
   }
 
   .data-table {

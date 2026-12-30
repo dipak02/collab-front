@@ -775,6 +775,49 @@ function OrganizationRoleProtected({ portal, children }) {
   return children
 }
 
+function ClientAccountMenu({ user, onSignOut }) {
+  const menuRef = useRef(null)
+  const name = displayName(user, 'Client')
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) menuRef.current.open = false
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && menuRef.current) menuRef.current.open = false
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [])
+
+  return (
+    <details ref={menuRef} className="group relative">
+      <summary className="flex max-w-[220px] list-none cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-2 py-1.5 outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+        <Avatar name={name} src={user?.avatar} size="xs" />
+        <span className="min-w-0 text-left">
+          <span className="block truncate text-xs font-semibold text-heading">{name}</span>
+          <span className="block truncate text-[11px] text-muted">Client account</span>
+        </span>
+      </summary>
+      <div className="absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-3 shadow-xl">
+        <div className="flex min-w-0 items-center gap-3 border-b border-border px-1 pb-3">
+          <Avatar name={name} src={user?.avatar} size="md" />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-heading">{name}</div>
+            <div className="truncate text-xs text-muted">{user?.email}</div>
+          </div>
+        </div>
+        <Link to="/client/profile" className="mt-2 block rounded-lg px-3 py-2 text-sm font-medium text-body hover:bg-surface-2">My profile</Link>
+        <button type="button" onClick={onSignOut} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-body hover:bg-surface-2"><LogOut size={16} />Sign out</button>
+      </div>
+    </details>
+  )
+}
+
 function ClientLayout() {
   const { user, logout } = useAuth()
   const { current } = useOrganization()
@@ -1003,16 +1046,7 @@ function ClientLayout() {
         <Button variant="ghost" size="sm" icon={LogOut} onClick={signOut} className="mb-4 mt-3 w-full justify-start text-slate-300 hover:bg-sidebar-hover hover:text-white">Sign out</Button>
       </div>
       <div className="border-t border-white/10 px-3 py-3 lg:hidden">
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar name={displayName(user)} src={user?.avatar} size="xs" />
-            <div className="min-w-0">
-              <div className="truncate text-sm font-medium text-white">{displayName(user, 'Client')}</div>
-              <div className="truncate text-[11px] text-slate-400">{current?.name || 'Client account'}</div>
-            </div>
-          </div>
-          <Button variant="ghost" size="sm" icon={LogOut} onClick={signOut} className="shrink-0 text-slate-200 hover:bg-sidebar-hover hover:text-white">Sign out</Button>
-        </div>
+        <ClientAccountMenu user={user} onSignOut={signOut} />
       </div>
     </aside>
     <main className="min-w-0 flex-1 px-4 pb-8 pt-4 sm:px-6 sm:pb-10 sm:pt-5 lg:ml-[270px] lg:px-9 xl:px-12">
@@ -1027,7 +1061,7 @@ function ClientLayout() {
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <NotificationBell portal="client" />
           </div>
-          <div className="hidden h-9 items-center gap-2 rounded-full border border-border bg-surface px-3 sm:flex"><Avatar name={displayName(user)} src={user?.avatar} size="xs" /><span className="max-w-36 truncate text-xs font-medium text-heading">{displayName(user, 'Client')}</span></div>
+          <div className="hidden sm:block"><ClientAccountMenu user={user} onSignOut={signOut} /></div>
         </div>
       </header>
       <PageHeader eyebrow="SahaCollab · Client portal" title={pageTitle} description={pageDescription} />
@@ -1111,7 +1145,6 @@ const NAV_GROUPS = [
   {
     label: 'Time & attendance',
     items: [
-      { key: 'schedules', label: 'Schedules', icon: CalendarDays },
       { key: 'shifts', label: 'Shifts', icon: Clock3 },
       { key: 'attendance', label: 'Attendance', icon: CalendarCheck },
       { key: 'leave', label: 'Leave', icon: CalendarOff },
@@ -1137,7 +1170,6 @@ const WORKFORCE_SECTIONS = new Set([
   'departments',
   'teams',
   'org-chart',
-  'schedules',
   'shifts',
   'attendance',
   'leave',
@@ -1423,7 +1455,7 @@ function EmployeeSectionShell({ section, children }) {
 }
 
 function HeaderAccountMenu({ user, role, basePath, onSignOut }) {
-  const name = user?.username || displayName(user, 'Your account')
+  const name = displayName(user, 'Your account')
   const menuRef = useRef(null)
 
   useEffect(() => {
@@ -1445,7 +1477,7 @@ function HeaderAccountMenu({ user, role, basePath, onSignOut }) {
     <details ref={menuRef} className="group relative">
       <summary className="flex list-none cursor-pointer items-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden" aria-label="Account menu" title="Account">
         <Avatar name={name} src={user?.avatar} size="sm" />
-        <span className="flex max-w-[150px] flex-col items-start leading-tight">
+        <span className="hidden max-w-[150px] flex-col items-start leading-tight sm:flex">
           <span className="truncate text-sm font-medium text-heading">{name}</span>
           {role ? <span className="truncate text-[11px] text-muted">{role}</span> : null}
         </span>
@@ -1468,7 +1500,7 @@ function AppShell({ portal = 'business' }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { section: requestedSection } = useParams()
-  const section = requestedSection === 'dashboard' ? 'overview' : portal === 'employee' && ['attendance', 'leave', 'availability'].includes(requestedSection) ? 'time' : portal === 'employee' && requestedSection === 'my-tasks' ? 'tasks' : requestedSection || 'overview'
+  const section = requestedSection === 'dashboard' ? 'overview' : requestedSection === 'schedules' ? 'shifts' : portal === 'employee' && ['attendance', 'leave', 'availability'].includes(requestedSection) ? 'time' : portal === 'employee' && requestedSection === 'my-tasks' ? 'tasks' : requestedSection || 'overview'
   const { theme, toggle: toggleTheme } = useTheme()
 
   const [mobileOpen, setMobileOpen] = useState(false)

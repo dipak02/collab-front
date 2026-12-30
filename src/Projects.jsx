@@ -337,7 +337,7 @@ function OverviewTab({ detail, canViewFinancials = true }) {
               </div>
             </div>
 
-            <dl className="mt-5 grid grid-cols-3 gap-3">
+            <dl className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="min-w-0 rounded-xl bg-surface-2/70 px-3 py-2.5">
                 <dt className="text-[11px] text-muted">Budget</dt>
                 <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-heading">{formatMoney(budgetTotal, currency)}</dd>

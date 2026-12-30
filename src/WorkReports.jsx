@@ -540,7 +540,7 @@ function EmployeeWorkTabs({ active }) {
     { id: 'history', label: 'Work history', to: '/employee/daily-summary' },
   ]
   return (
-    <nav className="mb-5 inline-flex gap-1 rounded-xl border border-border bg-surface p-1" aria-label="Employee work views">
+    <nav className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-surface p-1" aria-label="Employee work views">
       {tabs.map((tab) => (
         <Link
           key={tab.id}
@@ -907,7 +907,7 @@ function OwnerReportTabs({ active }) {
     { id: 'reports', label: 'Work reports', to: '/business/daily-reports' },
   ]
   return (
-    <nav className="mb-5 inline-flex gap-1 rounded-xl border border-border bg-surface p-1" aria-label="Employee report views">
+    <nav className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-surface p-1" aria-label="Employee report views">
       {tabs.map((tab) => (
         <Link
           key={tab.id}

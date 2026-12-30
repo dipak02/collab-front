@@ -29,7 +29,7 @@ export default function EmployeeHeader({ section = 'overview', className = '' })
   const { user, logout } = useAuth()
   const { organizations, current, switchOrganization } = useOrganization()
   const { theme, toggle: toggleTheme } = useTheme()
-  const name = user?.username || displayName(user, 'Employee')
+  const name = displayName(user, 'Employee')
   const menuRef = useRef(null)
 
   useEffect(() => {

@@ -9,6 +9,8 @@ import {
   CalendarDays,
   CalendarOff,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ChevronDown,
   Clock3,
   Copy,
@@ -21,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
@@ -46,6 +49,7 @@ import {
 } from './lib/format'
 import {
   Avatar,
+  Alert,
   Badge,
   Button,
   ConfirmDialog,
@@ -91,6 +95,7 @@ const TIMEZONES = [
   'Africa/Lagos',
   'Africa/Johannesburg',
   'Asia/Dubai',
+  'Asia/Kathmandu',
   'Asia/Kolkata',
   'Asia/Singapore',
   'Asia/Shanghai',
@@ -128,6 +133,39 @@ function guessTimezone() {
   }
 }
 
+function calendarDateKey(value) {
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
+}
+
+const ATTENDANCE_CALENDAR_TONES = {
+  present: 'bg-emerald-500',
+  corrected: 'bg-emerald-500',
+  half_day: 'bg-emerald-500',
+  absent: 'bg-rose-500',
+  holiday: 'bg-slate-400',
+  weekly_off: 'bg-slate-400',
+  on_leave: 'bg-sky-500',
+  late: 'bg-amber-400',
+  pending_review: 'bg-amber-400',
+}
+
+const ATTENDANCE_CALENDAR_CELL_TONES = {
+  present: 'bg-emerald-500 text-white',
+  corrected: 'bg-emerald-500 text-white',
+  half_day: 'bg-emerald-500 text-white',
+  absent: 'bg-rose-500 text-white',
+  holiday: 'bg-slate-400 text-white',
+  weekly_off: 'bg-slate-400 text-white',
+  on_leave: 'bg-sky-500 text-white',
+  late: 'bg-amber-400 text-slate-950',
+  pending_review: 'bg-amber-400 text-slate-950',
+}
+
+const ATTENDANCE_CALENDAR_LABELS = {
+  present: 'Present', corrected: 'Present', half_day: 'Present', absent: 'Absent',
+  holiday: 'Holiday', weekly_off: 'Holiday', on_leave: 'Leave', late: 'Late', pending_review: 'Late',
+}
+
 function matchesQuery(row, query) {
   const needle = query.trim().toLowerCase()
   if (!needle) return true
@@ -142,17 +180,6 @@ function personLabel(value, fallback = 'Employee') {
 
 function uniqueValues(values) {
   return [...new Set(values.filter((value) => value != null && value !== ''))]
-}
-
-function daysSummary(days) {
-  if (!Array.isArray(days) || !days.length) return '—'
-  const working = days
-    .filter((day) => day.is_working_day)
-    .map((day) => Number(day.weekday))
-    .sort((a, b) => a - b)
-  if (!working.length) return 'No working days'
-  if (working.length === 5 && working.join(',') === '0,1,2,3,4') return 'Mon – Fri'
-  return working.map((value) => WEEKDAYS.find((day) => day.value === value)?.short || value).join(', ')
 }
 
 function scheduleHours(days) {
@@ -1008,7 +1035,6 @@ function ClientsPage() {
     () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
     [rows, status, query],
   )
-
   const refresh = async () => {
     setRefreshing(true)
     await load({ silent: true })
@@ -1391,7 +1417,6 @@ function DepartmentsPage() {
     () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
     [rows, status, query],
   )
-
   const refresh = async () => {
     setRefreshing(true)
     await load({ silent: true })
@@ -1902,278 +1927,6 @@ function TeamsPage() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Schedules                                                           */
-/* ------------------------------------------------------------------ */
-
-function ScheduleFormModal({ onClose, onCreated, schedule = null }) {
-  const initialWorkingDays = (schedule?.days || []).filter((day) => day.is_working_day).map((day) => day.weekday)
-  const firstWorkingDay = (schedule?.days || []).find((day) => day.is_working_day)
-  const [form, setForm] = useState({
-    name: schedule?.name || '',
-    description: schedule?.description || '',
-    timezone: schedule?.timezone || guessTimezone(),
-    effective_from: schedule?.effective_from || todayISO(),
-    start_time: firstWorkingDay?.start_time || '09:00',
-    end_time: firstWorkingDay?.end_time || '17:00',
-    break_duration_minutes: String(firstWorkingDay?.break_duration_minutes ?? 60),
-  })
-  const [workingDays, setWorkingDays] = useState(initialWorkingDays.length ? initialWorkingDays : schedule ? [] : [0, 1, 2, 3, 4])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }))
-  const toggleDay = (value) =>
-    setWorkingDays((current) => (current.includes(value) ? current.filter((day) => day !== value) : [...current, value].sort((a, b) => a - b)))
-
-  const submit = async (event) => {
-    event.preventDefault()
-    setError('')
-    if (!form.name.trim()) {
-      setError('Enter a schedule name.')
-      return
-    }
-    if (!form.effective_from) {
-      setError('Choose an effective date.')
-      return
-    }
-    if (!workingDays.length) {
-      setError('Select at least one working day.')
-      return
-    }
-    if (form.end_time <= form.start_time) {
-      setError('End time must be after the start time.')
-      return
-    }
-    const days = WEEKDAYS.map(({ value }) => {
-      const working = workingDays.includes(value)
-      return {
-        weekday: value,
-        is_working_day: working,
-        start_time: working ? form.start_time : null,
-        end_time: working ? form.end_time : null,
-        break_duration_minutes: working ? Math.max(0, Number(form.break_duration_minutes) || 0) : 0,
-      }
-    })
-    setBusy(true)
-    try {
-      const payload = compact({
-        name: form.name.trim(), description: form.description.trim(), timezone: form.timezone,
-        effective_from: form.effective_from, days,
-      })
-      if (schedule) await api.patch(`/v1/schedules/${schedule.id}/`, payload)
-      else await api.post('/v1/schedules/', payload)
-      toast.success(schedule ? 'Work schedule updated.' : 'Work schedule created.')
-      onCreated()
-    } catch (err) {
-      setError(errorMessage(err, 'Could not create this schedule.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal open onClose={busy ? undefined : onClose} title={schedule ? 'Edit work schedule' : 'New work schedule'} description="Define working days and hours for your organization, departments, teams, or employees." size="lg">
-      <ErrorAlert message={error} onDismiss={() => setError('')} />
-      <form onSubmit={submit} noValidate>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Schedule name" htmlFor="sched-name" required>
-            <input id="sched-name" className="input" placeholder="Standard week" value={form.name} onChange={set('name')} />
-          </Field>
-          <Field label="Timezone" htmlFor="sched-tz" required>
-            <select id="sched-tz" className="select" value={form.timezone} onChange={set('timezone')}>
-              {TIMEZONES.map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone.replaceAll('_', ' ')}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Effective from" htmlFor="sched-from" required>
-            <input id="sched-from" type="date" className="input" value={form.effective_from} onChange={set('effective_from')} />
-          </Field>
-          <Field label="Daily break (minutes)" htmlFor="sched-break">
-            <input id="sched-break" type="number" min="0" max="480" step="5" className="input" value={form.break_duration_minutes} onChange={set('break_duration_minutes')} />
-          </Field>
-          <Field label="Start time" htmlFor="sched-start" required>
-            <input id="sched-start" type="time" className="input" value={form.start_time} onChange={set('start_time')} />
-          </Field>
-          <Field label="End time" htmlFor="sched-end" required>
-            <input id="sched-end" type="time" className="input" value={form.end_time} onChange={set('end_time')} />
-          </Field>
-        </div>
-
-        <Field label="Working days" className="mt-4">
-          <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Working days">
-            {WEEKDAYS.map((day) => {
-              const active = workingDays.includes(day.value)
-              return (
-                <button
-                  key={day.value}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={day.long}
-                  onClick={() => toggleDay(day.value)}
-                  className={cls(
-                    'h-10 rounded-lg border text-[13px] font-semibold transition',
-                    active ? 'border-primary bg-primary text-white shadow-sm' : 'border-border bg-surface text-muted hover:bg-surface-2 hover:text-heading',
-                  )}
-                >
-                  {day.short}
-                </button>
-              )
-            })}
-          </div>
-        </Field>
-
-        <Field label="Description" htmlFor="sched-desc" className="mt-4">
-          <textarea id="sched-desc" className="textarea" rows={2} placeholder="Optional notes about this schedule" value={form.description} onChange={set('description')} />
-        </Field>
-
-        <FormActions onCancel={onClose} busy={busy} submitLabel={schedule ? 'Save changes' : 'Create schedule'} />
-      </form>
-    </Modal>
-  )
-}
-
-function SchedulesPage() {
-  const { rows, loading, error, load } = useCollection('/v1/schedules/')
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('')
-  const [createOpen, setCreateOpen] = useState(false)
-  const [editing, setEditing] = useState(null)
-  const [refreshing, setRefreshing] = useState(false)
-
-  const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
-  const filtered = useMemo(
-    () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
-    [rows, status, query],
-  )
-
-  const refresh = async () => {
-    setRefreshing(true)
-    await load({ silent: true })
-    setRefreshing(false)
-  }
-
-  const columns = [
-    {
-      key: 'name',
-      label: 'Schedule',
-      render: (row) => (
-        <div className="min-w-0">
-          <div className="font-medium text-heading">{row.name}</div>
-          {row.description ? <div className="max-w-[260px] truncate text-xs text-muted">{row.description}</div> : null}
-        </div>
-      ),
-    },
-    {
-      key: 'days',
-      label: 'Working days',
-      render: (row) => (
-        <div>
-          <div className="text-heading">{daysSummary(row.days)}</div>
-          {scheduleHours(row.days) ? <div className="text-xs tabular-nums text-muted">{scheduleHours(row.days)}</div> : null}
-        </div>
-      ),
-    },
-    { key: 'timezone', label: 'Timezone', render: (row) => <span className="text-xs text-muted">{String(row.timezone || '—').replaceAll('_', ' ')}</span> },
-    { key: 'effective_from', label: 'Effective from', render: (row) => <span className="tabular-nums">{formatDate(row.effective_from)}</span> },
-    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
-    { key: 'actions', label: 'Actions', className: 'text-right', cellClassName: 'text-right', render: (row) => <Button size="sm" variant="soft" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button> },
-  ]
-
-  const renderCard = (row) => (
-    <article className="surface p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-semibold text-heading">{row.name}</div>
-          <div className="mt-0.5 text-xs text-muted">{String(row.timezone || '—').replaceAll('_', ' ')}</div>
-        </div>
-        <StatusBadge status={row.status || 'active'} />
-      </div>
-      {row.description ? <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">{row.description}</p> : null}
-      <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
-        <div>
-          <dt className="text-muted">Working days</dt>
-          <dd className="mt-0.5 font-medium text-heading">{daysSummary(row.days)}</dd>
-          {scheduleHours(row.days) ? <dd className="text-xs tabular-nums text-muted">{scheduleHours(row.days)}</dd> : null}
-        </div>
-        <div>
-          <dt className="text-muted">Effective from</dt>
-          <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatDate(row.effective_from)}</dd>
-        </div>
-      </dl>
-      <div className="mt-4 flex justify-end border-t border-border pt-3"><Button size="sm" variant="soft" icon={Pencil} onClick={() => setEditing(row)}>Edit schedule</Button></div>
-    </article>
-  )
-
-  return (
-    <div className="page-shell">
-      <PageHeader
-        eyebrow="Time & attendance"
-        title="Work schedules"
-        description="Configure schedule templates and assignment precedence from organization to employee."
-        actions={
-          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-            New schedule
-          </Button>
-        }
-      />
-      <CollectionToolbar
-        query={query}
-        onQueryChange={setQuery}
-        placeholder="Search schedules…"
-        status={status}
-        onStatusChange={setStatus}
-        statusOptions={statusOptions}
-        count={filtered.length}
-        total={rows.length}
-        onRefresh={refresh}
-        refreshing={refreshing}
-      />
-      <CollectionView
-        loading={loading}
-        error={error}
-        onRetry={() => load()}
-        rows={filtered}
-        columns={columns}
-        renderCard={renderCard}
-        empty={{
-          icon: CalendarDays,
-          title: rows.length ? 'No matching schedules' : 'No schedules yet',
-          description: rows.length ? 'Try a different search term or clear the filters.' : 'Create a work schedule to define working days and hours for your team.',
-          action: rows.length ? (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setQuery('')
-                setStatus('')
-              }}
-            >
-              Clear filters
-            </Button>
-          ) : (
-            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-              New schedule
-            </Button>
-          ),
-        }}
-      />
-      {createOpen ? (
-        <ScheduleFormModal
-          onClose={() => setCreateOpen(false)}
-          onCreated={() => {
-            setCreateOpen(false)
-            load({ silent: true })
-          }}
-        />
-      ) : null}
-      {editing ? <ScheduleFormModal key={editing.id} schedule={editing} onClose={() => setEditing(null)} onCreated={() => { setEditing(null); load({ silent: true }) }} /> : null}
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ */
 /* Shifts                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -2184,6 +1937,7 @@ function ShiftFormModal({ onClose, onCreated, shift = null }) {
     end_time: shift?.end_time || '17:00',
     ends_next_day: Boolean(shift?.ends_next_day),
     break_duration_minutes: String(shift?.break_duration_minutes ?? 30),
+    working_days: shift?.working_days || [0, 1, 2, 3, 4],
     timezone: shift?.timezone || guessTimezone(),
     effective_from: shift?.effective_from || todayISO(),
   })
@@ -2203,6 +1957,10 @@ function ShiftFormModal({ onClose, onCreated, shift = null }) {
       setError('Start and end times are required.')
       return
     }
+    if (!form.working_days.length) {
+      setError('Choose at least one working day.')
+      return
+    }
     if (!form.ends_next_day && form.end_time <= form.start_time) {
       setError('End time must be after the start time, or enable “Ends next day”.')
       return
@@ -2215,6 +1973,7 @@ function ShiftFormModal({ onClose, onCreated, shift = null }) {
           end_time: form.end_time,
           ends_next_day: form.ends_next_day,
           break_duration_minutes: Math.max(0, Number(form.break_duration_minutes) || 0),
+          working_days: form.working_days,
           timezone: form.timezone,
           effective_from: form.effective_from,
         })
@@ -2242,6 +2001,17 @@ function ShiftFormModal({ onClose, onCreated, shift = null }) {
           </Field>
           <Field label="End time" htmlFor="shift-end" required>
             <input id="shift-end" type="time" className="input" value={form.end_time} onChange={set('end_time')} />
+          </Field>
+          <Field label="Working days" hint="Employees can be assigned this shift only on selected days." className="sm:col-span-2">
+            <div className="flex flex-wrap gap-2">
+              {WEEKDAYS.map((day) => {
+                const selected = form.working_days.includes(day.value)
+                return <label key={day.value} className={cls('inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition', selected ? 'border-primary/30 bg-primary/5 text-heading' : 'border-border bg-surface text-muted')}>
+                  <input type="checkbox" className="size-4 rounded border-border accent-indigo-600" checked={selected} onChange={() => setForm((current) => ({ ...current, working_days: selected ? current.working_days.filter((value) => value !== day.value) : [...current.working_days, day.value].sort((a, b) => a - b) }))} />
+                  {day.long}
+                </label>
+              })}
+            </div>
           </Field>
           <Field label="Timezone" htmlFor="shift-tz" required>
             <select id="shift-tz" className="select" value={form.timezone} onChange={set('timezone')}>
@@ -2276,12 +2046,84 @@ function ShiftFormModal({ onClose, onCreated, shift = null }) {
   )
 }
 
+function ShiftScheduleAssignModal({ shift, onClose, onAssigned }) {
+  const [form, setForm] = useState({ scope: 'organization', target: '', effective_from: todayISO(), effective_until: '' })
+  const [targets, setTargets] = useState({ employees: [], departments: [], teams: [] })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    Promise.allSettled([api.get('/v1/employees/'), api.get('/v1/departments/'), api.get('/v1/teams/')]).then((results) => {
+      setTargets({
+        employees: results[0].status === 'fulfilled' ? getList(results[0].value.data) : [],
+        departments: results[1].status === 'fulfilled' ? getList(results[1].value.data) : [],
+        teams: results[2].status === 'fulfilled' ? getList(results[2].value.data) : [],
+      })
+    })
+  }, [])
+
+  const targetKey = { employee: 'employees', department: 'departments', team: 'teams' }[form.scope]
+  const targetRows = targetKey ? targets[targetKey] : []
+  const targetLabel = (item) => item.full_name || item.name || item.email || item.title || 'Unnamed'
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (form.scope !== 'organization' && !form.target) {
+      setError(`Choose a ${form.scope} for this shift.`)
+      return
+    }
+    setBusy(true)
+    try {
+      const payload = { scope: form.scope, effective_from: form.effective_from }
+      if (form.effective_until) payload.effective_until = form.effective_until
+      if (form.scope !== 'organization') payload[form.scope] = form.target
+      await api.post(`/v1/shifts/${shift.id}/assign-schedule/`, payload)
+      toast.success('Shift assignment created.')
+      onAssigned()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not assign this shift.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <Modal open onClose={busy ? undefined : onClose} title={`Assign ${shift.name}`} description="Set where this recurring shift applies and its effective dates." size="md">
+    <ErrorAlert message={error} onDismiss={() => setError('')} />
+    <form onSubmit={submit} noValidate>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Assign to" htmlFor="shift-assign-scope" required className="sm:col-span-2">
+          <select id="shift-assign-scope" className="select" value={form.scope} onChange={(event) => setForm((current) => ({ ...current, scope: event.target.value, target: '' }))}>
+            <option value="organization">Organization</option><option value="department">Department</option><option value="team">Team</option><option value="employee">Employee</option>
+          </select>
+        </Field>
+        {form.scope !== 'organization' ? <Field label={humanize(form.scope)} htmlFor="shift-assign-target" required className="sm:col-span-2">
+          <select id="shift-assign-target" className="select" value={form.target} onChange={(event) => setForm((current) => ({ ...current, target: event.target.value }))}>
+            <option value="">Choose {form.scope}</option>{targetRows.map((item) => <option key={item.id} value={item.id}>{targetLabel(item)}</option>)}
+          </select>
+        </Field> : null}
+        <Field label="Effective from" htmlFor="shift-assign-from" required><input id="shift-assign-from" type="date" className="input" value={form.effective_from} onChange={(event) => setForm((current) => ({ ...current, effective_from: event.target.value }))} /></Field>
+        <Field label="Effective until" htmlFor="shift-assign-until"><input id="shift-assign-until" type="date" className="input" value={form.effective_until} onChange={(event) => setForm((current) => ({ ...current, effective_until: event.target.value }))} /></Field>
+      </div>
+      <FormActions onCancel={onClose} busy={busy} submitLabel="Assign shift" />
+    </form>
+  </Modal>
+}
+
 function ShiftsPage() {
+  const { current } = useOrganization()
+  const isOwner = current?.role_slug === 'owner'
+  const [activeTab, setActiveTab] = useState('shifts')
+  const [holidayCreatePending, setHolidayCreatePending] = useState(false)
   const { rows, loading, error, load } = useCollection('/v1/shifts/')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState(null)
+  const [assigning, setAssigning] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
   const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
@@ -2294,6 +2136,22 @@ function ShiftsPage() {
     setRefreshing(true)
     await load({ silent: true })
     setRefreshing(false)
+  }
+
+  const removeShift = async () => {
+    if (!deleting) return
+    setDeleteBusy(true)
+    setDeleteError('')
+    try {
+      await api.delete(`/v1/shifts/${deleting.id}/`)
+      toast.success('Shift deleted.')
+      setDeleting(null)
+      await load({ silent: true })
+    } catch (err) {
+      setDeleteError(errorMessage(err, 'Could not delete this shift.'))
+    } finally {
+      setDeleteBusy(false)
+    }
   }
 
   const shiftHours = (row) => (
@@ -2308,11 +2166,12 @@ function ShiftsPage() {
   const columns = [
     { key: 'name', label: 'Shift', render: (row) => <span className="font-medium text-heading">{row.name}</span> },
     { key: 'hours', label: 'Hours', render: shiftHours },
+    { key: 'working_days', label: 'Working days', render: (row) => <span className="text-sm">{WEEKDAYS.filter((day) => (row.working_days || []).includes(day.value)).map((day) => day.short).join(', ') || 'None'}</span> },
     { key: 'break_duration_minutes', label: 'Break', render: (row) => <span className="tabular-nums">{formatMinutes(row.break_duration_minutes ?? 0)}</span> },
     { key: 'timezone', label: 'Timezone', render: (row) => <span className="text-xs text-muted">{String(row.timezone || '—').replaceAll('_', ' ')}</span> },
     { key: 'effective_from', label: 'Effective from', render: (row) => <span className="tabular-nums">{formatDate(row.effective_from)}</span> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status || 'active'} /> },
-    { key: 'actions', label: 'Actions', className: 'text-right', cellClassName: 'text-right', render: (row) => <Button size="sm" variant="soft" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button> },
+    { key: 'actions', label: 'Actions', className: 'text-right', cellClassName: 'text-right', render: (row) => <div className="flex justify-end gap-2"><Button size="sm" variant="secondary" onClick={(event) => { event.stopPropagation(); setAssigning(row) }}>Assign</Button><Button size="sm" variant="soft" icon={Pencil} onClick={(event) => { event.stopPropagation(); setEditing(row) }}>Edit</Button><Button size="sm" variant="danger" icon={Trash2} aria-label={`Delete ${row.name}`} onClick={(event) => { event.stopPropagation(); setDeleteError(''); setDeleting(row) }}>Delete</Button></div> },
   ]
 
   const renderCard = (row) => (
@@ -2324,6 +2183,7 @@ function ShiftsPage() {
         </div>
         <StatusBadge status={row.status || 'active'} />
       </div>
+      <div className="mt-3 text-xs text-muted">Working days: <span className="font-medium text-heading">{WEEKDAYS.filter((day) => (row.working_days || []).includes(day.value)).map((day) => day.short).join(', ') || 'None'}</span></div>
       <dl className="mt-4 grid grid-cols-3 gap-3 text-xs">
         <div>
           <dt className="text-muted">Break</dt>
@@ -2338,7 +2198,7 @@ function ShiftsPage() {
           <dd className="mt-0.5 font-medium tabular-nums text-heading">{formatDate(row.effective_from)}</dd>
         </div>
       </dl>
-      <div className="mt-4 flex justify-end border-t border-border pt-3"><Button size="sm" variant="soft" icon={Pencil} onClick={() => setEditing(row)}>Edit shift</Button></div>
+      <div className="mt-4 flex justify-end gap-2 border-t border-border pt-3"><Button size="sm" variant="secondary" onClick={() => setAssigning(row)}>Assign</Button><Button size="sm" variant="soft" icon={Pencil} onClick={() => setEditing(row)}>Edit shift</Button><Button size="sm" variant="danger" icon={Trash2} aria-label={`Delete ${row.name}`} onClick={() => { setDeleteError(''); setDeleting(row) }}>Delete</Button></div>
     </article>
   )
 
@@ -2347,53 +2207,68 @@ function ShiftsPage() {
       <PageHeader
         eyebrow="Time & attendance"
         title="Shifts"
-        description="Manage shifts and assign a shift to employees from the shift detail workflow."
-        actions={
-          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-            New shift
-          </Button>
-        }
+        description="Set working days and hours, then assign shifts to the organization, a department, a team, or employees."
+        actions={(
+          <div className="flex flex-wrap gap-2">
+            <Button icon={Plus} onClick={() => setCreateOpen(true)}>New shift</Button>
+            {isOwner ? <Button variant="secondary" icon={Plus} onClick={() => { setActiveTab('events'); setHolidayCreatePending(true) }}>Create holiday event</Button> : null}
+          </div>
+        )}
       />
-      <CollectionToolbar
-        query={query}
-        onQueryChange={setQuery}
-        placeholder="Search shifts…"
-        status={status}
-        onStatusChange={setStatus}
-        statusOptions={statusOptions}
-        count={filtered.length}
-        total={rows.length}
-        onRefresh={refresh}
-        refreshing={refreshing}
-      />
-      <CollectionView
-        loading={loading}
-        error={error}
-        onRetry={() => load()}
-        rows={filtered}
-        columns={columns}
-        renderCard={renderCard}
-        empty={{
-          icon: Clock3,
-          title: rows.length ? 'No matching shifts' : 'No shifts yet',
-          description: rows.length ? 'Try a different search term or clear the filters.' : 'Create shifts to schedule employees across different working hours.',
-          action: rows.length ? (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setQuery('')
-                setStatus('')
-              }}
-            >
-              Clear filters
-            </Button>
-          ) : (
-            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-              New shift
-            </Button>
-          ),
-        }}
-      />
+      {isOwner ? (
+        <div className="mb-5 border-b border-border" role="tablist" aria-label="Shift management">
+          <button type="button" role="tab" id="shifts-tab" aria-controls="shifts-tab-panel" aria-selected={activeTab === 'shifts'} onClick={() => setActiveTab('shifts')} className={cls('border-b-2 px-4 py-3 text-sm font-medium transition', activeTab === 'shifts' ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-heading')}>Shifts</button>
+          <button type="button" role="tab" id="holiday-events-tab" aria-controls="holiday-events-tab-panel" aria-selected={activeTab === 'events'} onClick={() => setActiveTab('events')} className={cls('border-b-2 px-4 py-3 text-sm font-medium transition', activeTab === 'events' ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-heading')}>Holiday events</button>
+        </div>
+      ) : null}
+      {isOwner && activeTab === 'events' ? (
+        <div role="tabpanel" id="holiday-events-tab-panel" aria-labelledby="holiday-events-tab">
+          <OrganizationHolidayManager createPending={holidayCreatePending} onCreateHandled={() => setHolidayCreatePending(false)} />
+        </div>
+      ) : (
+        <div role={isOwner ? 'tabpanel' : undefined} id={isOwner ? 'shifts-tab-panel' : undefined} aria-labelledby={isOwner ? 'shifts-tab' : undefined}>
+          <CollectionToolbar
+            query={query}
+            onQueryChange={setQuery}
+            placeholder="Search shifts…"
+            status={status}
+            onStatusChange={setStatus}
+            statusOptions={statusOptions}
+            count={filtered.length}
+            total={rows.length}
+            onRefresh={refresh}
+            refreshing={refreshing}
+          />
+          <CollectionView
+            loading={loading}
+            error={error}
+            onRetry={() => load()}
+            rows={filtered}
+            columns={columns}
+            renderCard={renderCard}
+            empty={{
+              icon: Clock3,
+              title: rows.length ? 'No matching shifts' : 'No shifts yet',
+              description: rows.length ? 'Try a different search term or clear the filters.' : 'Create shifts to schedule employees across different working hours.',
+              action: rows.length ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setQuery('')
+                    setStatus('')
+                  }}
+                >
+                  Clear filters
+                </Button>
+              ) : (
+                <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+                  New shift
+                </Button>
+              ),
+            }}
+          />
+        </div>
+      )}
       {createOpen ? (
         <ShiftFormModal
           onClose={() => setCreateOpen(false)}
@@ -2404,6 +2279,10 @@ function ShiftsPage() {
         />
       ) : null}
       {editing ? <ShiftFormModal key={editing.id} shift={editing} onClose={() => setEditing(null)} onCreated={() => { setEditing(null); load({ silent: true }) }} /> : null}
+      {assigning ? <ShiftScheduleAssignModal key={assigning.id} shift={assigning} onClose={() => setAssigning(null)} onAssigned={() => { setAssigning(null); load({ silent: true }) }} /> : null}
+      <ConfirmDialog open={Boolean(deleting)} onClose={() => { setDeleting(null); setDeleteError('') }} onConfirm={removeShift} title="Delete shift" description={deleting ? `Delete ?${deleting.name}?? Its recurring and date-specific assignments will also be removed. Existing attendance records remain.` : ''} confirmLabel="Delete shift" busy={deleteBusy}>
+        {deleteError ? <ErrorAlert message={deleteError} onDismiss={() => setDeleteError('')} /> : null}
+      </ConfirmDialog>
     </div>
   )
 }
@@ -2411,6 +2290,104 @@ function ShiftsPage() {
 /* ------------------------------------------------------------------ */
 /* Attendance                                                          */
 /* ------------------------------------------------------------------ */
+
+function WorkforcePanel({ title, description, icon: Icon, action, children }) {
+  return (
+    <section className="surface flex min-w-0 flex-col p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          {Icon ? <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-primary dark:bg-indigo-500/15 dark:text-indigo-300"><Icon size={17} aria-hidden="true" /></span> : null}
+          <div className="min-w-0">
+            <h2 className="card-title">{title}</h2>
+            {description ? <p className="mt-1 text-xs leading-5 text-muted">{description}</p> : null}
+          </div>
+        </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
+      <div className="min-w-0 flex-1">{children}</div>
+    </section>
+  )
+}
+
+function OrganizationHolidayManager({ createPending = false, onCreateHandled }) {
+  const [holidays, setHolidays] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [form, setForm] = useState({ name: '', holiday_date: todayISO(), is_recurring: false })
+
+  const load = async () => {
+    setLoading(true)
+    try {
+      const { data } = await api.get('/v1/holidays/')
+      setHolidays(getList(data))
+      setError('')
+    } catch (err) {
+      setError(errorMessage(err, 'Could not load holiday events.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (createPending) {
+      setError('')
+      setOpen(true)
+      onCreateHandled?.()
+    }
+  }, [createPending, onCreateHandled])
+
+  const create = async (event) => {
+    event.preventDefault()
+    if (!form.name.trim() || !form.holiday_date) {
+      setError('Enter a holiday name and date.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await api.post('/v1/holidays/', { ...form, name: form.name.trim() })
+      setOpen(false)
+      setForm({ name: '', holiday_date: todayISO(), is_recurring: false })
+      toast.success('Holiday event created. Employees can still check in and out on this date.')
+      await load()
+    } catch (err) {
+      setError(errorMessage(err, 'Could not create this holiday event.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <>
+    <WorkforcePanel title="Holiday events" description="Add organization holidays to the attendance calendar. Employees may still work and record attendance on these dates." icon={CalendarDays}>
+      {error && !open ? <Alert tone="error" className="mb-3">{error}</Alert> : null}
+      {loading ? <LoadingCircle label="Loading holiday events…" minHeight="100px" /> : holidays.length ? (
+        <ul className="divide-y divide-border">
+          {holidays.map((holiday) => <li key={holiday.id} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
+            <div className="min-w-0"><div className="truncate text-sm font-semibold text-heading">{holiday.name}</div><div className="mt-0.5 text-xs text-muted">{holiday.is_recurring ? 'Repeats yearly' : 'One-time event'}</div></div>
+            <span className="shrink-0 text-sm tabular-nums text-body">{formatDate(holiday.holiday_date)}</span>
+          </li>)}
+        </ul>
+      ) : <EmptyState icon={CalendarDays} title="No holiday events" description="Create a holiday event to show it on the attendance calendar." className="py-5" />}
+    </WorkforcePanel>
+    <Modal open={open} onClose={busy ? undefined : () => setOpen(false)} title="Create holiday event" description="Employees can check in and check out on an organization holiday." size="sm" footer={<><Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button><Button type="submit" form="create-holiday-event-form" loading={busy}>Create event</Button></>}>
+      <ErrorAlert message={open ? error : ''} onDismiss={() => setError('')} />
+      <form id="create-holiday-event-form" onSubmit={create} className="space-y-4">
+        <Field label="Holiday name" htmlFor="holiday-event-name" required>
+          <input id="holiday-event-name" className="input" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} maxLength={160} placeholder="Public holiday" />
+        </Field>
+        <Field label="Date" htmlFor="holiday-event-date" required>
+          <input id="holiday-event-date" type="date" className="input" value={form.holiday_date} onChange={(event) => setForm((current) => ({ ...current, holiday_date: event.target.value }))} />
+        </Field>
+        <label className="flex items-center gap-2 text-sm text-body">
+          <input type="checkbox" className="size-4 rounded border-border accent-indigo-600" checked={form.is_recurring} onChange={(event) => setForm((current) => ({ ...current, is_recurring: event.target.checked }))} />
+          Repeat every year
+        </label>
+      </form>
+    </Modal>
+  </>
+}
 
 function AttendancePage() {
   const { current } = useOrganization()
@@ -2421,21 +2398,67 @@ function AttendancePage() {
   const [checkBusy, setCheckBusy] = useState('')
   const [actionError, setActionError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth(), 1)
+  })
+  const [calendarDays, setCalendarDays] = useState([])
+  const [calendarLoading, setCalendarLoading] = useState(false)
+  const [calendarError, setCalendarError] = useState('')
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState(todayISO())
+  const [checkInAvailability, setCheckInAvailability] = useState(null)
+
+  const refreshCheckInAvailability = useCallback(async () => {
+    try {
+      const currentDate = todayISO()
+      const { data } = await api.get('/v1/attendance/calendar/', { params: { from: currentDate, to: currentDate } })
+      setCheckInAvailability(getList(data).find((day) => day.date === currentDate) || null)
+    } catch {
+      setCheckInAvailability(null)
+    }
+  }, [])
+  useEffect(() => {
+    refreshCheckInAvailability()
+    const timer = window.setInterval(refreshCheckInAvailability, 60_000)
+    return () => window.clearInterval(timer)
+  }, [refreshCheckInAvailability])
+
+  const calendarStart = calendarDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1))
+  const calendarEnd = calendarDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0))
+  useEffect(() => {
+    if (!calendarOpen) return undefined
+    let live = true
+    setCalendarLoading(true)
+    setCalendarError('')
+    api.get('/v1/attendance/calendar/', { params: { from: calendarStart, to: calendarEnd } })
+      .then(({ data }) => { if (live) setCalendarDays(getList(data)) })
+      .catch((err) => { if (live) setCalendarError(errorMessage(err, 'Could not load attendance for this month.')) })
+      .finally(() => { if (live) setCalendarLoading(false) })
+    return () => { live = false }
+  }, [calendarOpen, calendarStart, calendarEnd])
 
   const today = todayISO()
   const todayRows = useMemo(() => rows.filter((row) => row.work_date === today), [rows, today])
   const checkedInNow = todayRows.filter((row) => row.check_in && !row.check_out).length
-  const canCheckOut = todayRows.some((row) => row.is_current_user && row.check_in && !row.check_out)
+  const canCheckOut = rows.some((row) => row.is_current_user && row.check_in && !row.check_out)
 
   const statusOptions = useMemo(() => uniqueValues(rows.map((row) => row.status)).map((value) => ({ value, label: humanize(value) })), [rows])
   const filtered = useMemo(
     () => rows.filter((row) => (!status || row.status === status) && matchesQuery(row, query)),
     [rows, status, query],
   )
+  const calendarCells = useMemo(() => {
+    const first = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1)
+    const start = new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay())
+    return Array.from({ length: 42 }, (_, index) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + index))
+  }, [calendarMonth])
+  const calendarDayMap = useMemo(() => new Map(calendarDays.map((day) => [day.date, day])), [calendarDays])
 
   const refresh = async () => {
     setRefreshing(true)
     await load({ silent: true })
+    await refreshCheckInAvailability()
     setRefreshing(false)
   }
 
@@ -2446,6 +2469,7 @@ function AttendancePage() {
       await api.post(kind === 'in' ? '/v1/attendance/check-in/' : '/v1/attendance/check-out/', {})
       toast.success(kind === 'in' ? 'Checked in. Have a productive day!' : 'Checked out. See you next time!')
       await load({ silent: true })
+      await refreshCheckInAvailability()
     } catch (err) {
       const message = errorMessage(err, kind === 'in' ? 'Unable to check in.' : 'Unable to check out.')
       setActionError(message)
@@ -2516,7 +2540,10 @@ function AttendancePage() {
         description="Track daily attendance, check-in and check-out times, and worked hours."
         actions={!isOwner ? (
           <>
-            <Button icon={LogIn} loading={checkBusy === 'in'} disabled={Boolean(checkBusy) || canCheckOut} onClick={() => punch('in')}>
+            <Button variant="secondary" icon={CalendarDays} onClick={() => setCalendarOpen(true)}>
+              Open calendar
+            </Button>
+            <Button icon={LogIn} loading={checkBusy === 'in'} disabled={Boolean(checkBusy) || canCheckOut || checkInAvailability?.can_check_in === false} title={checkInAvailability?.check_in_block_reason || undefined} onClick={() => punch('in')}>
               Check in
             </Button>
             <Button variant="secondary" icon={LogOut} loading={checkBusy === 'out'} disabled={Boolean(checkBusy) || !canCheckOut} onClick={() => punch('out')}>
@@ -2525,6 +2552,10 @@ function AttendancePage() {
           </>
         ) : null}
       />
+
+      {checkInAvailability?.can_check_in === false && !canCheckOut ? (
+        <Alert tone="info" className="mb-4">{checkInAvailability.check_in_block_reason}</Alert>
+      ) : null}
 
       <ErrorAlert message={actionError} onDismiss={() => setActionError('')} />
 
@@ -2598,6 +2629,62 @@ function AttendancePage() {
           ),
         }}
       />
+      <Modal
+        open={calendarOpen}
+        onClose={() => setCalendarOpen(false)}
+        title="Attendance calendar"
+        description="Review attendance, leave, holidays, and scheduled absences by day."
+        size="lg"
+        footer={<Button variant="secondary" onClick={() => setCalendarOpen(false)}>Close</Button>}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <Button size="sm" variant="secondary" icon={ChevronLeft} aria-label="Previous month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}>Previous</Button>
+            <h3 className="text-sm font-semibold text-heading">{calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
+            <Button size="sm" variant="secondary" iconRight={ChevronRight} aria-label="Next month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}>Next</Button>
+          </div>
+          {calendarError ? <Alert tone="error">{calendarError}</Alert> : null}
+          <div className={cls('rounded-xl border border-border bg-surface p-2 sm:p-3', calendarLoading && 'opacity-60')} aria-busy={calendarLoading}>
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-muted">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((weekday) => <div key={weekday} className="py-2">{weekday}</div>)}
+            </div>
+            <div className="grid grid-cols-7 content-start gap-1">
+              {calendarCells.map((day) => {
+                const dateKey = calendarDateKey(day)
+                const entry = calendarDayMap.get(dateKey)
+                const tone = ATTENDANCE_CALENDAR_TONES[entry?.status]
+                const cellTone = ATTENDANCE_CALENDAR_CELL_TONES[entry?.status]
+                const label = ATTENDANCE_CALENDAR_LABELS[entry?.status]
+                const inMonth = day.getMonth() === calendarMonth.getMonth()
+                const selected = dateKey === selectedCalendarDate
+                return (
+                  <button
+                    key={dateKey}
+                    type="button"
+                    onClick={() => setSelectedCalendarDate(dateKey)}
+                    aria-label={`${day.toLocaleDateString()}${label ? `, ${label}` : ''}`}
+                    aria-pressed={selected}
+                    className={cls(
+                      'flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg border text-xs transition sm:min-h-14',
+                      selected ? 'border-primary ring-2 ring-primary/50' : 'border-transparent hover:border-border',
+                      cellTone || (selected ? 'bg-surface' : 'bg-transparent hover:bg-surface-2'),
+                      !cellTone && (inMonth ? 'text-heading' : 'text-muted/50'),
+                    )}
+                  >
+                    <span>{day.getDate()}</span>
+                    {tone ? <span className="sr-only">{label}</span> : null}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-body">
+            {[
+              ['present', 'Present'], ['absent', 'Absent'], ['holiday', 'Holiday'], ['on_leave', 'Leave'], ['late', 'Late'],
+            ].map(([key, label]) => <span key={key} className="inline-flex items-center gap-1.5"><span className={cls('size-2.5 rounded-full', ATTENDANCE_CALENDAR_TONES[key])} />{label}</span>)}
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }
@@ -3642,7 +3729,7 @@ function Overview({ user }) {
             <Button size="sm" variant="secondary" icon={CalendarCheck} onClick={() => navigate('/app/attendance')}>
               Attendance
             </Button>
-            <Button size="sm" variant="secondary" icon={CalendarDays} onClick={() => navigate('/app/schedules')}>
+            <Button size="sm" variant="secondary" icon={CalendarDays} onClick={() => navigate('/app/shifts')}>
               Schedules
             </Button>
             <Button size="sm" variant="secondary" icon={Network} onClick={() => navigate('/app/org-chart')}>
@@ -3740,7 +3827,6 @@ export default function Workforce({ section = 'overview', user }) {
   if (section === 'clients') return <ClientsPage />
   if (section === 'departments') return <DepartmentsPage />
   if (section === 'teams') return <TeamsPage />
-  if (section === 'schedules') return <SchedulesPage />
   if (section === 'shifts') return <ShiftsPage />
   if (section === 'attendance') return <AttendancePage />
   if (section === 'leave') return <LeavePage />

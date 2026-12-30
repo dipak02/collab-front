@@ -657,7 +657,9 @@ function CalendarView({ tasks, statuses, onOpen }) {
                   onClick={() => onOpen(task)}
                   className="group flex w-full items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md dark:hover:border-indigo-500/40"
                 >
-                  <span className="h-11 w-1 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl text-white shadow-sm" style={{ backgroundColor: color }} aria-hidden="true">
+                    <CalendarDays size={18} />
+                  </span>
                   <div className="grid w-11 shrink-0 place-items-center rounded-lg bg-indigo-50 py-1.5 text-primary dark:bg-indigo-500/15 dark:text-indigo-300">
                     <span className="text-[10px] font-semibold uppercase tracking-wide">
                       {new Date(`${task.due_date}T00:00:00`).toLocaleDateString('en-US', { month: 'short' })}
@@ -700,7 +702,7 @@ function CalendarView({ tasks, statuses, onOpen }) {
         title={selectedDay ? formatDate(selectedDay) : 'Tasks'}
         description={selectedTasks.length ? `${selectedTasks.length} ${selectedTasks.length === 1 ? 'task' : 'tasks'} due on this day` : undefined}
       >
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {selectedTasks.map((task) => {
             const status = statusById[task.status]
             const statusLabel = status?.name || task.status_name || 'Task'
@@ -713,11 +715,13 @@ function CalendarView({ tasks, statuses, onOpen }) {
                   setSelectedDay(null)
                   onOpen(task)
                 }}
-                className="group flex w-full items-start gap-3 rounded-xl border border-border bg-surface p-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10"
+                className="group flex w-full items-start gap-3 rounded-xl border border-border bg-surface p-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10 sm:items-center sm:p-3.5"
               >
-                <span className="mt-0.5 h-10 w-1 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                <span className="mt-0.5 grid size-11 shrink-0 place-items-center rounded-xl text-white shadow-sm sm:mt-0" style={{ backgroundColor: color }} aria-hidden="true">
+                  <CalendarDays size={18} />
+                </span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-mono text-[11px] font-semibold text-primary">{task.task_code}</span>
                     <PriorityBadge priority={task.priority} />
                   </div>
@@ -728,7 +732,7 @@ function CalendarView({ tasks, statuses, onOpen }) {
                 </div>
                 <ChevronRight
                   size={16}
-                  className="mt-1 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-primary"
+                  className="mt-1 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-primary sm:mt-0"
                   aria-hidden="true"
                 />
               </button>

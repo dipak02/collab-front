@@ -459,7 +459,7 @@ function BudgetTable({ rows }) {
               </div>
               <Badge tone={row.meta.tone}>{row.meta.label}</Badge>
             </div>
-            <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+            <dl className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
               <div>
                 <dt className="text-muted">Budget</dt>
                 <dd className="mt-0.5 font-semibold tabular-nums text-heading">
@@ -1314,7 +1314,7 @@ export default function Analytics() {
                 <ChartEmpty text="No time estimates or approved time entries are recorded for this project yet." />
               ) : (
                 <div>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="rounded-xl border border-border bg-surface-2/40 p-3.5">
                       <div className="text-xs text-muted">Estimated</div>
                       <div className="mt-1 text-xl font-semibold tabular-nums text-heading">
@@ -1485,7 +1485,7 @@ export default function Analytics() {
                 className="mt-4 !h-2.5"
                 label="Task completion rate"
               />
-              <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-border pt-4 text-sm">
+              <dl className="mt-5 grid grid-cols-1 gap-3 border-t border-border pt-4 text-sm sm:grid-cols-3">
                 <div>
                   <dt className="text-xs text-muted">Completed</dt>
                   <dd className="mt-0.5 font-semibold tabular-nums text-heading">{formatNumber(completed)}</dd>
@@ -1624,7 +1624,7 @@ export default function Analytics() {
                 className="mt-4 !h-2.5"
                 label="Team completion rate"
               />
-              <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-border pt-4 text-sm">
+              <dl className="mt-5 grid grid-cols-1 gap-3 border-t border-border pt-4 text-sm sm:grid-cols-3">
                 <div>
                   <dt className="text-xs text-muted">Completed</dt>
                   <dd className="mt-0.5 font-semibold tabular-nums text-heading">{formatNumber(completed)}</dd>
