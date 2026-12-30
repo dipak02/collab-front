@@ -80,10 +80,12 @@ const TASK_VIEWS = { kanban: 'Kanban', list: 'List', gantt: 'Gantt', calendar: '
 
 function projectTeamId(project) {
   const assigned = project?.assigned_team ?? project?.assigned_team_id ?? project?.team_id
-  if (assigned && typeof assigned === 'object') return assigned.id ?? assigned.team_id ?? ''
-  if (assigned != null && assigned !== '') return assigned
+  if (assigned && typeof assigned === 'object') return String(assigned.id ?? assigned.team_id ?? '')
+  if (assigned != null && assigned !== '') return String(assigned)
   const link = project?.team_assignments?.[0]
-  return link?.team_id ?? link?.team?.id ?? ''
+  const linkTeam = link?.team_id ?? link?.team
+  if (linkTeam && typeof linkTeam === 'object') return String(linkTeam.id ?? linkTeam.team_id ?? '')
+  return linkTeam != null && linkTeam !== '' ? String(linkTeam) : ''
 }
 
 async function fetchAllTeams() {
@@ -1983,10 +1985,17 @@ export default function Projects() {
       const { data } = await api.patch(`/v1/projects/${project.id}/`, { assigned_team: teamId || null })
       const updated = unwrap(data)
       const updatedProject = updated?.project || updated || {}
-      const nextProject = { ...project, ...updatedProject, assigned_team: teamId || null }
+      const nextProject = {
+        ...project,
+        ...updatedProject,
+        assigned_team: teamId || null,
+        ...(teamId ? {} : { team_assignments: [] }),
+      }
       setDetail((current) => (current ? { ...current, project: { ...current.project, ...nextProject } } : current))
       setProjects((current) => current.map((item) => (String(item.id) === String(project.id) ? { ...item, ...nextProject } : item)))
-      toast.success('Project team updated.')
+      setRefreshKey((key) => key + 1)
+      toast.success(teamId ? 'Project team assigned.' : 'Project team unassigned.')
+      await loadDetail({ silent: true })
     } catch (err) {
       toast.error(errorMessage(err, 'Project team could not be updated.'))
     } finally {
@@ -2411,7 +2420,12 @@ export default function Projects() {
                             onChange={(event) => changeProjectTeam(event.target.value)}
                           >
                             <option value="">No team assigned</option>
-                            {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                            {projectTeamId(project) && !teams.some((item) => String(item.id) === String(projectTeamId(project))) ? (
+                              <option value={projectTeamId(project)}>
+                                {project?.team_assignments?.[0]?.team_name || 'Assigned team'}
+                              </option>
+                            ) : null}
+                            {teams.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
                           </select>
                           {teamBusy ? <Spinner className="size-4 shrink-0" /> : null}
                         </>
