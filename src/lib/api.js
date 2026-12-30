@@ -7,6 +7,8 @@ const api = axios.create({
 })
 
 const ACCESS_TOKEN_KEY = 'sahacollab:access-token'
+const AUTH_SESSION_MARKER = 'collab-auth-session'
+const AUTH_SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000
 let accessToken = (() => {
   try {
     return sessionStorage.getItem(ACCESS_TOKEN_KEY)
@@ -40,8 +42,20 @@ export function setCurrentOrganization(id) { currentOrganizationId = id }
 
 export function refreshAccessToken() {
   if (!refreshPromise) {
-    refreshPromise = api.post('/auth/refresh/').then(({ data }) => {
+    // The expired access token must not accompany the refresh request. DRF
+    // authenticates bearer headers before evaluating AllowAny permissions.
+    refreshPromise = api.post('/auth/refresh/', {}, { skipAuth: true }).then(({ data }) => {
       setAccessToken(data.data.access)
+      // Keep the client session marker aligned with the server's rolling
+      // seven-day refresh cookie while the user remains active.
+      try {
+        const expiresAt = Number(localStorage.getItem(AUTH_SESSION_MARKER))
+        if (expiresAt > Date.now()) {
+          localStorage.setItem(AUTH_SESSION_MARKER, String(Date.now() + AUTH_SESSION_DURATION_MS))
+        }
+      } catch {
+        // The HttpOnly refresh cookie still governs the session if storage is unavailable.
+      }
       return data.data.access
     }).finally(() => { refreshPromise = null })
   }
@@ -56,7 +70,7 @@ api.interceptors.request.use((config) => {
     if (typeof config.headers?.delete === 'function') config.headers.delete('Content-Type')
     else if (config.headers) delete config.headers['Content-Type']
   }
-  if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`
+  if (accessToken && !config.skipAuth) config.headers.Authorization = `Bearer ${accessToken}`
   if (currentOrganizationId) config.headers['X-Organization-ID'] = currentOrganizationId
   return config
 })
