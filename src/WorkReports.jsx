@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react'
-import api from './lib/api'
+import api, { clearApiCache } from './lib/api'
 import { cls, errorMessage, formatDate, formatDateTime, getList, humanize } from './lib/format'
 import {
   Avatar,
@@ -430,7 +430,7 @@ export function EmployeeTasksPage() {
         eyebrow="Employee portal"
         title="My tasks"
         description="Tasks assigned to you. Share progress and submit completed work for review."
-        actions={<Button variant="secondary" icon={RefreshCw} onClick={load}>Refresh</Button>}
+        actions={<Button variant="secondary" icon={RefreshCw} onClick={() => { clearApiCache(); load() }}>Refresh</Button>}
       />
 
       <div className="mb-4 flex flex-wrap gap-2">
@@ -579,7 +579,7 @@ export function EmployeeWorkUpdates() {
         eyebrow="Employee portal"
         title="Work reports"
         description="View task updates and your daily work history in one place."
-        actions={<Button variant="secondary" icon={RefreshCw} onClick={load}>Refresh</Button>}
+        actions={<Button variant="secondary" icon={RefreshCw} onClick={() => { clearApiCache(); load() }}>Refresh</Button>}
       />
       <EmployeeWorkTabs active="updates" />
 
@@ -698,7 +698,7 @@ export function EmployeeDailySummary() {
         description="View task updates and your daily work history in one place."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" icon={RefreshCw} onClick={load}>Refresh</Button>
+            <Button variant="secondary" icon={RefreshCw} onClick={() => { clearApiCache(); load() }}>Refresh</Button>
             <Button icon={Plus} onClick={() => setOtherOpen(true)}>Add project work</Button>
           </div>
         }
@@ -1052,7 +1052,7 @@ export function DailyReports({ reviewQueue = false }) {
           eyebrow="Employee work reports"
           title="Task review queue"
           description="Submitted work waiting for your review."
-          actions={<Button variant="secondary" icon={RefreshCw} onClick={load}>Refresh</Button>}
+          actions={<Button variant="secondary" icon={RefreshCw} onClick={() => { clearApiCache(); load() }}>Refresh</Button>}
         />
         <OwnerReportTabs active="reviews" />
         <ErrorAlert message={error} onDismiss={() => setError('')} />
@@ -1118,7 +1118,7 @@ export function DailyReports({ reviewQueue = false }) {
                 Daily summary reminder settings
               </Button>
             ) : null}
-            <Button variant="secondary" icon={RefreshCw} onClick={load}>Refresh</Button>
+            <Button variant="secondary" icon={RefreshCw} onClick={() => { clearApiCache(); load() }}>Refresh</Button>
           </div>
         )}
       />
@@ -1133,7 +1133,7 @@ export function DailyReports({ reviewQueue = false }) {
             placeholder="Search employees, projects, or work"
             className="min-w-0 flex-1"
           />
-          <Button onClick={load}>Apply filters</Button>
+          <Button onClick={() => { clearApiCache(); load() }}>Apply filters</Button>
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

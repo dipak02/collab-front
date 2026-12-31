@@ -29,7 +29,7 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import api from './lib/api'
+import api, { clearApiCache } from './lib/api'
 import { useOrganization } from './context/OrganizationContext'
 import {
   Alert,
@@ -1002,6 +1002,7 @@ export default function Billing() {
   /* Invalidate cached tabs and reload just the requested one. */
   const reloadSection = useCallback(
     (targetSection = section, { silent = false } = {}) => {
+      clearApiCache()
       setLoadedSections({ [targetSection]: true })
       return load(targetSection, { silent })
     },

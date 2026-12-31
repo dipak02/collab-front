@@ -30,7 +30,7 @@ import {
   Users,
   UsersRound,
 } from 'lucide-react'
-import api from './lib/api'
+import api, { clearApiCache } from './lib/api'
 import { useOrganization } from './context/OrganizationContext'
 import { useAuth } from './context/AuthContext'
 import {
@@ -279,7 +279,15 @@ function useCollection(endpoint) {
 
 function RefreshButton({ onClick, busy }) {
   return (
-    <button type="button" onClick={onClick} disabled={busy} className="btn btn-secondary btn-sm">
+    <button
+      type="button"
+      onClick={() => {
+        clearApiCache()
+        onClick?.()
+      }}
+      disabled={busy}
+      className="btn btn-secondary btn-sm"
+    >
       <RefreshCw size={15} className={busy ? 'animate-spin' : ''} aria-hidden="true" /> Refresh
     </button>
   )

@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Activity,
@@ -28,9 +28,10 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
-import api from './lib/api'
+import api, { clearApiCache } from './lib/api'
 import { useOrganization } from './context/OrganizationContext'
-import { lazyWithPreload } from './lib/lazy'
+import TaskWorkspace from './TaskWorkspace'
+import ProjectClientSharing from './ProjectClientSharing'
 import {
   cls,
   compact,
@@ -67,9 +68,6 @@ import {
   toast,
 } from './components/ui'
 
-const TaskWorkspace = lazyWithPreload(() => import('./TaskWorkspace'))
-const ProjectClientSharing = lazyWithPreload(() => import('./ProjectClientSharing'))
-
 const PROJECT_STATUSES = ['planning', 'not_started', 'in_progress', 'on_hold', 'completed', 'cancelled']
 const PRIORITIES = ['low', 'medium', 'high', 'critical']
 const VISIBILITIES = ['private', 'team', 'organization']
@@ -98,14 +96,6 @@ async function fetchAllTeams() {
     if (!payload?.next) return teams
     page += 1
   }
-}
-
-function TabPanelLoading({ label = 'Loading project section…' }) {
-  return (
-    <div className="surface flex items-center gap-3 p-6 text-sm text-muted" role="status" aria-live="polite">
-      <Spinner /> {label}
-    </div>
-  )
 }
 
 const initialForm = {
@@ -2004,6 +1994,7 @@ export default function Projects() {
   }
 
   const refreshAll = async () => {
+    clearApiCache()
     const requests = [loadDetail({ silent: true })]
     if (!selectedId) requests.push(load({ silent: true }))
     await Promise.all(requests)
@@ -2152,7 +2143,7 @@ export default function Projects() {
           description="Plan delivery, track milestones, and manage project costs in one place."
           actions={
             <>
-              <Button variant="secondary" icon={RefreshCw} loading={loading && !dashboard} onClick={() => load()}>
+              <Button variant="secondary" icon={RefreshCw} loading={loading && !dashboard} onClick={() => { clearApiCache(); load() }}>
                 Refresh
               </Button>
               {canManageProjects ? <Button icon={Plus} onClick={openCreate}>New project</Button> : null}
@@ -2327,7 +2318,7 @@ export default function Projects() {
                 <Button variant="secondary" onClick={() => setParams({})}>
                   Back to projects
                 </Button>
-                <Button icon={RefreshCw} onClick={() => loadDetail()}>
+                <Button icon={RefreshCw} onClick={() => { clearApiCache(); loadDetail() }}>
                   Try again
                 </Button>
               </>
@@ -2451,15 +2442,9 @@ export default function Projects() {
             {tab === 'budget' ? <BudgetTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}
             {tab === 'expenses' ? <ExpensesTab projectId={project.id} currency={currency} refreshKey={refreshKey} onChanged={onTabChanged} /> : null}
             {tab === 'activity' ? <ActivityTab activities={detail.activities} /> : null}
-            {tab === 'client-access' && canManageProjects ? (
-              <Suspense fallback={<TabPanelLoading label="Loading client access…" />}>
-                <ProjectClientSharing projectId={project.id} />
-              </Suspense>
-            ) : null}
+            {tab === 'client-access' && canManageProjects ? <ProjectClientSharing projectId={project.id} /> : null}
             {TASK_VIEWS[tab] ? (
-              <Suspense fallback={<TabPanelLoading label={`Loading ${TASK_VIEWS[tab]} view…`} />}>
-                <TaskWorkspace projectId={project.id} view={TASK_VIEWS[tab]} onChanged={onTabChanged} canCreateTasks={canManageProjects} />
-              </Suspense>
+              <TaskWorkspace projectId={project.id} view={TASK_VIEWS[tab]} onChanged={onTabChanged} canCreateTasks={canManageProjects} />
             ) : null}
           </div>
         </>

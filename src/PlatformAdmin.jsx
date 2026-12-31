@@ -34,7 +34,7 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import api from './lib/api'
+import api, { clearApiCache } from './lib/api'
 import { useAuth } from './context/AuthContext'
 import {
   Alert,
@@ -1106,7 +1106,10 @@ export default function PlatformAdmin() {
   const [requestActionError, setRequestActionError] = useState('')
   const [requestActionBusy, setRequestActionBusy] = useState(false)
 
-  const refreshAll = () => setRefreshKey((key) => key + 1)
+  const refreshAll = () => {
+    clearApiCache()
+    setRefreshKey((key) => key + 1)
+  }
 
   const goTo = (key) => {
     setNavOpen(false)

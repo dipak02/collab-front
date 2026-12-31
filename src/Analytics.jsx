@@ -24,7 +24,7 @@ import {
   UsersRound,
   Wallet,
 } from 'lucide-react'
-import api from './lib/api'
+import api, { clearApiCache } from './lib/api'
 import {
   clampPercent,
   cls,
@@ -1854,7 +1854,7 @@ export default function Analytics() {
               icon={RefreshCw}
               loading={reportsBusy}
               disabled={reportsBusy}
-              onClick={() => load()}
+              onClick={() => { clearApiCache(); load() }}
             >
               Refresh
             </Button>
@@ -1946,7 +1946,7 @@ export default function Analytics() {
         title="Analytics & reports"
         description="Operational and financial insight built from live workspace records. Filter by period, team, or record — then export what you need."
         actions={
-          <Button variant="secondary" icon={RefreshCw} loading={busy} disabled={busy} onClick={() => load()}>
+          <Button variant="secondary" icon={RefreshCw} loading={busy} disabled={busy} onClick={() => { clearApiCache(); load() }}>
             Refresh
           </Button>
         }
@@ -2129,7 +2129,7 @@ export default function Analytics() {
           className="mb-4"
           onDismiss={() => setError('')}
           action={
-            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => load()} className="shrink-0">
+            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => { clearApiCache(); load() }} className="shrink-0">
               Retry
             </Button>
           }

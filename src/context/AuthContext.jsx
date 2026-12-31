@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import api, {
+  clearApiCache,
   ensureValidAccessToken,
   getRefreshToken,
   parseJwtPayload,
@@ -13,6 +14,7 @@ const AUTH_EXPIRED_NOTICE = 'sahacollab:session-expired-notice'
 const AUTH_SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000
 
 function clearAuthSession() {
+  clearApiCache()
   setAccessToken(null)
   setRefreshToken(null)
   try {
@@ -118,6 +120,7 @@ export function AuthProvider({ children }) {
       payload = payload.data
     }
     if (!payload?.access) throw new Error('The sign-in response did not include an access token.')
+    clearApiCache()
     setAccessToken(payload.access)
     if (payload.password_change_required || isPasswordChangeOnlyToken(payload.access)) {
       setRefreshToken(null)

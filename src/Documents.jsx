@@ -30,7 +30,7 @@ import {
   Upload,
   UserPlus,
 } from 'lucide-react'
-import api from './lib/api'
+import api, { clearApiCache } from './lib/api'
 import { useOrganization } from './context/OrganizationContext'
 import { lazyWithPreload } from './lib/lazy'
 import {
@@ -462,7 +462,16 @@ function KnowledgeBase({ onOpen, onCreate, creating }) {
           className="sm:min-w-56 sm:flex-1"
           ariaLabel="Search knowledge base articles"
         />
-        <Button variant="secondary" icon={RefreshCw} loading={loading && articles.length > 0} onClick={() => setReloadKey((key) => key + 1)} className="self-start sm:self-auto">
+        <Button
+          variant="secondary"
+          icon={RefreshCw}
+          loading={loading && articles.length > 0}
+          onClick={() => {
+            clearApiCache()
+            setReloadKey((key) => key + 1)
+          }}
+          className="self-start sm:self-auto"
+        >
           Refresh
         </Button>
       </div>
@@ -1122,6 +1131,8 @@ export default function Documents() {
       if (previous && String(previous.id) !== String(id)) {
         await saveNowRef.current?.()
       }
+      /* Start fetching the on-demand editor bundle while the document loads. */
+      RichTextEditor.preload()
       setEditorLoading(true)
       setEditorError('')
       setVersions([])
@@ -1479,7 +1490,7 @@ export default function Documents() {
             title="Changes could not be saved"
             className="mb-4"
             action={
-              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => openDoc(selected.id)}>
+              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={() => { clearApiCache(); openDoc(selected.id) }}>
                 Reload
               </Button>
             }
@@ -2022,7 +2033,10 @@ export default function Documents() {
                 variant="secondary"
                 icon={RefreshCw}
                 loading={refreshing}
-                onClick={() => loadLibrary({ silent: true })}
+                onClick={() => {
+                  clearApiCache()
+                  loadLibrary({ silent: true })
+                }}
                 aria-label="Refresh library"
                 className="shrink-0"
               >

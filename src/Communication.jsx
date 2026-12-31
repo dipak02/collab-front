@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowDown,
@@ -40,14 +40,12 @@ import { useAuth } from './context/AuthContext'
 import { useOrganization } from './context/OrganizationContext'
 import { cls, displayName, errorMessage, formatRelative, getList, initials, unwrap } from './lib/format'
 import { toast } from './components/ui'
-import { lazyWithPreload } from './lib/lazy'
+import ChatAttachmentButton from './components/chat/ChatAttachmentButton'
+import ChatAttachmentPreview from './components/chat/ChatAttachmentPreview'
+import ChatImageMessage from './components/chat/ChatImageMessage'
+import ChatFileMessage from './components/chat/ChatFileMessage'
+import ImageLightbox from './components/chat/ImageLightbox'
 import { isImageFile, validateChatAttachment } from './components/chat/attachmentUtils'
-
-const ChatAttachmentButton = lazyWithPreload(() => import('./components/chat/ChatAttachmentButton'))
-const ChatAttachmentPreview = lazyWithPreload(() => import('./components/chat/ChatAttachmentPreview'))
-const ChatImageMessage = lazyWithPreload(() => import('./components/chat/ChatImageMessage'))
-const ChatFileMessage = lazyWithPreload(() => import('./components/chat/ChatFileMessage'))
-const ImageLightbox = lazyWithPreload(() => import('./components/chat/ImageLightbox'))
 
 function InlineChatLoader({ label = 'Loading…', className = 'py-6' }) {
   return (
@@ -3442,19 +3440,15 @@ export default function Communication() {
                   return (
                     <>
                       {images.length ? (
-                        <Suspense fallback={<InlineChatLoader label="Loading image…" className="py-2" />}>
-                          <ChatImageMessage
-                            attachments={images}
-                            mediaBlobs={mediaBlobs}
-                            onCacheMediaBlob={cacheMediaBlob}
-                            onOpenLightbox={setLightbox}
-                          />
-                        </Suspense>
+                        <ChatImageMessage
+                          attachments={images}
+                          mediaBlobs={mediaBlobs}
+                          onCacheMediaBlob={cacheMediaBlob}
+                          onOpenLightbox={setLightbox}
+                        />
                       ) : null}
                       {files.map((attachment) => (
-                        <Suspense key={String(attachment.id)} fallback={<InlineChatLoader label="Loading attachment…" className="py-2" />}>
-                          <ChatFileMessage attachment={attachment} own={own} />
-                        </Suspense>
+                        <ChatFileMessage key={String(attachment.id)} attachment={attachment} own={own} />
                       ))}
                     </>
                   )
@@ -3664,22 +3658,12 @@ export default function Communication() {
                 onSubmit={sendMessage}
                 className="flex flex-wrap items-end gap-2.5 rounded-[18px] border border-[#EAEAEA] dark:border-border bg-[#F8F8F8] dark:bg-surface-2 p-2 pl-4 transition focus-within:border-[#F37A24] dark:focus-within:border-orange-400 focus-within:bg-white dark:focus-within:bg-surface focus-within:shadow-[0_0_0_3px_rgba(243,122,36,0.08)]"
               >
-                <Suspense fallback={null}>
-                  <ChatAttachmentPreview
-                    items={stagedAttachments}
-                    onRemove={handleRemoveStagedAttachment}
-                    onRetry={handleRetryStagedAttachment}
-                  />
-                </Suspense>
-                <Suspense
-                  fallback={
-                    <span className="grid size-10 shrink-0 place-items-center" role="status" aria-label="Loading attachment picker">
-                      <Loader2 size={16} className="animate-spin text-[#A3A3A3] dark:text-muted" aria-hidden="true" />
-                    </span>
-                  }
-                >
-                  <ChatAttachmentButton onSelectFiles={handleSelectAttachments} disabled={sending} />
-                </Suspense>
+                <ChatAttachmentPreview
+                  items={stagedAttachments}
+                  onRemove={handleRemoveStagedAttachment}
+                  onRetry={handleRetryStagedAttachment}
+                />
+                <ChatAttachmentButton onSelectFiles={handleSelectAttachments} disabled={sending} />
                 <textarea
                   ref={textareaRef}
                   value={draft}
@@ -3881,19 +3865,11 @@ export default function Communication() {
 
       {/* Media lightbox */}
       {lightbox ? (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80" role="status" aria-label="Loading image preview">
-              <Loader2 size={28} className="animate-spin text-white/80" aria-hidden="true" />
-            </div>
-          }
-        >
-          <ImageLightbox
-            item={lightbox}
-            fallbackSrc={mediaBlobs[String(lightbox.id)] || lightbox.previewSrc || ''}
-            onClose={() => setLightbox(null)}
-          />
-        </Suspense>
+        <ImageLightbox
+          item={lightbox}
+          fallbackSrc={mediaBlobs[String(lightbox.id)] || lightbox.previewSrc || ''}
+          onClose={() => setLightbox(null)}
+        />
       ) : null}
 
       {/* Delete confirmation */}

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -49,7 +49,6 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { OrganizationProvider, useOrganization } from './context/OrganizationContext'
 import api, { getAccessToken, setAccessToken } from './lib/api'
 import { cls, displayName, errorMessage, formatDate, humanize } from './lib/format'
-import { lazyWithPreload } from './lib/lazy'
 import {
   Alert,
   Avatar,
@@ -69,32 +68,20 @@ import {
 } from './components/ui'
 import EmployeeHeader from './components/EmployeeHeader'
 import NotificationBell from './components/NotificationBell'
-/* Heavy feature modules are code-split and fetched only when first needed. */
-const ProvidedLogin = lazyWithPreload(() => import('./ProvidedLogin'))
-const Workforce = lazyWithPreload(() => import('./Workforce'))
-const EmployeeDashboard = lazyWithPreload(() => import('./EmployeeDashboard'))
-const Communication = lazyWithPreload(() => import('./Communication'))
-const Projects = lazyWithPreload(() => import('./Projects'))
-const Documents = lazyWithPreload(() => import('./Documents'))
-const Analytics = lazyWithPreload(() => import('./Analytics'))
-const Billing = lazyWithPreload(() => import('./Billing'))
-const PlatformAdmin = lazyWithPreload(() => import('./PlatformAdmin'))
-const Legal = lazyWithPreload(() => import('./Legal'))
-const ProfilePage = lazyWithPreload(() => import('./Profile'))
-const WorkReports = lazyWithPreload(() => import('./WorkReports'))
-
-const SECTION_PRELOADERS = {
-  projects: Projects,
-  documents: Documents,
-  communication: Communication,
-  analytics: Analytics,
-  billing: Billing,
-  'task-reviews': WorkReports,
-  'daily-reports': WorkReports,
-  tasks: WorkReports,
-  'daily-summary': WorkReports,
-  profile: ProfilePage,
-}
+/* All portal pages are part of the initial application graph so navigation
+   never waits for a route-level chunk or shows a Suspense fallback. */
+import ProvidedLogin from './ProvidedLogin'
+import Workforce from './Workforce'
+import EmployeeDashboard from './EmployeeDashboard'
+import Communication from './Communication'
+import Projects from './Projects'
+import Documents from './Documents'
+import Analytics from './Analytics'
+import Billing from './Billing'
+import PlatformAdmin from './PlatformAdmin'
+import Legal from './Legal'
+import ProfilePage from './Profile'
+import WorkReports from './WorkReports'
 
 /* ------------------------------------------------------------------ */
 /* Schemas                                                             */
@@ -267,11 +254,11 @@ function _AuthLayoutLegacy({ children, footer }) {
             <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
               <span>© {new Date().getFullYear()} SahaCollab.</span>
               <span className="text-border-strong">·</span>
-              <Link to="/terms" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">
+              <Link to="/terms" className="font-medium text-muted transition hover:text-primary">
                 Terms & Conditions
               </Link>
               <span className="text-border-strong">·</span>
-              <Link to="/privacy" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">
+              <Link to="/privacy" className="font-medium text-muted transition hover:text-primary">
                 Privacy Policy
               </Link>
               <span className="hidden text-border-strong sm:inline">·</span>
@@ -293,7 +280,7 @@ function AuthLayout({ children, footer }) {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,rgba(79,70,229,0.10),transparent_65%)]" aria-hidden="true" />
         <header className="relative flex items-center justify-between px-5 py-5 sm:px-8 lg:px-12"><Logo to="/login" /><span className="hidden text-xs font-medium text-muted sm:inline">Your work, in sync</span><Link to="/login" className="text-xs font-semibold text-muted transition hover:text-primary">Sign in</Link></header>
         <main className="relative flex flex-1 items-center justify-center px-4 py-6 sm:px-8 lg:px-12"><div className="w-full max-w-[460px]">{children}</div></main>
-        <footer className="relative px-6 pb-6 text-center text-xs text-muted">{footer || <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1"><span>Copyright © {new Date().getFullYear()} SahaCollab.</span><span className="text-border-strong">·</span><Link to="/terms" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">Terms & Conditions</Link><span className="text-border-strong">·</span><Link to="/privacy" onMouseEnter={() => Legal.preload()} className="font-medium text-muted transition hover:text-primary">Privacy Policy</Link></span>}</footer>
+        <footer className="relative px-6 pb-6 text-center text-xs text-muted">{footer || <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1"><span>Copyright © {new Date().getFullYear()} SahaCollab.</span><span className="text-border-strong">·</span><Link to="/terms" className="font-medium text-muted transition hover:text-primary">Terms & Conditions</Link><span className="text-border-strong">·</span><Link to="/privacy" className="font-medium text-muted transition hover:text-primary">Privacy Policy</Link></span>}</footer>
       </div>
       <AuthShowcase />
     </div>
@@ -397,7 +384,6 @@ function AuthPage({ register = false }) {
             By continuing, you agree to our{' '}
             <Link
               to="/terms"
-              onMouseEnter={() => Legal.preload()}
               className="font-semibold text-primary transition hover:text-primary-hover hover:underline"
             >
               Terms & Conditions
@@ -405,7 +391,6 @@ function AuthPage({ register = false }) {
             and acknowledge our{' '}
             <Link
               to="/privacy"
-              onMouseEnter={() => Legal.preload()}
               className="font-semibold text-primary transition hover:text-primary-hover hover:underline"
             >
               Privacy Policy
@@ -534,7 +519,6 @@ function AuthPage({ register = false }) {
                     to="/terms"
                     target="_blank"
                     rel="noopener noreferrer"
-                    onMouseEnter={() => Legal.preload()}
                     className="font-semibold text-primary transition hover:text-primary-hover hover:underline"
                   >
                     Terms & Conditions
@@ -544,7 +528,6 @@ function AuthPage({ register = false }) {
                     to="/privacy"
                     target="_blank"
                     rel="noopener noreferrer"
-                    onMouseEnter={() => Legal.preload()}
                     className="font-semibold text-primary transition hover:text-primary-hover hover:underline"
                   >
                     Privacy Policy
@@ -902,7 +885,7 @@ function ClientLayout() {
     setLoading(true)
     setError('')
     try {
-      const { data } = await api.get('/v1/client/projects/')
+      const { data } = await api.get('/v1/client/projects/', { fresh: true })
       setProjects(Array.isArray(data) ? data : data?.results || [])
     } catch (err) { setError(errorMessage(err, 'Shared client projects could not be loaded.')) }
     finally { setLoading(false) }
@@ -1065,7 +1048,7 @@ function ClientLayout() {
       </header>
       <PageHeader eyebrow="SahaCollab · Client portal" title={pageTitle} description={pageDescription} />
       {error ? <div className="mb-5"><ErrorAlert message={error} onDismiss={() => setError('')} /></div> : null}
-      {section === 'profile' ? <Suspense fallback={<WorkspaceLoading />}><ProfilePage /></Suspense> : loading ? <WorkspaceLoading /> : (
+      {section === 'profile' ? <ProfilePage /> : loading ? <WorkspaceLoading /> : (
         <div className="space-y-6">
           {section === 'dashboard' ? (
             <>
@@ -1175,14 +1158,6 @@ const WORKFORCE_SECTIONS = new Set([
   'availability',
 ])
 
-/* Start fetching a section's chunk as soon as the user shows intent to open it. */
-function preloadSection(section, portal = 'business') {
-  if (portal === 'employee' && section === 'overview') EmployeeDashboard.preload()
-  else if (['tasks', 'work-updates', 'daily-summary', 'task-reviews', 'daily-reports'].includes(section)) WorkReports.preload()
-  else if (WORKFORCE_SECTIONS.has(section)) Workforce.preload()
-  else SECTION_PRELOADERS[section]?.preload()
-}
-
 const EMPLOYEE_NAV_GROUPS = [
   { label: 'My Work', items: [
     { key: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -1277,9 +1252,6 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
                     key={item.key}
                     to={item.key === 'overview' ? basePath : `${basePath}/${item.key}`}
                     onClick={onNavigate}
-                    onMouseEnter={() => preloadSection(item.key, portal)}
-                    onPointerEnter={() => preloadSection(item.key, portal)}
-                    onFocus={() => preloadSection(item.key, portal)}
                     aria-current={active ? 'page' : undefined}
                     className={cls(
                       'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition',
@@ -1297,22 +1269,6 @@ function Sidebar({ section, onNavigate, onClose, onCreate, portal = 'business' }
         ))}
       </nav>
 
-    </div>
-  )
-}
-
-function LegalPageLoading() {
-  return (
-    <div className="grid min-h-dvh place-items-center bg-app-bg px-6">
-      <LoadingCircle label="Loading legal document…" />
-    </div>
-  )
-}
-
-function AuthPageLoading() {
-  return (
-    <div className="grid min-h-dvh place-items-center bg-app-bg px-6">
-      <LoadingCircle label="Loading sign in…" fullScreen />
     </div>
   )
 }
@@ -1607,7 +1563,7 @@ function AppShell({ portal = 'business' }) {
       if (WORKFORCE_SECTIONS.has(section)) return <Workforce section={section} user={user} />
       return <SectionNotFound />
     }
-    return <Suspense fallback={<WorkspaceLoading />}>{loadSection()}</Suspense>
+    return loadSection()
   }
 
   return (
@@ -1675,10 +1631,17 @@ function AppShell({ portal = 'business' }) {
           </>
         ) : null}
 
+        {/*
+          Remount the active section when the workspace changes so every
+          portal reloads its data for the newly selected organization instead
+          of keeping the previous organization's state on screen.
+        */}
         {isEmployeePortal ? (
-          <EmployeeSectionShell section={section}>{renderSection()}</EmployeeSectionShell>
+          <EmployeeSectionShell section={section}>
+            <Fragment key={current?.id ?? 'no-org'}>{renderSection()}</Fragment>
+          </EmployeeSectionShell>
         ) : (
-          renderSection()
+          <Fragment key={current?.id ?? 'no-org'}>{renderSection()}</Fragment>
         )}
       </main>
 
@@ -1745,41 +1708,13 @@ function Root() {
       <OrganizationProvider>
         <BrowserRouter>
           <Routes>
-            <Route
-              path="/login"
-              element={
-                <Suspense fallback={<AuthPageLoading />}>
-                  <ProvidedLogin key="login" />
-                </Suspense>
-              }
-            />
-            <Route
-              path="/register"
-              element={
-                <Suspense fallback={<AuthPageLoading />}>
-                  <ProvidedLogin key="register" register />
-                </Suspense>
-              }
-            />
+            <Route path="/login" element={<ProvidedLogin key="login" />} />
+            <Route path="/register" element={<ProvidedLogin key="register" register />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/force-change-password" element={<ForceChangePasswordPage />} />
-            <Route
-              path="/terms"
-              element={
-                <Suspense fallback={<LegalPageLoading />}>
-                  <Legal kind="terms" />
-                </Suspense>
-              }
-            />
-            <Route
-              path="/privacy"
-              element={
-                <Suspense fallback={<LegalPageLoading />}>
-                  <Legal kind="privacy" />
-                </Suspense>
-              }
-            />
+            <Route path="/terms" element={<Legal kind="terms" />} />
+            <Route path="/privacy" element={<Legal kind="privacy" />} />
             <Route path="/terms-and-conditions" element={<Navigate to="/terms" replace />} />
             <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
             <Route path="/super-admin/login" element={<Navigate to="/login" replace />} />
@@ -1788,9 +1723,7 @@ function Root() {
               path="/super-admin/:section?"
               element={
                 <Protected redirect="/login" requireSuperuser>
-                  <Suspense fallback={<WorkspaceLoading />}>
-                    <PlatformAdmin />
-                  </Suspense>
+                  <PlatformAdmin />
                 </Protected>
               }
             />
